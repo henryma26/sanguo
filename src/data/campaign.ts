@@ -1,0 +1,500 @@
+import type {
+  CapturePointConfig,
+  EnemyUnitKind,
+  FactionId,
+  MapBiome,
+  StageDefinition,
+  StageGimmick,
+  TowerPlacement,
+} from '../types';
+import { getFactionInfo } from './factions';
+
+interface StageTemplate {
+  id: string;
+  faction: FactionId;
+  stageNumber: number;
+  title: string;
+  subtitle: string;
+  briefing: string;
+  biome: MapBiome;
+  gimmick: StageGimmick;
+  gimmickLabel: string;
+  mapCoord: { xPct: number; yPct: number };
+  enemyFactionName: string;
+  enemyCampLabel: string;
+  granaryName: string;
+  enemyCampHp: number;
+  towerHp: number;
+  enemySupplyRate: number;
+  enemyHeroPool: EnemyUnitKind[];
+  meritReward: number;
+  tallyReward: number;
+  isFinale?: boolean;
+  finaleIndex?: 1 | 2;
+}
+
+function buildStage(tpl: StageTemplate): StageDefinition {
+  const fInfo = getFactionInfo(tpl.faction);
+  const towers: TowerPlacement[] = [
+    {
+      id: 'player_camp',
+      kind: 'player_camp',
+      team: 'player',
+      label: fInfo.campLabel,
+      pos: { u: 105, v: 298 },
+      maxHp: 3200,
+      damage: 25,
+      attackRange: 195,
+      attackInterval: 1.12,
+      rewardSupply: 0,
+      isWood: false,
+    },
+    {
+      id: 'ally_tower_n',
+      kind: 'arrow_tower',
+      team: 'player',
+      label: `${fInfo.shortName}北哨`,
+      pos: { u: 222, v: 158 },
+      maxHp: 640,
+      damage: 21,
+      attackRange: 198,
+      attackInterval: 1.05,
+      rewardSupply: 0,
+      isWood: true,
+    },
+    {
+      id: 'ally_tower_s',
+      kind: 'arrow_tower',
+      team: 'player',
+      label: `${fInfo.shortName}南哨`,
+      pos: { u: 222, v: 448 },
+      maxHp: 640,
+      damage: 21,
+      attackRange: 198,
+      attackInterval: 1.05,
+      rewardSupply: 0,
+      isWood: true,
+    },
+    {
+      id: 'enemy_camp',
+      kind: 'enemy_camp',
+      team: 'enemy',
+      label: tpl.enemyCampLabel,
+      pos: { u: 892, v: 298 },
+      maxHp: tpl.enemyCampHp,
+      damage: 28,
+      attackRange: 202,
+      attackInterval: 1.1,
+      rewardSupply: 0,
+      isWood: false,
+    },
+    {
+      id: 'enemy_tower_n',
+      kind: 'arrow_tower',
+      team: 'enemy',
+      label: '敵北箭樓',
+      pos: { u: 766, v: 158 },
+      maxHp: tpl.towerHp,
+      damage: 23,
+      attackRange: 200,
+      attackInterval: 1.04,
+      rewardSupply: 55,
+      isWood: true,
+    },
+    {
+      id: 'enemy_tower_s',
+      kind: 'arrow_tower',
+      team: 'enemy',
+      label: '敵南箭樓',
+      pos: { u: 766, v: 448 },
+      maxHp: tpl.towerHp,
+      damage: 23,
+      attackRange: 200,
+      attackInterval: 1.04,
+      rewardSupply: 55,
+      isWood: true,
+    },
+    {
+      id: 'enemy_catapult',
+      kind: 'catapult',
+      team: 'enemy',
+      label: '敵投石車',
+      pos: { u: 724, v: 304 },
+      maxHp: Math.round(tpl.towerHp * 0.85),
+      damage: 54,
+      attackRange: 248,
+      attackInterval: 3.5,
+      splashRadius: 62,
+      rewardSupply: 65,
+      isWood: true,
+    },
+  ];
+
+  // Stage-specific barricades for Hulao Pass / Baima!
+  if (tpl.gimmick === 'hulao_barricade') {
+    towers.push(
+      {
+        id: 'barricade_n',
+        kind: 'barricade',
+        team: 'enemy',
+        label: '關前拒馬',
+        pos: { u: 625, v: 255 },
+        maxHp: 520,
+        damage: 0,
+        attackRange: 0,
+        attackInterval: 99,
+        rewardSupply: 45,
+        isWood: true,
+      },
+      {
+        id: 'barricade_s',
+        kind: 'barricade',
+        team: 'enemy',
+        label: '關前拒馬',
+        pos: { u: 625, v: 345 },
+        maxHp: 520,
+        damage: 0,
+        attackRange: 0,
+        attackInterval: 99,
+        rewardSupply: 45,
+        isWood: true,
+      }
+    );
+  }
+
+  // Single Granary vs Dual North/South Granaries!
+  const isDual = tpl.gimmick === 'guandu_dual_granary' || tpl.gimmick === 'finale_imperial';
+  const capturePoints: CapturePointConfig[] = isDual
+    ? [
+        {
+          id: 'granary_north',
+          name: `${tpl.granaryName}・北`,
+          pos: { u: 505, v: 158 },
+          radius: 68,
+          supplyBonusPerSecond: 3.2,
+          expandedDeployMaxU: 565,
+          lockDurationSeconds: 18,
+        },
+        {
+          id: 'granary_south',
+          name: `${tpl.granaryName}・南`,
+          pos: { u: 505, v: 442 },
+          radius: 68,
+          supplyBonusPerSecond: 3.2,
+          expandedDeployMaxU: 565,
+          lockDurationSeconds: 18,
+        },
+      ]
+    : [
+        {
+          id: 'mid_granary',
+          name: tpl.granaryName,
+          pos: { u: 500, v: 300 },
+          radius: 78,
+          supplyBonusPerSecond: 4.5,
+          expandedDeployMaxU: 585,
+          lockDurationSeconds: 20,
+        },
+      ];
+
+  return {
+    id: tpl.id,
+    faction: tpl.faction,
+    stageNumber: tpl.stageNumber,
+    title: tpl.title,
+    subtitle: tpl.subtitle,
+    briefing: tpl.briefing,
+    biome: tpl.biome,
+    gimmick: tpl.gimmick,
+    gimmickLabel: tpl.gimmickLabel,
+    mapCoord: tpl.mapCoord,
+    enemyFactionName: tpl.enemyFactionName,
+    enemyCampLabel: tpl.enemyCampLabel,
+    enemySupplyRate: tpl.enemySupplyRate,
+    enemyHeroPool: tpl.enemyHeroPool,
+    meritReward: tpl.meritReward,
+    tallyReward: tpl.tallyReward,
+    isFinale: tpl.isFinale,
+    finaleIndex: tpl.finaleIndex,
+    timeLimitSeconds: 300,
+    startingSupply: 175,
+    supplyPerSecond: 9.8,
+    baseDeployMaxU: 430,
+    playerCampPos: { u: 105, v: 298 },
+    enemyCampPos: { u: 892, v: 298 },
+    capturePoint: capturePoints[0],
+    capturePoints,
+    obstacles: [
+      { pos: { u: 362, v: 196 }, radius: 36, kind: 'rock' },
+      { pos: { u: 634, v: 446 }, radius: 36, kind: 'rock' },
+    ],
+    towers,
+    props: [],
+    availableUnits: ['shield', 'spear', 'cavalry', 'archer'],
+    availableHeroes: tpl.faction === 'wei' ? ['caocao', 'xiahou'] : tpl.faction === 'wu' ? ['sunce', 'zhouyu'] : ['guanyu', 'zhangfei'],
+    availableTactics: ['rally', 'fire'],
+  } as StageDefinition;
+}
+
+export const PHASE1_STAGES: StageDefinition[] = [
+  // === SHU ===
+  buildStage({
+    id: 'shu_1',
+    faction: 'shu',
+    stageNumber: 1,
+    title: '涿郡原野大戰',
+    subtitle: '蜀漢・第一關',
+    briefing: '桃園結義首戰！搶佔中場【涿郡糧倉】獲得 20 秒無敵保護與前線落兵，攔截隨機運糧馬車、挑選局內「三選一軍令」，斬退鄧茂與程遠志！',
+    biome: 'map_zhuojun',
+    gimmick: 'normal_granary',
+    gimmickLabel: '⚑ 中場糧倉爭奪・運糧車突襲',
+    mapCoord: { xPct: 16, yPct: 79 },
+    enemyFactionName: '黃巾軍',
+    enemyCampLabel: '黃巾大營',
+    granaryName: '涿郡糧倉',
+    enemyCampHp: 4000,
+    towerHp: 560,
+    enemySupplyRate: 9.8,
+    enemyHeroPool: ['dengmao', 'chengyuanzhi'],
+    meritReward: 150,
+    tallyReward: 2,
+  }),
+  buildStage({
+    id: 'shu_2',
+    faction: 'shu',
+    stageNumber: 2,
+    title: '虎牢關前決戰',
+    subtitle: '蜀漢・第二關',
+    briefing: '關前設有【木造拒馬陣】且敵軍定時由中路滾下【烈焰滾木】！善用火計燒毀拒馬或由南北側翼繞襲，聯手對抗鬼神【呂布】！',
+    biome: 'map_guandu',
+    gimmick: 'hulao_barricade',
+    gimmickLabel: '🪵 關前拒馬陣・中路滾木機關',
+    mapCoord: { xPct: 24, yPct: 60 },
+    enemyFactionName: '西涼董軍',
+    enemyCampLabel: '虎牢關營',
+    granaryName: '關前軍倉',
+    enemyCampHp: 4600,
+    towerHp: 640,
+    enemySupplyRate: 11.0,
+    enemyHeroPool: ['dengmao', 'enemy_lvbu'],
+    meritReward: 200,
+    tallyReward: 2,
+  }),
+  buildStage({
+    id: 'shu_3',
+    faction: 'shu',
+    stageNumber: 3,
+    title: '新野火攻破曹',
+    subtitle: '蜀漢・第三關（蜀線終戰）',
+    briefing: '南北雙糧倉並立！同時控制南北兩倉可將兵線大幅推前至敵營門前並切斷曹軍補給，以火計與連環計擊退夏侯惇與曹操！',
+    biome: 'map_chibi',
+    gimmick: 'guandu_dual_granary',
+    gimmickLabel: '⚑ 南北雙糧倉・雙線拉鋸爭奪',
+    mapCoord: { xPct: 37, yPct: 69 },
+    enemyFactionName: '曹魏先鋒',
+    enemyCampLabel: '曹軍行營',
+    granaryName: '新野倉',
+    enemyCampHp: 5200,
+    towerHp: 720,
+    enemySupplyRate: 12.2,
+    enemyHeroPool: ['enemy_xiahou', 'enemy_caocao'],
+    meritReward: 260,
+    tallyReward: 3,
+  }),
+
+  // === WEI ===
+  buildStage({
+    id: 'wei_1',
+    faction: 'wei',
+    stageNumber: 1,
+    title: '陳留起兵討賊',
+    subtitle: '曹魏・第一關',
+    briefing: '曹公起兵陳留！善用曹操【挾天子令】與高士氣加成奪取中場糧倉，配合局內三選一軍令快速壓平中原賊寨！',
+    biome: 'map_zhuojun',
+    gimmick: 'normal_granary',
+    gimmickLabel: '⚑ 中場糧倉爭奪・運糧車突襲',
+    mapCoord: { xPct: 26, yPct: 24 },
+    enemyFactionName: '中原賊軍',
+    enemyCampLabel: '賊軍大寨',
+    granaryName: '陳留糧倉',
+    enemyCampHp: 4000,
+    towerHp: 560,
+    enemySupplyRate: 9.8,
+    enemyHeroPool: ['dengmao', 'chengyuanzhi'],
+    meritReward: 150,
+    tallyReward: 2,
+  }),
+  buildStage({
+    id: 'wei_2',
+    faction: 'wei',
+    stageNumber: 2,
+    title: '白馬解圍破敵',
+    subtitle: '曹魏・第二關',
+    briefing: '袁軍於中路架設【拒馬陣】並釋放【烈焰滾木】！調動輕騎從兩翼包抄，搭配夏侯惇破營重斬撕裂敵陣！',
+    biome: 'map_guandu',
+    gimmick: 'hulao_barricade',
+    gimmickLabel: '🪵 關前拒馬陣・中路滾木機關',
+    mapCoord: { xPct: 50, yPct: 22 },
+    enemyFactionName: '袁紹先鋒',
+    enemyCampLabel: '白馬敵營',
+    granaryName: '白馬渡倉',
+    enemyCampHp: 4600,
+    towerHp: 640,
+    enemySupplyRate: 11.0,
+    enemyHeroPool: ['chengyuanzhi', 'enemy_lvbu'],
+    meritReward: 200,
+    tallyReward: 2,
+  }),
+  buildStage({
+    id: 'wei_3',
+    faction: 'wei',
+    stageNumber: 3,
+    title: '官渡決戰烏巢',
+    subtitle: '曹魏・第三關（魏線終戰）',
+    briefing: '官渡南北雙大倉爭奪！兩路分兵同時拿下【烏巢倉・北／南】，大幅壓縮敵方補給並推進前線落兵區，奠定北方霸業！',
+    biome: 'map_guandu',
+    gimmick: 'guandu_dual_granary',
+    gimmickLabel: '⚑ 烏巢南北雙倉・斷敵軍糧',
+    mapCoord: { xPct: 72, yPct: 33 },
+    enemyFactionName: '河北大軍',
+    enemyCampLabel: '袁軍主營',
+    granaryName: '烏巢倉',
+    enemyCampHp: 5200,
+    towerHp: 720,
+    enemySupplyRate: 12.2,
+    enemyHeroPool: ['dengmao', 'enemy_lvbu'],
+    meritReward: 260,
+    tallyReward: 3,
+  }),
+
+  // === WU ===
+  buildStage({
+    id: 'wu_1',
+    faction: 'wu',
+    stageNumber: 1,
+    title: '江東平定立基',
+    subtitle: '東吳・第一關',
+    briefing: '孫策與周瑜揮師江東！搶佔中場水倉、攔截江畔運糧車，展現江東水陸奇兵之威！',
+    biome: 'map_chibi',
+    gimmick: 'normal_granary',
+    gimmickLabel: '⚑ 江畔糧倉爭奪・運糧車突襲',
+    mapCoord: { xPct: 77, yPct: 80 },
+    enemyFactionName: '江東豪強',
+    enemyCampLabel: '江東賊寨',
+    granaryName: '江東水倉',
+    enemyCampHp: 4000,
+    towerHp: 560,
+    enemySupplyRate: 9.8,
+    enemyHeroPool: ['dengmao', 'chengyuanzhi'],
+    meritReward: 150,
+    tallyReward: 2,
+  }),
+  buildStage({
+    id: 'wu_2',
+    faction: 'wu',
+    stageNumber: 2,
+    title: '柴桑水寨演兵',
+    subtitle: '東吳・第二關',
+    briefing: '長江之上【東風定時吹起】！趁東風起時施放《火計連營》或周瑜《赤壁業火》，火焰會隨東風向前捲席敵營！',
+    biome: 'map_chibi',
+    gimmick: 'chibi_east_wind',
+    gimmickLabel: '🌬 借東風機關・順風推進火海',
+    mapCoord: { xPct: 83, yPct: 60 },
+    enemyFactionName: '江夏水師',
+    enemyCampLabel: '水寨大營',
+    granaryName: '柴桑軍倉',
+    enemyCampHp: 4600,
+    towerHp: 640,
+    enemySupplyRate: 11.0,
+    enemyHeroPool: ['chengyuanzhi', 'enemy_xiahou'],
+    meritReward: 200,
+    tallyReward: 2,
+  }),
+  buildStage({
+    id: 'wu_3',
+    faction: 'wu',
+    stageNumber: 3,
+    title: '赤壁連營火攻',
+    subtitle: '東吳・第三關（吳線終戰）',
+    briefing: '赤壁決戰！【借東風】加上龐統【鐵索連環】再接【火計連營】，引爆史詩級連環火海吞噬曹操南征大軍！',
+    biome: 'map_chibi',
+    gimmick: 'chibi_east_wind',
+    gimmickLabel: '🌬 赤壁東風火海・連環火攻 COMBO',
+    mapCoord: { xPct: 63, yPct: 66 },
+    enemyFactionName: '曹魏南征軍',
+    enemyCampLabel: '赤壁曹營',
+    granaryName: '赤壁渡倉',
+    enemyCampHp: 5200,
+    towerHp: 720,
+    enemySupplyRate: 12.2,
+    enemyHeroPool: ['enemy_xiahou', 'enemy_caocao'],
+    meritReward: 260,
+    tallyReward: 3,
+  }),
+];
+
+export function buildUnificationFinaleStages(chosenFaction: FactionId): StageDefinition[] {
+  const fInfo = getFactionInfo(chosenFaction);
+  const rivals: FactionId[] = (['wei', 'shu', 'wu'] as FactionId[]).filter((f) => f !== chosenFaction);
+
+  const rivalConfig: Record<
+    FactionId,
+    { name: string; campLabel: string; capital: string; biome: MapBiome; bosses: EnemyUnitKind[] }
+  > = {
+    wei: { name: '曹魏帝國', campLabel: '許昌魏都', capital: '許昌', biome: 'map_guandu', bosses: ['enemy_xiahou', 'enemy_caocao'] },
+    shu: { name: '蜀漢帝國', campLabel: '成都蜀都', capital: '成都', biome: 'map_zhuojun', bosses: ['enemy_guanyu', 'enemy_lvbu'] },
+    wu: { name: '東吳帝國', campLabel: '建業吳都', capital: '建業', biome: 'map_chibi', bosses: ['enemy_sunce', 'enemy_lvbu'] },
+  };
+
+  const r1 = rivalConfig[rivals[0]];
+  const r2 = rivalConfig[rivals[1]];
+
+  return [
+    buildStage({
+      id: `finale_1_${chosenFaction}`,
+      faction: chosenFaction,
+      stageNumber: 1,
+      title: `一統之戰・破${r1.capital}`,
+      subtitle: `終局一・${fInfo.name}伐${getFactionInfo(rivals[0]).shortName}`,
+      briefing: `三分天下已定，開啟【一統天下】終局！雙糧倉＋東風火勢齊發，正面攻破${r1.name}皇城！`,
+      biome: r1.biome,
+      gimmick: 'finale_imperial',
+      gimmickLabel: '👑 雙糧倉＋東風火勢・終局大戰',
+      mapCoord: { xPct: 45, yPct: 47 },
+      enemyFactionName: r1.name,
+      enemyCampLabel: r1.campLabel,
+      granaryName: '帝都倉',
+      enemyCampHp: 5800,
+      towerHp: 800,
+      enemySupplyRate: 13.0,
+      enemyHeroPool: r1.bosses,
+      meritReward: 350,
+      tallyReward: 4,
+      isFinale: true,
+      finaleIndex: 1,
+    }),
+    buildStage({
+      id: `finale_2_${chosenFaction}`,
+      faction: chosenFaction,
+      stageNumber: 2,
+      title: `天下歸一・決戰${r2.capital}`,
+      subtitle: `最終決戰・${fInfo.name}一統天下`,
+      briefing: `最後皇城決戰！集結你最強嘅高星名將、精銳兵種、智將奇謀與軍令構築，成就【${fInfo.name}一統天下】千古帝業！`,
+      biome: r2.biome,
+      gimmick: 'finale_imperial',
+      gimmickLabel: '👑 終極皇城決戰・天下歸一',
+      mapCoord: { xPct: 54, yPct: 44 },
+      enemyFactionName: r2.name,
+      enemyCampLabel: r2.campLabel,
+      granaryName: '皇城玉倉',
+      enemyCampHp: 6600,
+      towerHp: 900,
+      enemySupplyRate: 14.0,
+      enemyHeroPool: r2.bosses,
+      meritReward: 500,
+      tallyReward: 6,
+      isFinale: true,
+      finaleIndex: 2,
+    }),
+  ];
+}

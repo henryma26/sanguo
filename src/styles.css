@@ -1,0 +1,1319 @@
+:root {
+  --wood-dark: #231810;
+  --wood-mid: #3b2819;
+  --wood-light: #563a24;
+  --gold-bright: #fde047;
+  --gold-bronze: #d49b3c;
+  --gold-edge: rgba(235, 193, 102, 0.78);
+  --parchment: #f7ebd2;
+  --text-main: #fdf8ee;
+  --text-muted: #dfd0b6;
+  --shu-green: #22c55e;
+  --wei-blue: #3b82f6;
+  --wu-red: #ef4444;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 100dvh;
+  overflow: hidden;
+  background: #140f0a;
+  color: var(--text-main);
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang HK', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+  touch-action: manipulation;
+}
+
+#app {
+  width: 100%;
+  height: 100dvh;
+  min-height: 560px;
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+  background: radial-gradient(circle at center, #2d2116 0%, #0e0a07 100%);
+}
+
+.game-shell {
+  width: 100%;
+  height: 100%;
+  min-height: 560px;
+  position: relative;
+  overflow: hidden;
+  background: #18120c;
+}
+
+.game-shell.force-portrait {
+  max-width: 440px;
+  max-height: 920px;
+  border-left: 2px solid var(--gold-edge);
+  border-right: 2px solid var(--gold-edge);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.85);
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* =========================================================
+   SHARED CARVED WOOD & BRONZE KINGDOM RUSH COMPONENTS
+   ========================================================= */
+.wood-plaque {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: linear-gradient(180deg, #5c3d23 0%, #3a2414 55%, #2b1a0e 100%);
+  border: 2px solid #c9923a;
+  border-radius: 10px;
+  padding: 4px 10px;
+  color: #fef3c7;
+  font-size: 12.5px;
+  font-weight: 900;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 179, 0.35),
+    inset 0 -2px 3px rgba(0, 0, 0, 0.5),
+    0 3px 8px rgba(0, 0, 0, 0.55);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  font-variant-numeric: tabular-nums;
+}
+
+.wood-plaque.danger {
+  border-color: #f87171;
+  background: linear-gradient(180deg, #7f1d1d 0%, #450a0a 100%);
+}
+
+.wood-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: linear-gradient(180deg, #5d3f25 0%, #382314 100%);
+  border: 1.8px solid #d49b3c;
+  border-radius: 9px;
+  padding: 5px 9px;
+  color: #fef3c7;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 240, 200, 0.28), 0 3px 7px rgba(0, 0, 0, 0.5);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  transition: transform 0.08s ease, filter 0.12s ease;
+}
+
+.wood-btn:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+
+.wood-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.wood-btn.active {
+  background: linear-gradient(180deg, #b45309 0%, #78350f 100%);
+  border-color: #fde047;
+  color: #fffbeb;
+}
+
+.svg-ico {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.7));
+}
+
+/* =========================================================
+   SCREEN 1: WORLD CAMPAIGN MAP (三國九州大地圖)
+   ========================================================= */
+.world-screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: #1a140d;
+  z-index: 20;
+}
+
+.world-map-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #1b150e;
+}
+
+.world-map-canvas-wrap {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  max-width: 1420px;
+}
+
+.world-map-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  filter: saturate(1.06) contrast(1.03);
+}
+
+.world-top-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 12px;
+  background: linear-gradient(180deg, rgba(24, 16, 10, 0.86) 0%, rgba(24, 16, 10, 0.32) 78%, rgba(24, 16, 10, 0) 100%);
+  z-index: 5;
+}
+
+.world-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.world-brand {
+  font-size: 15px;
+  font-weight: 900;
+  color: #fef08a;
+  letter-spacing: 0.04em;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9);
+  background: linear-gradient(180deg, #5e3d21 0%, #352010 100%);
+  border: 2px solid #e0ad48;
+  padding: 4px 12px;
+  border-radius: 10px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.6);
+}
+
+.world-resources {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* Faction Route Selector Floating Pills */
+.faction-filter-bar {
+  position: absolute;
+  top: 54px;
+  left: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  z-index: 5;
+}
+
+.faction-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+  border: 2px solid rgba(255, 240, 200, 0.4);
+  background: rgba(26, 18, 12, 0.84);
+  color: #e7dec8;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.55);
+  transition: transform 0.1s ease, border-color 0.15s ease;
+}
+
+.faction-pill-btn.active-shu {
+  background: linear-gradient(135deg, #166534 0%, #15803d 100%);
+  border-color: #86efac;
+  color: #fff;
+}
+
+.faction-pill-btn.active-wei {
+  background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
+  border-color: #93c5fd;
+  color: #fff;
+}
+
+.faction-pill-btn.active-wu {
+  background: linear-gradient(135deg, #991b1b 0%, #dc2626 100%);
+  border-color: #fca5a5;
+  color: #fff;
+}
+
+.faction-pill-btn.finale-pill {
+  background: linear-gradient(135deg, #92400e 0%, #ca8a04 100%);
+  border-color: #fde047;
+  color: #fffbeb;
+}
+
+.faction-pill-btn.finale-pill.locked {
+  background: rgba(30, 24, 18, 0.86);
+  border-color: rgba(212, 155, 60, 0.45);
+  color: #cbbba0;
+}
+
+/* Clickable Stage Banner Pins on Painted World Map */
+.map-stage-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  z-index: 4;
+  transition: transform 0.12s ease;
+}
+
+.map-stage-pin:hover:not(:disabled) {
+  transform: translate(-50%, -56%) scale(1.07);
+  z-index: 8;
+}
+
+.map-stage-pin.dimmed {
+  opacity: 0.72;
+}
+
+.map-stage-pin:disabled {
+  cursor: not-allowed;
+  filter: grayscale(0.65);
+  opacity: 0.78;
+}
+
+.pin-crest {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 900;
+  color: #fff;
+  border: 3px solid #facc15;
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.75), inset 0 2px 4px rgba(255, 255, 255, 0.35);
+}
+
+.pin-crest.shu {
+  background: radial-gradient(circle at 35% 30%, #22c55e, #14532d);
+}
+
+.pin-crest.wei {
+  background: radial-gradient(circle at 35% 30%, #3b82f6, #1e3a8a);
+}
+
+.pin-crest.wu {
+  background: radial-gradient(circle at 35% 30%, #ef4444, #7f1d1d);
+}
+
+.pin-crest.finale {
+  width: 52px;
+  height: 52px;
+  font-size: 20px;
+  background: radial-gradient(circle at 35% 30%, #fde047, #b45309);
+  border-color: #fffbeb;
+}
+
+.pin-crest.pulse {
+  animation: pinPulse 1.7s ease-in-out infinite;
+}
+
+@keyframes pinPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.75), 0 5px 14px rgba(0, 0, 0, 0.75);
+  }
+  50% {
+    box-shadow: 0 0 0 11px rgba(250, 204, 21, 0), 0 5px 14px rgba(0, 0, 0, 0.75);
+  }
+}
+
+.pin-label {
+  background: rgba(24, 16, 10, 0.9);
+  border: 1.5px solid #d49b3c;
+  border-radius: 8px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 900;
+  color: #fef9c3;
+  white-space: nowrap;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.7);
+}
+
+.pin-stars {
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: #facc15;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+  line-height: 1;
+}
+
+/* World Map Bottom Floating Carved-Wood Navigation Bar */
+.world-nav-dock {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  background: linear-gradient(180deg, #5c3d23 0%, #372213 55%, #26160b 100%);
+  border: 2.5px solid #d9a441;
+  border-radius: 18px;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 240, 195, 0.3),
+    0 10px 28px rgba(0, 0, 0, 0.78);
+  z-index: 6;
+  max-width: calc(100% - 16px);
+}
+
+.nav-tab-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 78px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(235, 193, 102, 0.45);
+  background: linear-gradient(180deg, #4b311c 0%, #2c1b0f 100%);
+  color: #fef3c7;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+  transition: transform 0.08s ease, border-color 0.15s ease;
+}
+
+.nav-tab-btn:hover {
+  border-color: #fde047;
+  filter: brightness(1.1);
+}
+
+.nav-tab-btn.active {
+  background: linear-gradient(180deg, #9a3412 0%, #7c2d12 100%);
+  border-color: #fde047;
+  box-shadow: 0 0 12px rgba(250, 204, 21, 0.4);
+}
+
+.nav-badge {
+  position: absolute;
+  top: -5px;
+  right: -4px;
+  background: #dc2626;
+  border: 1.5px solid #fef08a;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 999px;
+  line-height: 1.2;
+}
+
+/* =========================================================
+   SCREEN 2: FULL-BLEED FLOATING BATTLE UI (概念圖級戰鬥畫面)
+   ========================================================= */
+.battle-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+}
+
+.canvas-stage {
+  position: absolute;
+  inset: 0;
+}
+
+#battle-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  cursor: pointer;
+}
+
+/* Top Floating Carved-Wood HUD (directly over painted battlefield!) */
+.battle-hud-float {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 8px 10px 4px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.battle-hud-float .hud-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.hud-center-cluster {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: auto;
+}
+
+/* Ornate Dual-Dragon Carved Gold Enemy Camp HP Bar */
+.dragon-hp-bar {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.72));
+}
+
+.dragon-head-svg {
+  width: 30px;
+  height: 28px;
+  z-index: 2;
+  margin-right: -6px;
+}
+
+.dragon-head-svg.right {
+  margin-right: 0;
+  margin-left: -6px;
+  transform: scaleX(-1);
+}
+
+.dragon-track {
+  position: relative;
+  width: 175px;
+  height: 20px;
+  background: linear-gradient(180deg, #1d120b 0%, #332014 100%);
+  border: 2.5px solid #d9a441;
+  border-radius: 999px;
+  overflow: hidden;
+  box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.85);
+}
+
+.dragon-fill {
+  height: 100%;
+  background: linear-gradient(180deg, #f87171 0%, #dc2626 48%, #991b1b 100%);
+  box-shadow: inset 0 2px 3px rgba(255, 255, 255, 0.35);
+  transition: width 0.14s linear;
+}
+
+.dragon-hp-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 900;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.shield-pill {
+  font-size: 11px;
+  font-weight: 900;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(28, 19, 12, 0.88);
+  border: 1.5px solid #d9a441;
+  color: #fef08a;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6);
+  font-variant-numeric: tabular-nums;
+}
+
+.shield-pill.broken {
+  background: rgba(127, 29, 29, 0.9);
+  border-color: #f87171;
+  color: #fecaca;
+}
+
+.shield-pill.captured-shu {
+  background: rgba(20, 83, 45, 0.9);
+  border-color: #4ade80;
+  color: #bbf7d0;
+}
+
+.shield-pill.locked-shu {
+  background: rgba(14, 116, 144, 0.92);
+  border-color: #7dd3fc;
+  color: #e0f2fe;
+  box-shadow: 0 0 12px rgba(56, 189, 248, 0.55);
+}
+
+.shield-pill.locked-enemy {
+  background: rgba(161, 98, 7, 0.92);
+  border-color: #fde047;
+  color: #fef9c3;
+}
+
+/* Bottom Floating Arched Carved-Wood Command Console */
+.battle-dock-float {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px 6px;
+  background: linear-gradient(180deg, #5e3e23 0%, #3d2614 48%, #26160b 100%);
+  border: 2.5px solid #d9a441;
+  border-radius: 22px 22px 16px 16px;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 238, 188, 0.35),
+    inset 0 -3px 6px rgba(0, 0, 0, 0.65),
+    0 10px 28px rgba(0, 0, 0, 0.8);
+  z-index: 15;
+  max-width: calc(100% - 14px);
+}
+
+.tactical-cmds {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.tactical-cmd-btn {
+  border-radius: 10px;
+  padding: 5px 9px;
+  font-size: 11.5px;
+  font-weight: 900;
+  cursor: pointer;
+  border: 1.8px solid #d9a441;
+  color: #fffbeb;
+  white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 3px 6px rgba(0, 0, 0, 0.5);
+}
+
+.tactical-cmd-btn.charge {
+  background: linear-gradient(180deg, #c2410c 0%, #7c2d12 100%);
+}
+
+.tactical-cmd-btn.defend {
+  background: linear-gradient(180deg, #15803d 0%, #1e3a8a 100%);
+}
+
+.medals-strip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.dock-divider {
+  width: 2px;
+  height: 52px;
+  background: linear-gradient(180deg, rgba(217, 164, 65, 0.1), rgba(217, 164, 65, 0.8), rgba(217, 164, 65, 0.1));
+  flex-shrink: 0;
+}
+
+/* Individual Circular Medal / Scroll Button */
+.medal-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  color: #fef9c3;
+  transition: transform 0.09s ease;
+}
+
+.medal-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.medal-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.medal-btn:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+  filter: grayscale(0.35);
+}
+
+.portrait-ring {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  border-radius: 999px;
+  border: 3px solid #d9a441;
+  box-shadow:
+    inset 0 2px 6px rgba(0, 0, 0, 0.48),
+    0 4px 10px rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+}
+
+.medal-btn.hero-medal-btn .portrait-ring {
+  width: 58px;
+  height: 58px;
+  border-width: 3.2px;
+  border-color: #facc15;
+}
+
+.medal-btn.deploy-armed .portrait-ring {
+  border-color: #4ade80;
+  box-shadow: 0 0 18px rgba(74, 222, 128, 0.85), 0 4px 10px rgba(0, 0, 0, 0.7);
+  transform: scale(1.06);
+}
+
+.medal-btn.hero-ult-ready .portrait-ring {
+  border-color: #fef08a;
+  box-shadow: 0 0 20px rgba(250, 204, 21, 0.95), 0 0 6px #ffffff;
+  animation: ultPulse 1.2s ease-in-out infinite;
+}
+
+@keyframes ultPulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.07);
+  }
+}
+
+.portrait-img {
+  width: 47px;
+  height: 47px;
+  object-fit: contain;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.medal-btn.hero-medal-btn .portrait-img {
+  width: 51px;
+  height: 51px;
+}
+
+.scroll-ring {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  border-radius: 13px;
+  border: 3px solid #d9a441;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.55), 0 4px 10px rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.scroll-ring.fire {
+  border-color: #fb923c;
+  background: radial-gradient(circle at 50% 45%, rgba(249, 115, 22, 0.35), rgba(62, 22, 10, 0.96));
+}
+
+.scroll-ring.rally {
+  border-color: #4ade80;
+  background: radial-gradient(circle at 50% 45%, rgba(34, 197, 94, 0.35), rgba(16, 48, 26, 0.96));
+}
+
+.medal-btn.tactic-armed .scroll-ring {
+  box-shadow: 0 0 18px rgba(251, 146, 60, 0.95);
+  transform: scale(1.07);
+}
+
+.scroll-img {
+  width: 45px;
+  height: 45px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.corner-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -2px;
+  font-size: 9.5px;
+  font-weight: 900;
+  padding: 1px 4px;
+  border-radius: 6px;
+  background: #14532d;
+  border: 1.5px solid #4ade80;
+  color: #dcfce7;
+  line-height: 1.15;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.7);
+}
+
+.star-corner {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  font-size: 9px;
+  font-weight: 900;
+  padding: 1px 4px;
+  border-radius: 6px;
+  background: #78350f;
+  border: 1.5px solid #fde047;
+  color: #fef08a;
+  line-height: 1.15;
+}
+
+.medal-caption {
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #fef3c7;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95);
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.medal-cost {
+  color: #fde047;
+  font-size: 10px;
+}
+
+.medal-cd-mask {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: rgba(14, 10, 7, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 900;
+  color: #fef08a;
+  pointer-events: none;
+}
+
+/* Compact Portrait Layout Adaptation */
+.game-shell.force-portrait .battle-dock-float {
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 6px 8px;
+  gap: 5px;
+  bottom: 5px;
+  width: calc(100% - 10px);
+  border-radius: 16px;
+}
+.game-shell.force-portrait .tactical-cmds {
+  flex-direction: row;
+  width: 100%;
+  justify-content: center;
+}
+.game-shell.force-portrait .tactical-cmd-btn {
+  flex: 1;
+  padding: 4px 6px;
+  font-size: 11px;
+}
+.game-shell.force-portrait .dock-divider {
+  display: none;
+}
+.game-shell.force-portrait .medals-strip {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.game-shell.force-portrait .portrait-ring,
+.game-shell.force-portrait .scroll-ring {
+  width: 44px;
+  height: 44px;
+}
+.game-shell.force-portrait .medal-btn.hero-medal-btn .portrait-ring {
+  width: 46px;
+  height: 46px;
+}
+.game-shell.force-portrait .portrait-img {
+  width: 38px;
+  height: 38px;
+}
+.game-shell.force-portrait .medal-btn.hero-medal-btn .portrait-img {
+  width: 40px;
+  height: 40px;
+}
+.game-shell.force-portrait .scroll-img {
+  width: 36px;
+  height: 36px;
+}
+.game-shell.force-portrait .dragon-track {
+  width: 126px;
+  height: 17px;
+}
+.game-shell.force-portrait .dragon-head-svg {
+  width: 24px;
+  height: 22px;
+}
+
+@media (max-width: 760px) {
+  .battle-dock-float {
+    flex-wrap: wrap;
+    justify-content: center;
+    padding: 6px 8px;
+    gap: 5px;
+    bottom: 5px;
+    width: calc(100% - 10px);
+    border-radius: 16px;
+  }
+  .tactical-cmds {
+    flex-direction: row;
+    width: 100%;
+    justify-content: center;
+  }
+  .tactical-cmd-btn {
+    flex: 1;
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+  .dock-divider {
+    display: none;
+  }
+  .medals-strip {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+  }
+  .portrait-ring,
+  .scroll-ring {
+    width: 44px;
+    height: 44px;
+  }
+  .medal-btn.hero-medal-btn .portrait-ring {
+    width: 46px;
+    height: 46px;
+  }
+  .portrait-img {
+    width: 38px;
+    height: 38px;
+  }
+  .medal-btn.hero-medal-btn .portrait-img {
+    width: 40px;
+    height: 40px;
+  }
+  .scroll-img {
+    width: 36px;
+    height: 36px;
+  }
+  .dragon-track {
+    width: 126px;
+    height: 17px;
+  }
+  .dragon-head-svg {
+    width: 24px;
+    height: 22px;
+  }
+}
+
+/* =========================================================
+   MODALS: TECH TREE, GACHA, LOADOUT, PRE-BATTLE & RESULT
+   ========================================================= */
+.overlay-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(12, 8, 5, 0.78);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  z-index: 40;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 660px;
+  max-height: 90%;
+  overflow-y: auto;
+  background: linear-gradient(180deg, #3b2819 0%, #24170d 100%);
+  border: 2.5px solid #d9a441;
+  border-radius: 16px;
+  padding: 16px 18px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 179, 0.3),
+    0 24px 68px rgba(0, 0, 0, 0.85);
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(217, 164, 65, 0.35);
+  padding-bottom: 8px;
+}
+
+.modal-kicker {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #86efac;
+  letter-spacing: 0.04em;
+}
+
+.modal-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 900;
+  color: #fef08a;
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+}
+
+.modal-desc {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #f3e8d2;
+}
+
+.close-x-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1.5px solid #d9a441;
+  background: rgba(0, 0, 0, 0.35);
+  color: #fef3c7;
+  font-size: 16px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.primary-btn {
+  width: 100%;
+  border: 2px solid #fde047;
+  border-radius: 11px;
+  padding: 11px 16px;
+  font-size: 15px;
+  font-weight: 900;
+  cursor: pointer;
+  background: linear-gradient(180deg, #16a34a 0%, #15803d 55%, #166534 100%);
+  color: #fffbeb;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.primary-btn.gold {
+  background: linear-gradient(180deg, #eab308 0%, #b45309 100%);
+}
+
+.primary-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.primary-btn:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.secondary-btn {
+  width: 100%;
+  margin-top: 8px;
+  border: 1.5px solid rgba(217, 164, 65, 0.5);
+  border-radius: 10px;
+  padding: 9px 14px;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  background: rgba(0, 0, 0, 0.32);
+  color: #fef3c7;
+}
+
+/* Grids inside Tech Tree, Gacha, and Loadout */
+.panel-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.panel-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.panel-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+@media (max-width: 600px) {
+  .panel-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .panel-grid-3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sub-card {
+  background: rgba(18, 12, 7, 0.56);
+  border: 1.5px solid rgba(217, 164, 65, 0.4);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sub-card.active-choice {
+  border-color: #4ade80;
+  background: rgba(20, 83, 45, 0.35);
+  box-shadow: 0 0 12px rgba(74, 222, 128, 0.28);
+}
+
+.sub-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mini-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 2px solid #d9a441;
+  background: rgba(45, 32, 20, 0.9);
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.rarity-tag {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+
+.rarity-tag.SR {
+  background: #1e3a8a;
+  color: #bfdbfe;
+}
+
+.rarity-tag.SSR {
+  background: #854d0e;
+  color: #fef08a;
+}
+
+.rarity-tag.UR {
+  background: linear-gradient(135deg, #991b1b, #ca8a04);
+  color: #fffbeb;
+  border: 1px solid #fde047;
+}
+
+.gacha-results-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px;
+  background: rgba(15, 10, 6, 0.72);
+  border: 1.5px solid #facc15;
+  border-radius: 12px;
+  margin-bottom: 12px;
+}
+
+.gacha-pull-card {
+  width: 98px;
+  background: linear-gradient(180deg, #4b311c 0%, #29180d 100%);
+  border: 2px solid #facc15;
+  border-radius: 10px;
+  padding: 7px 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  text-align: center;
+}
+
+.stars-row {
+  font-size: 32px;
+  text-align: center;
+  margin: 4px 0 8px;
+  letter-spacing: 6px;
+  color: #facc15;
+}
+
+.result-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 10px 0 14px;
+}
+
+.result-stat {
+  background: rgba(0, 0, 0, 0.36);
+  border: 1px solid rgba(217, 164, 65, 0.3);
+  border-radius: 9px;
+  padding: 8px 6px;
+  text-align: center;
+}
+
+.result-stat .val {
+  font-size: 18px;
+  font-weight: 900;
+  color: #fef08a;
+}
+
+.result-stat .lbl {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.section-title {
+  font-size: 13px;
+  font-weight: 900;
+  color: #fde047;
+  margin: 4px 0 7px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* v2.0 Tactical Depth: Morale, Wind, Event Toast, Strategist Rings & Decree Cards */
+.wood-plaque.morale-high {
+  border-color: #fde047;
+  background: linear-gradient(180deg, #a16207 0%, #713f12 100%);
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.55), 0 3px 8px rgba(0, 0, 0, 0.55);
+}
+
+.hud-pills-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
+
+.wind-pill {
+  font-size: 11px;
+  font-weight: 900;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(154, 52, 18, 0.92);
+  border: 1.5px solid #fdba74;
+  color: #ffedd5;
+  box-shadow: 0 0 10px rgba(249, 115, 22, 0.55);
+  white-space: nowrap;
+}
+
+.wind-pill.calm {
+  background: rgba(30, 41, 59, 0.85);
+  border-color: #94a3b8;
+  color: #cbd5e1;
+  box-shadow: none;
+}
+
+.event-toast {
+  position: absolute;
+  top: 76px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, rgba(68, 38, 16, 0.95) 0%, rgba(36, 20, 10, 0.95) 100%);
+  border: 2px solid #facc15;
+  border-radius: 12px;
+  padding: 5px 14px;
+  font-size: 12.5px;
+  font-weight: 900;
+  color: #fef08a;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.72);
+  pointer-events: none;
+  z-index: 18;
+  max-width: calc(100% - 28px);
+  text-align: center;
+}
+
+.scroll-ring.chain {
+  border-color: #facc15;
+  background: radial-gradient(circle at 50% 45%, rgba(234, 179, 8, 0.35), rgba(66, 42, 8, 0.96));
+}
+
+.scroll-ring.thunder {
+  border-color: #38bdf8;
+  background: radial-gradient(circle at 50% 45%, rgba(56, 189, 248, 0.38), rgba(12, 42, 68, 0.96));
+}
+
+.scroll-ring.frost {
+  border-color: #bae6fd;
+  background: radial-gradient(circle at 50% 45%, rgba(125, 211, 252, 0.38), rgba(14, 52, 74, 0.96));
+}
+
+.scroll-glyph {
+  font-size: 26px;
+  line-height: 1;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.75));
+}
+
+.decree-card-btn {
+  text-align: left;
+  background: linear-gradient(180deg, #4b321d 0%, #2a1b0f 100%);
+  border: 2px solid #d9a441;
+  border-radius: 13px;
+  padding: 12px 11px;
+  color: #fdf8ee;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.55);
+  transition: transform 0.1s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.decree-card-btn:hover {
+  transform: translateY(-3px);
+  border-color: #fef08a;
+  box-shadow: 0 0 18px rgba(250, 204, 21, 0.45), 0 8px 20px rgba(0, 0, 0, 0.65);
+}
+
+.decree-tag {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 900;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: rgba(250, 204, 21, 0.2);
+  border: 1px solid rgba(250, 204, 21, 0.55);
+  color: #fef08a;
+  width: fit-content;
+}
+
+.gimmick-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(180, 83, 9, 0.32);
+  border: 1.5px solid #fbbf24;
+  color: #fef08a;
+  font-size: 12px;
+  font-weight: 800;
+  margin-bottom: 10px;
+}

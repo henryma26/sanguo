@@ -1,0 +1,1638 @@
+import type { SpriteKey } from '../assets/spriteData';
+import { TACTICS, UNITS } from '../data/units';
+import type {
+  CapturePointState,
+  OrientationMode,
+  RollingLogEntity,
+  SupplyWagonEntity,
+  TowerEntity,
+  UnitEntity,
+  Vec2,
+} from '../types';
+import {
+  paintBattlefieldTerrain,
+  paintCaptureGranary,
+  paintIllustratedTower,
+  paintIllustratedUnit,
+  paintObstacleRock,
+  paintScenicProp,
+  type PaintHelper,
+} from './ArtPainter';
+import { GameEngine, WORLD_LENGTH, WORLD_WIDTH } from './GameEngine';
+import { resolveUnitSpriteKey, SPRITE_META, SpriteAtlas } from './SpriteAtlas';
+
+export interface ViewportTransform {
+  isPortrait: boolean;
+  scale: number;
+  ox: number;
+  oy: number;
+  cssWidth: number;
+  cssHeight: number;
+}
+
+export interface DragCommandPreview {
+  squadId: number;
+  from: Vec2;
+  to: Vec2;
+}
+
+const INK = '#1c1917';
+
+function toScreenAngle(worldAngle: number, isPortrait: boolean): number {
+  return isPortrait ? Math.atan2(-Math.cos(worldAngle), Math.sin(worldAngle)) : worldAngle;
+}
+
+export class BattlefieldRenderer {
+  private canvas: HTMLCanvasElement;
+  private ctx: CanvasRenderingContext2D;
+  private orientationMode: OrientationMode = 'auto';
+  public readonly atlas: SpriteAtlas;
+  public pointerWorldPos: Vec2 | null = null;
+  public dragPreview: DragCommandPreview | null = null;
+
+  public transform: ViewportTransform = {
+    isPortrait: false,
+    scale: 1,
+    ox: 0,
+    oy: 0,
+    cssWidth: 800,
+    cssHeight: 480,
+  };
+
+  constructor(canvas: HTMLCanvasElement, atlas?: SpriteAtlas) {
+    this.canvas = canvas;
+    this.atlas = atlas ?? new SpriteAtlas();
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas 2D context unavailable');
+    if (typeof ctx.roundRect !== 'function') {
+      ctx.roundRect = function (
+        x: number,
+        y: number,
+        w: number,
+        h: number,
+        radii?: number | DOMPointInit | Iterable<number | DOMPointInit>
+      ) {
+        const r = typeof radii === 'number' ? Math.min(radii, w / 2, h / 2) : 6;
+        this.moveTo(x + r, y);
+        this.lineTo(x + w - r, y);
+        this.quadraticCurveTo(x + w, y, x + w, y + r);
+        this.lineTo(x + w, y + h - r);
+        this.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+        this.lineTo(x + r, y + h);
+        this.quadraticCurveTo(x, y + h, x, y + h - r);
+        this.lineTo(x, y + r);
+        this.quadraticCurveTo(x, y, x + r, y);
+        this.closePath();
+      };
+    }
+    this.ctx = ctx;
+  }
+
+  public setOrientationMode(mode: OrientationMode): void {
+    this.orientationMode = mode;
+  }
+
+  public getOrientationMode(): OrientationMode {
+    return this.orientationMode;
+  }
+
+  public resize(): void {
+    const rect = this.canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(200, Math.floor(rect.width));
+    const h = Math.max(200, Math.floor(rect.height));
+
+    if (this.canvas.width !== Math.floor(w * dpr) || this.canvas.height !== Math.floor(h * dpr)) {
+      this.canvas.width = Math.floor(w * dpr);
+      this.canvas.height = Math.floor(h * dpr);
+    }
+
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const isPortrait =
+      this.orientationMode === 'portrait'
+        ? true
+        : this.orientationMode === 'landscape'
+          ? false
+          : h > w * 1.04;
+
+    const logicalW = isPortrait ? WORLD_WIDTH : WORLD_LENGTH;
+    const logicalH = isPortrait ? WORLD_LENGTH : WORLD_WIDTH;
+    const scale = Math.min(w / logicalW, h / logicalH);
+    const ox = (w - logicalW * scale) * 0.5;
+    const oy = (h - logicalH * scale) * 0.5;
+
+    this.transform = { isPortrait, scale, ox, oy, cssWidth: w, cssHeight: h };
+  }
+
+  public worldToScreen(p: Vec2): { x: number; y: number } {
+    const { isPortrait, scale, ox, oy } = this.transform;
+    if (isPortrait) {
+      return {
+        x: ox + p.v * scale,
+        y: oy + (WORLD_LENGTH - p.u) * scale,
+      };
+    }
+    return {
+      x: ox + p.u * scale,
+      y: oy + p.v * scale,
+    };
+  }
+
+  public screenToWorld(clientX: number, clientY: number): Vec2 {
+    const rect = this.canvas.getBoundingClientRect();
+    const sx = clientX - rect.left;
+    const sy = clientY - rect.top;
+    const { isPortrait, scale, ox, oy } = this.transform;
+
+    if (isPortrait) {
+      return {
+        u: WORLD_LENGTH - (sy - oy) / scale,
+        v: (sx - ox) / scale,
+      };
+    }
+    return {
+      u: (sx - ox) / scale,
+      v: (sy - oy) / scale,
+    };
+  }
+
+  public render(engine: GameEngine, nowSec: number): void {
+    this.resize();
+    const ctx = this.ctx;
+    const { cssWidth, cssHeight, scale, ox, oy, isPortrait } = this.transform;
+
+    const mapImg = this.atlas.get(engine.stage.biome);
+    // Warm full-bleed backdrop matching the biome so wide/tall screens never show harsh black bars!
+    if (mapImg) {
+      ctx.save();
+      ctx.globalAlpha = 0.45;
+      ctx.drawImage(mapImg, 0, 0, cssWidth, cssHeight);
+      ctx.restore();
+      ctx.fillStyle = 'rgba(22, 18, 12, 0.55)';
+      ctx.fillRect(0, 0, cssWidth, cssHeight);
+    } else {
+      ctx.fillStyle = '#1b1610';
+      ctx.fillRect(0, 0, cssWidth, cssHeight);
+    }
+
+    ctx.save();
+    if (engine.screenShake > 0.2) {
+      const mag = engine.screenShake * scale * 0.7;
+      ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+    }
+
+    const mapW = (isPortrait ? WORLD_WIDTH : WORLD_LENGTH) * scale;
+    const mapH = (isPortrait ? WORLD_LENGTH : WORLD_WIDTH) * scale;
+    const helper: PaintHelper = {
+      worldToScreen: (p) => this.worldToScreen(p),
+      scale,
+      isPortrait,
+      ox,
+      oy,
+      mapW,
+      mapH,
+    };
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(ox, oy, mapW, mapH, Math.max(4, 8 * scale));
+    ctx.clip();
+
+    // 1. Hand-painted Kingdom Rush Battlefield Map per stage biome
+    if (mapImg) {
+      ctx.save();
+      if (isPortrait) {
+        ctx.translate(ox, oy + mapH);
+        ctx.rotate(-Math.PI / 2);
+        ctx.drawImage(mapImg, 0, 0, mapH, mapW);
+      } else {
+        ctx.drawImage(mapImg, ox, oy, mapW, mapH);
+      }
+      ctx.restore();
+    } else {
+      paintBattlefieldTerrain(ctx, helper, nowSec);
+      for (const prop of engine.stage.props) {
+        paintScenicProp(ctx, prop, helper, nowSec);
+      }
+      for (const obs of engine.stage.obstacles) {
+        paintObstacleRock(ctx, obs.pos, obs.radius, helper);
+      }
+    }
+
+    // 2. Subtle front-line deployment boundary (highlights bright when deploying!)
+    this.drawDeploymentZone(engine, nowSec);
+
+    // 2b. Hulao Pass Rolling Log Warning Lane
+    if (engine.rollingLogWarningTimer > 0) {
+      this.drawRollingLogWarning(nowSec);
+    }
+
+    // 3. Midfield Granary Capture Point(s) (1 central or 2 north/south!)
+    for (const cp of engine.capturePoints) {
+      this.drawSpriteCaptureGranary(cp, helper, nowSec);
+    }
+
+    // 4. Active Strategist Tactic Zones (Rally, Fire, Thunder Bagua, Frost Blizzard)
+    this.drawZones(engine, nowSec);
+
+    // 4b. Iron Chain Links connecting all chained enemy units (Pang Tong Combo setup!)
+    this.drawIronChains(engine, nowSec);
+
+    // 5. Depth-sorted Buildings, Supply Wagons & Units interleaved by screen Y!
+    type DrawItem = { sortY: number; draw: () => void };
+    const drawList: DrawItem[] = [];
+
+    for (const tower of engine.towers) {
+      const sy = this.worldToScreen(tower.pos).y;
+      drawList.push({
+        sortY: sy,
+        draw: () => this.drawSpriteTower(tower, helper, nowSec),
+      });
+    }
+
+    for (const wagon of engine.supplyWagons) {
+      const sy = this.worldToScreen(wagon.pos).y;
+      drawList.push({
+        sortY: sy,
+        draw: () => this.drawSupplyWagon(wagon, nowSec),
+      });
+    }
+
+    for (const log of engine.rollingLogs) {
+      const sy = this.worldToScreen(log.pos).y;
+      drawList.push({
+        sortY: sy + 10,
+        draw: () => this.drawRollingLog(log, nowSec),
+      });
+    }
+
+    for (const u of engine.units) {
+      const sy = this.worldToScreen(u.pos).y;
+      const isSelected = u.squadId === engine.selectedSquadId && !u.isEnemy;
+      drawList.push({
+        sortY: sy,
+        draw: () => this.drawSpriteUnit(u, isSelected, helper, nowSec),
+      });
+    }
+
+    // Selected squad / hero order lines drawn under units
+    this.drawActiveOrders(engine);
+
+    // Catapult boulder impact target rings drawn on ground
+    for (const p of engine.projectiles) {
+      if (p.kind === 'boulder') {
+        const sp = this.worldToScreen(p.targetPos);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(239, 68, 68, 0.88)';
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.18)';
+        ctx.lineWidth = Math.max(1.5, 2.2 * scale);
+        ctx.setLineDash([5 * scale, 4 * scale]);
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, p.splashRadius * scale, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    drawList.sort((a, b) => a.sortY - b.sortY);
+    for (const item of drawList) {
+      item.draw();
+    }
+
+    // 6. Feathered Arrows (with Fire Arrow glow!) & Flaming Boulders
+    for (const p of engine.projectiles) {
+      this.drawProjectile(p, nowSec);
+    }
+
+    // 7. Multi-layered Combat VFX, East Wind Streaks & Living Ambient Particles
+    this.drawEffects(engine);
+    if (engine.eastWindActive) {
+      this.drawEastWindStreaks(nowSec);
+    }
+    this.drawAmbientParticles(engine.stage.biome, nowSec);
+
+    // 8. Live Drag-to-Command Arrow
+    if (this.dragPreview && engine.status === 'playing') {
+      this.drawDragArrow(this.dragPreview);
+    }
+
+    // 9. Floating Combat Texts
+    this.drawFloatingTexts(engine);
+
+    // 10. Aiming overlays (Free Deploy formation preview OR Strategist Tactic reticle)
+    if (engine.armedDeployKind && engine.status === 'playing') {
+      this.drawDeployGhostOverlay(engine, nowSec);
+    } else if (engine.armedTactic && engine.status === 'playing') {
+      this.drawTacticAimOverlay(engine, nowSec);
+    }
+
+    // Warm antique bronze-gold battlefield border frame
+    ctx.strokeStyle = 'rgba(218, 174, 88, 0.78)';
+    ctx.lineWidth = Math.max(2.5, 3.6 * scale);
+    ctx.strokeRect(ox + 1.5, oy + 1.5, mapW - 3, mapH - 3);
+
+    ctx.restore();
+    ctx.restore();
+  }
+
+  private drawSpriteCaptureGranary(cp: CapturePointState, h: PaintHelper, nowSec: number): void {
+    const granaryImg = this.atlas.get('granary');
+    if (!granaryImg) {
+      paintCaptureGranary(this.ctx, cp, h, nowSec);
+      return;
+    }
+
+    const ctx = this.ctx;
+    const sp = this.worldToScreen(cp.pos);
+    const s = h.scale;
+    const r = cp.radius * s;
+    const isLocked = cp.lockTimer > 0;
+
+    ctx.save();
+
+    // 1. Subtle team territory wash inside the circular stone plaza
+    ctx.fillStyle =
+      cp.owner === 'player'
+        ? 'rgba(34, 197, 94, 0.16)'
+        : cp.owner === 'enemy'
+          ? 'rgba(234, 179, 8, 0.18)'
+          : 'rgba(255, 255, 255, 0.04)';
+    ctx.beginPath();
+    ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Outer dashed or glowing Protection Shield ring
+    if (isLocked) {
+      const pulse = 0.74 + Math.sin(nowSec * 6) * 0.2;
+      ctx.strokeStyle = cp.owner === 'player' ? `rgba(56, 189, 248, ${pulse})` : `rgba(251, 191, 36, ${pulse})`;
+      ctx.lineWidth = Math.max(2.5, 4 * s);
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, r + 2 * s, 0, Math.PI * 2);
+      ctx.stroke();
+
+      const domeGrad = ctx.createRadialGradient(sp.x, sp.y - 10 * s, r * 0.12, sp.x, sp.y, r);
+      domeGrad.addColorStop(0, cp.owner === 'player' ? 'rgba(56, 189, 248, 0.05)' : 'rgba(251, 191, 36, 0.05)');
+      domeGrad.addColorStop(1, cp.owner === 'player' ? 'rgba(56, 189, 248, 0.24)' : 'rgba(251, 191, 36, 0.22)');
+      ctx.fillStyle = domeGrad;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      const lockPct = Math.max(0, Math.min(1, cp.lockTimer / Math.max(1, cp.lockDuration)));
+      ctx.strokeStyle = cp.owner === 'player' ? '#7dd3fc' : '#fde047';
+      ctx.lineWidth = Math.max(3, 5 * s);
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, r - 5 * s, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * lockPct);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle =
+        cp.owner === 'player'
+          ? 'rgba(74, 222, 128, 0.92)'
+          : cp.owner === 'enemy'
+            ? 'rgba(250, 204, 21, 0.92)'
+            : 'rgba(254, 249, 195, 0.72)';
+      ctx.lineWidth = Math.max(2, 2.6 * s);
+      ctx.setLineDash([8 * s, 6 * s]);
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const pct = Math.abs(cp.progress) / 100;
+      if (pct > 0.02) {
+        ctx.strokeStyle = cp.progress > 0 ? '#4ade80' : '#f59e0b';
+        ctx.lineWidth = Math.max(3, 5.2 * s);
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, r - 4.5 * s, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * pct);
+        ctx.stroke();
+      }
+    }
+
+    // 2. Contact shadow + Hand-painted Granary Sprite
+    const meta = SPRITE_META.granary!;
+    const dh = meta.worldHeight * s;
+    const dw = dh * (granaryImg.naturalWidth / granaryImg.naturalHeight);
+    const ay = meta.anchorY ?? 0.75;
+
+    ctx.fillStyle = 'rgba(12, 10, 8, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(sp.x, sp.y + 8 * s, dw * 0.44, dh * 0.16, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.drawImage(granaryImg, sp.x - dw / 2, sp.y + 6 * s - dh * ay, dw, dh);
+
+    // 3. Faction Ownership Pennant flying above the granary ridge
+    const flagTopY = sp.y + 6 * s - dh * ay - 8 * s;
+    const wave = Math.sin(nowSec * 5.5) * 3 * s;
+    const flagCol = cp.owner === 'player' ? '#16a34a' : cp.owner === 'enemy' ? '#ca8a04' : '#94a3b8';
+    ctx.fillStyle = flagCol;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(1.2, 1.5 * s);
+    ctx.beginPath();
+    ctx.moveTo(sp.x, flagTopY - 12 * s);
+    ctx.lineTo(sp.x + 22 * s, flagTopY - 6 * s + wave);
+    ctx.lineTo(sp.x, flagTopY + 3 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = Math.max(1.6, 2.2 * s);
+    ctx.beginPath();
+    ctx.moveTo(sp.x, flagTopY - 14 * s);
+    ctx.lineTo(sp.x, flagTopY + 14 * s);
+    ctx.stroke();
+
+    // 4. Status Pill Underneath
+    const lockSec = Math.ceil(cp.lockTimer);
+    const labelText = isLocked
+      ? cp.owner === 'player'
+        ? `🛡 蜀糧倉保護 ${lockSec}s`
+        : `🛡 黃巾保護 ${lockSec}s`
+      : cp.contested
+        ? '⚔ 糧倉爭奪中'
+        : cp.owner === 'player'
+          ? '★ 蜀軍糧倉 (+4.5/s)'
+          : cp.owner === 'enemy'
+            ? '⚠ 黃巾糧倉'
+            : '⚑ 涿郡糧倉 (中立)';
+
+    const pw = Math.max(100, 122 * s);
+    const ph = 19 * s;
+    const pillY = sp.y + 24 * s;
+    ctx.fillStyle = 'rgba(26, 20, 14, 0.9)';
+    ctx.beginPath();
+    ctx.roundRect(sp.x - pw / 2, pillY, pw, ph, 9.5 * s);
+    ctx.fill();
+    ctx.strokeStyle = isLocked
+      ? '#38bdf8'
+      : cp.owner === 'player'
+        ? '#4ade80'
+        : cp.owner === 'enemy'
+          ? '#facc15'
+          : '#d6c8b0';
+    ctx.lineWidth = Math.max(1.2, 1.6 * s);
+    ctx.stroke();
+
+    ctx.fillStyle = isLocked
+      ? '#bae6fd'
+      : cp.owner === 'player'
+        ? '#bbf7d0'
+        : cp.owner === 'enemy'
+          ? '#fef08a'
+          : '#fef9c3';
+    ctx.font = `800 ${Math.max(9, Math.round(10.5 * s))}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(labelText, sp.x, pillY + ph / 2);
+
+    ctx.restore();
+  }
+
+  private drawSpriteTower(t: TowerEntity, h: PaintHelper, nowSec: number): void {
+    if (t.kind === 'barricade') {
+      this.drawBarricade(t, h, nowSec);
+      return;
+    }
+    const spriteKey: SpriteKey =
+      t.kind === 'player_camp'
+        ? 'shu_camp'
+        : t.kind === 'enemy_camp'
+          ? 'enemy_camp'
+          : t.kind === 'catapult'
+            ? 'catapult'
+            : t.team === 'player'
+              ? 'shu_tower'
+              : 'enemy_tower';
+
+    const img = this.atlas.get(spriteKey);
+    if (!img) {
+      paintIllustratedTower(this.ctx, t, h, nowSec);
+      return;
+    }
+
+    const ctx = this.ctx;
+    const sp = this.worldToScreen(t.pos);
+    const s = h.scale;
+    const isCamp = t.kind === 'player_camp' || t.kind === 'enemy_camp';
+
+    ctx.save();
+    if (!t.alive) {
+      // Scorched crater rubble
+      const rad = (isCamp ? 46 : 22) * s;
+      ctx.fillStyle = 'rgba(38, 32, 26, 0.72)';
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y + 4 * s, rad, rad * 0.65, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#57534e';
+      for (let i = 0; i < 6; i++) {
+        const a = i * 1.05;
+        ctx.fillRect(sp.x + Math.cos(a) * rad * 0.45 - 4 * s, sp.y + Math.sin(a) * rad * 0.28, 8 * s, 5 * s);
+      }
+      ctx.restore();
+      return;
+    }
+
+    const shake = t.hitFlash > 0.2 ? (Math.random() - 0.5) * 4 * s : 0;
+    const recoil = t.fireAnim > 0 ? Math.sin(t.fireAnim * Math.PI) * 3 * s : 0;
+    const x = sp.x + shake;
+    const y = sp.y + shake;
+
+    const meta = SPRITE_META[spriteKey]!;
+    const dh = meta.worldHeight * s;
+    const dw = dh * (img.naturalWidth / img.naturalHeight);
+    const ay = meta.anchorY ?? 0.78;
+
+    // Ground contact shadow
+    ctx.fillStyle = 'rgba(15, 12, 8, 0.36)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + 6 * s, dw * 0.42, dh * (isCamp ? 0.18 : 0.14), 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Draw sprite (flip catapult horizontally so it aims toward the player's left side!)
+    ctx.save();
+    ctx.translate(x, y - recoil);
+    if (t.kind === 'catapult' && !h.isPortrait) {
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(img, -dw / 2, -dh * ay, dw, dh);
+    ctx.restore();
+
+    // Warm damage flash burst
+    if (t.hitFlash > 0.35) {
+      ctx.fillStyle = `rgba(254, 226, 226, ${t.hitFlash * 0.42})`;
+      ctx.beginPath();
+      ctx.arc(x, y - dh * 0.35, dw * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Burning flame aura
+    if (t.burnTimer > 0) {
+      const fl = 0.45 + Math.sin(nowSec * 16) * 0.18;
+      const grad = ctx.createRadialGradient(x, y - dh * 0.3, 4 * s, x, y - dh * 0.3, (isCamp ? 48 : 26) * s);
+      grad.addColorStop(0, `rgba(254, 240, 138, ${fl})`);
+      grad.addColorStop(0.55, `rgba(249, 115, 22, ${fl * 0.85})`);
+      grad.addColorStop(1, 'rgba(185, 28, 28, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y - dh * 0.3, (isCamp ? 48 : 26) * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Stunned label
+    if (t.stunTimer > 0) {
+      ctx.fillStyle = '#fef08a';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.6;
+      ctx.font = `900 ${Math.max(10, Math.round(11.5 * s))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.strokeText('★ 暈眩', x, y - dh * ay - 10 * s);
+      ctx.fillText('★ 暈眩', x, y - dh * ay - 10 * s);
+    }
+
+    // Ornate Camp nameplate + crisp HP bar
+    const barW = (isCamp ? 86 : 48) * s;
+    const barH = (isCamp ? 8 : 5.5) * s;
+    const barY = isCamp ? y + 18 * s : y - dh * ay - 8 * s;
+
+    if (isCamp) {
+      ctx.font = `900 ${Math.max(11, Math.round(12.5 * s))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = 'rgba(15, 12, 8, 0.92)';
+      ctx.lineWidth = 3.2;
+      ctx.strokeText(t.label, x, barY - 6 * s);
+      ctx.fillStyle = t.team === 'player' ? '#bbf7d0' : '#fef08a';
+      ctx.fillText(t.label, x, barY - 6 * s);
+    }
+
+    ctx.fillStyle = 'rgba(20, 15, 10, 0.88)';
+    ctx.strokeStyle = 'rgba(218, 174, 88, 0.85)';
+    ctx.lineWidth = Math.max(1, 1.3 * s);
+    ctx.beginPath();
+    ctx.roundRect(x - barW / 2 - 1, barY - 1, barW + 2, barH + 2, 4);
+    ctx.fill();
+    ctx.stroke();
+
+    const ratio = Math.max(0, t.hp / t.maxHp);
+    ctx.fillStyle = t.team === 'player' ? '#22c55e' : '#ef4444';
+    ctx.fillRect(x - barW / 2, barY, Math.max(0, barW * ratio), barH);
+
+    ctx.restore();
+  }
+
+  private drawSpriteUnit(u: UnitEntity, isSelected: boolean, h: PaintHelper, nowSec: number): void {
+    const key = resolveUnitSpriteKey(u.kind);
+    const img = this.atlas.get(key);
+    const meta = SPRITE_META[key];
+    if (!img || !meta) {
+      paintIllustratedUnit(this.ctx, u, isSelected, h, nowSec);
+      return;
+    }
+
+    const ctx = this.ctx;
+    const def = UNITS[u.kind];
+    const sp = this.worldToScreen(u.pos);
+    const s = h.scale;
+    const r = def.radius * s;
+    const screenAng = toScreenAngle(u.facingAngle, h.isPortrait);
+    const wantsFaceLeft = Math.cos(screenAng) < -0.1;
+    const naturalLeft = Boolean(meta.naturalFacingLeft);
+    const flipX = wantsFaceLeft !== naturalLeft ? -1 : 1;
+
+    // Lively Kingdom Rush walk bounce, march rock & attack lunge!
+    const isCav = u.kind === 'cavalry' || u.kind === 'yellow_cavalry';
+    const cycleFreq = isCav ? 13 : 9.2;
+    const walkSin = u.stunTimer > 0 ? 0 : Math.sin(nowSec * cycleFreq + u.id * 1.9);
+    const walkBob = Math.abs(walkSin) * (isCav ? 3.2 : 2.2) * s;
+    const walkRock = walkSin * (isCav ? 0.045 : 0.038);
+    const attackPunch = u.attackAnim > 0 ? Math.sin(u.attackAnim * Math.PI) : 0;
+
+    const lungeX = Math.cos(screenAng) * attackPunch * (u.isHero ? 7 : 4.5) * s;
+    const lungeY = Math.sin(screenAng) * attackPunch * (u.isHero ? 7 : 4.5) * s;
+    const x = sp.x + lungeX;
+    const y = sp.y + lungeY;
+
+    ctx.save();
+
+    // 1. Tactical Selection Ring / Hero Aura / Haste / Charge Halo on ground
+    if (isSelected) {
+      ctx.strokeStyle = '#38bdf8';
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.24)';
+      ctx.lineWidth = Math.max(2, 2.8 * s);
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y + 3 * s, r + 9 * s + Math.sin(nowSec * 9) * 1.5 * s, (r + 7 * s) * 0.58, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    if (u.isHero) {
+      const glow = 0.72 + Math.sin(nowSec * 5 + u.id) * 0.2;
+      ctx.fillStyle = u.isEnemy ? `rgba(220, 38, 38, ${glow * 0.28})` : `rgba(250, 204, 21, ${glow * 0.28})`;
+      ctx.strokeStyle = u.isEnemy ? '#f87171' : '#fde047';
+      ctx.lineWidth = Math.max(2, 2.6 * s);
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y + 3 * s, r * 1.32, r * 0.65, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    if (u.hasteTimer > 0) {
+      ctx.strokeStyle = u.isEnemy ? 'rgba(250, 204, 21, 0.9)' : 'rgba(74, 222, 128, 0.95)';
+      ctx.lineWidth = Math.max(1.6, 2.2 * s);
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y + 3 * s, r * 1.2, r * 0.58, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    if (u.chargeReady && isCav) {
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.88)';
+      ctx.lineWidth = Math.max(1.5, 2.1 * s);
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y + 3 * s, r * 1.35, r * 0.65, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Soft elliptical ground shadow
+    const dh = meta.worldHeight * s;
+    const dw = dh * (img.naturalWidth / img.naturalHeight);
+    const ay = meta.anchorY ?? 0.86;
+
+    ctx.fillStyle = 'rgba(12, 10, 8, 0.34)';
+    ctx.beginPath();
+    ctx.ellipse(sp.x, sp.y + 3 * s, Math.min(dw * 0.34, r * 1.25), Math.max(3.5 * s, r * 0.44), 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2. Draw Kingdom Rush Hand-Painted Character Sprite!
+    ctx.save();
+    ctx.translate(x, y - walkBob);
+    const attackTilt = (wantsFaceLeft ? -1 : 1) * attackPunch * 0.14;
+    ctx.rotate(walkRock + attackTilt);
+    const squashX = 1 + attackPunch * 0.08;
+    const squashY = 1 - attackPunch * 0.05;
+    ctx.scale(flipX * squashX, squashY);
+    ctx.drawImage(img, -dw / 2, -dh * ay, dw, dh);
+    ctx.restore();
+
+    // Crisp hit spark flash
+    if (u.hitFlash > 0.35) {
+      ctx.fillStyle = `rgba(255, 250, 235, ${u.hitFlash * 0.65})`;
+      ctx.beginPath();
+      ctx.arc(x, y - dh * 0.42, r * 0.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 3. Stun stars above head
+    const headTopY = y - walkBob - dh * ay;
+    if (u.stunTimer > 0) {
+      ctx.fillStyle = '#fef08a';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.4;
+      ctx.font = `900 ${Math.max(9.5, Math.round(11 * s))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.strokeText('★ 暈', x, headTopY - 12 * s);
+      ctx.fillText('★ 暈', x, headTopY - 12 * s);
+    }
+
+    // 4. Clean HP bar
+    if (u.isHero || u.hp < u.maxHp) {
+      const bw = Math.max(22, (u.isHero ? 48 : 26) * s);
+      const bh = Math.max(3.2, (u.isHero ? 5.5 : 3.6) * s);
+      const by = headTopY - 6 * s;
+      ctx.fillStyle = 'rgba(15, 12, 8, 0.85)';
+      ctx.fillRect(x - bw / 2 - 1, by - 1, bw + 2, bh + 2);
+      ctx.fillStyle = u.isEnemy ? (u.isHero ? '#ef4444' : '#facc15') : u.isHero ? '#4ade80' : '#22c55e';
+      ctx.fillRect(x - bw / 2, by, Math.max(0, bw * (u.hp / u.maxHp)), bh);
+    }
+
+    // 5. Hero Royal Nameplate
+    if (u.isHero) {
+      ctx.font = `900 ${Math.max(10.5, Math.round(12 * s))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const ny = headTopY - 15 * s;
+      ctx.strokeStyle = 'rgba(15, 12, 8, 0.94)';
+      ctx.lineWidth = 3.2;
+      ctx.strokeText(def.name, x, ny);
+      ctx.fillStyle = u.isEnemy ? '#fca5a5' : '#fef08a';
+      ctx.fillText(def.name, x, ny);
+    }
+
+    ctx.restore();
+  }
+
+  private drawDeploymentZone(engine: GameEngine, nowSec: number): void {
+    const ctx = this.ctx;
+    const { scale, isPortrait, ox, oy } = this.transform;
+    const maxU = engine.getDeployMaxU();
+    const isDeploying = Boolean(engine.armedDeployKind && engine.status === 'playing');
+    const isExpanded = engine.capturePoint.owner === 'player';
+
+    ctx.save();
+    if (isPortrait) {
+      const yBottom = oy + (WORLD_LENGTH - 125) * scale;
+      const yTop = oy + (WORLD_LENGTH - maxU) * scale;
+      if (isDeploying) {
+        ctx.fillStyle = isExpanded ? 'rgba(56, 189, 248, 0.16)' : 'rgba(34, 197, 94, 0.18)';
+        ctx.fillRect(ox, yTop, WORLD_WIDTH * scale, yBottom - yTop);
+      }
+      ctx.strokeStyle = isDeploying
+        ? '#4ade80'
+        : isExpanded
+          ? 'rgba(125, 211, 252, 0.65)'
+          : 'rgba(254, 249, 195, 0.42)';
+      ctx.lineWidth = Math.max(1.8, (isDeploying ? 3 : 2) * scale);
+      ctx.setLineDash([10 * scale, 8 * scale]);
+      ctx.lineDashOffset = isDeploying ? -nowSec * 36 * scale : 0;
+      ctx.beginPath();
+      ctx.moveTo(ox, yTop);
+      ctx.lineTo(ox + WORLD_WIDTH * scale, yTop);
+      ctx.stroke();
+    } else {
+      const xLeft = ox + 125 * scale;
+      const xRight = ox + maxU * scale;
+      if (isDeploying) {
+        ctx.fillStyle = isExpanded ? 'rgba(56, 189, 248, 0.16)' : 'rgba(34, 197, 94, 0.18)';
+        ctx.fillRect(xLeft, oy, xRight - xLeft, WORLD_WIDTH * scale);
+      }
+      ctx.strokeStyle = isDeploying
+        ? '#4ade80'
+        : isExpanded
+          ? 'rgba(125, 211, 252, 0.65)'
+          : 'rgba(254, 249, 195, 0.42)';
+      ctx.lineWidth = Math.max(1.8, (isDeploying ? 3 : 2) * scale);
+      ctx.setLineDash([10 * scale, 8 * scale]);
+      ctx.lineDashOffset = isDeploying ? -nowSec * 36 * scale : 0;
+      ctx.beginPath();
+      ctx.moveTo(xRight, oy);
+      ctx.lineTo(xRight, oy + WORLD_WIDTH * scale);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawActiveOrders(engine: GameEngine): void {
+    const ctx = this.ctx;
+    const { scale } = this.transform;
+
+    for (const u of engine.units) {
+      if (u.isEnemy || u.hp <= 0) continue;
+      if (u.squadId !== engine.selectedSquadId && !u.isHero) continue;
+
+      let dest: Vec2 | null = u.orderPos;
+      let isAttack = false;
+      if (!dest && u.orderTargetUnitId !== null) {
+        const t = engine.units.find((x) => x.id === u.orderTargetUnitId && x.hp > 0);
+        if (t) {
+          dest = t.pos;
+          isAttack = true;
+        }
+      }
+      if (!dest && u.orderTargetTowerId !== null) {
+        const tw = engine.towers.find((x) => x.id === u.orderTargetTowerId && x.alive);
+        if (tw) {
+          dest = tw.pos;
+          isAttack = true;
+        }
+      }
+
+      if (!dest) continue;
+      const fromS = this.worldToScreen(u.pos);
+      const toS = this.worldToScreen(dest);
+
+      ctx.save();
+      ctx.strokeStyle = isAttack ? 'rgba(248, 113, 113, 0.85)' : 'rgba(125, 211, 252, 0.85)';
+      ctx.lineWidth = Math.max(1.8, 2.4 * scale);
+      ctx.setLineDash([6 * scale, 6 * scale]);
+      ctx.beginPath();
+      ctx.moveTo(fromS.x, fromS.y);
+      ctx.lineTo(toS.x, toS.y);
+      ctx.stroke();
+
+      ctx.fillStyle = isAttack ? '#ef4444' : '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(toS.x, toS.y, 4.8 * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  private drawDragArrow(preview: DragCommandPreview): void {
+    const ctx = this.ctx;
+    const { scale } = this.transform;
+    const a = this.worldToScreen(preview.from);
+    const b = this.worldToScreen(preview.to);
+    const ang = Math.atan2(b.y - a.y, b.x - a.x);
+
+    ctx.save();
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = Math.max(2.6, 3.8 * scale);
+    ctx.setLineDash([8 * scale, 5 * scale]);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const head = 12 * scale;
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.moveTo(b.x, b.y);
+    ctx.lineTo(b.x - head * Math.cos(ang - 0.5), b.y - head * Math.sin(ang - 0.5));
+    ctx.lineTo(b.x - head * Math.cos(ang + 0.5), b.y - head * Math.sin(ang + 0.5));
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  private drawDeployGhostOverlay(engine: GameEngine, nowSec: number): void {
+    if (!engine.armedDeployKind) return;
+    const kind = engine.armedDeployKind;
+    const def = UNITS[kind];
+    const ctx = this.ctx;
+    const { scale, ox, oy, isPortrait } = this.transform;
+    const mapW = (isPortrait ? WORLD_WIDTH : WORLD_LENGTH) * scale;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(28, 21, 14, 0.92)';
+    const hintW = Math.min(mapW - 20, 330);
+    const hintX = ox + (mapW - hintW) / 2;
+    const hintY = oy + 56;
+    ctx.beginPath();
+    ctx.roundRect(hintX, hintY, hintW, 30, 15);
+    ctx.fill();
+    ctx.strokeStyle = '#4ade80';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    ctx.fillStyle = '#dcfce7';
+    ctx.font = '800 12.5px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const label = def.squadSize > 1 ? `${def.name} ×${def.squadSize}` : `武將・${def.name}`;
+    ctx.fillText(`點擊綠色陣地自由部署【${label}】`, ox + mapW / 2, hintY + 15);
+
+    if (this.pointerWorldPos) {
+      const clamped: Vec2 = {
+        u: Math.max(135, Math.min(engine.getDeployMaxU(), this.pointerWorldPos.u)),
+        v: Math.max(48, Math.min(WORLD_WIDTH - 48, this.pointerWorldPos.v)),
+      };
+      const offsets = def.formationOffsets.length > 0 ? def.formationOffsets : [{ u: 0, v: 0 }];
+      const pulse = 0.65 + Math.sin(nowSec * 8) * 0.18;
+      ctx.globalAlpha = pulse;
+
+      const spImg = this.atlas.get(kind as SpriteKey);
+      const meta = SPRITE_META[kind as SpriteKey];
+
+      for (let i = 0; i < def.squadSize; i++) {
+        const off = offsets[i % offsets.length];
+        const sp = this.worldToScreen({ u: clamped.u + off.u, v: clamped.v + off.v });
+        if (spImg && meta) {
+          const dh = meta.worldHeight * scale;
+          const dw = dh * (spImg.naturalWidth / spImg.naturalHeight);
+          const ay = meta.anchorY ?? 0.86;
+          ctx.save();
+          ctx.translate(sp.x, sp.y);
+          if (meta.naturalFacingLeft) ctx.scale(-1, 1);
+          ctx.drawImage(spImg, -dw / 2, -dh * ay, dw, dh);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = def.color;
+          ctx.strokeStyle = '#fef08a';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y, def.radius * scale, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+    }
+    ctx.restore();
+  }
+
+  private drawProjectile(
+    p: {
+      pos: Vec2;
+      from: Vec2;
+      targetPos: Vec2;
+      progress: number;
+      arcHeight: number;
+      kind: 'arrow' | 'boulder' | 'player_arrow';
+      isFireArrow?: boolean;
+    },
+    nowSec: number
+  ): void {
+    const ctx = this.ctx;
+    const { scale } = this.transform;
+    const sp = this.worldToScreen(p.pos);
+    const arcLift = Math.sin(p.progress * Math.PI) * p.arcHeight * scale;
+    const drawY = sp.y - arcLift;
+
+    ctx.save();
+    if (p.kind === 'boulder') {
+      ctx.fillStyle = 'rgba(0,0,0,0.34)';
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y, 9 * scale, 5 * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const sFrom = this.worldToScreen(p.from);
+      const sTo = this.worldToScreen(p.targetPos);
+      const dirA = Math.atan2(sTo.y - sFrom.y, sTo.x - sFrom.x);
+      for (let i = 1; i <= 3; i++) {
+        const tx = sp.x - Math.cos(dirA) * i * 9 * scale;
+        const ty = drawY - Math.sin(dirA) * i * 6 * scale - i * 2 * scale;
+        ctx.fillStyle = i === 1 ? 'rgba(249, 115, 22, 0.55)' : `rgba(68, 64, 60, ${0.42 - i * 0.08})`;
+        ctx.beginPath();
+        ctx.arc(tx, ty, (8 - i * 1.4) * scale, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const flameR = (12.5 + Math.sin(nowSec * 25) * 2) * scale;
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.62)';
+      ctx.beginPath();
+      ctx.arc(sp.x, drawY, flameR, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#44403c';
+      ctx.strokeStyle = '#fb923c';
+      ctx.lineWidth = Math.max(1.8, 2.4 * scale);
+      ctx.beginPath();
+      ctx.arc(sp.x, drawY, 8 * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(sp.x - 2 * scale, drawY - 2 * scale, 2.8 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      const sFrom = this.worldToScreen(p.from);
+      const sTo = this.worldToScreen(p.targetPos);
+      const angle = Math.atan2(sTo.y - sFrom.y, sTo.x - sFrom.x);
+      ctx.translate(sp.x, drawY);
+      ctx.rotate(angle);
+
+      if (p.isFireArrow) {
+        ctx.strokeStyle = 'rgba(249, 115, 22, 0.85)';
+        ctx.lineWidth = Math.max(2.6, 3.6 * scale);
+        ctx.beginPath();
+        ctx.moveTo(-18 * scale, 0);
+        ctx.lineTo(4 * scale, 0);
+        ctx.stroke();
+      } else {
+        ctx.strokeStyle = p.kind === 'player_arrow' ? 'rgba(255, 255, 255, 0.55)' : 'rgba(254, 240, 138, 0.55)';
+        ctx.lineWidth = Math.max(1.5, 2 * scale);
+        ctx.beginPath();
+        ctx.moveTo(-16 * scale, 0);
+        ctx.lineTo(-5 * scale, 0);
+        ctx.stroke();
+      }
+
+      ctx.strokeStyle = p.isFireArrow ? '#fef08a' : '#451a03';
+      ctx.lineWidth = Math.max(1.8, 2.3 * scale);
+      ctx.beginPath();
+      ctx.moveTo(-7 * scale, 0);
+      ctx.lineTo(6 * scale, 0);
+      ctx.stroke();
+
+      ctx.fillStyle = p.isFireArrow ? '#fb923c' : '#f8fafc';
+      ctx.beginPath();
+      ctx.moveTo(9 * scale, 0);
+      ctx.lineTo(4.5 * scale, -2.6 * scale);
+      ctx.lineTo(4.5 * scale, 2.6 * scale);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  private drawZones(engine: GameEngine, nowSec: number): void {
+    const ctx = this.ctx;
+    const { scale } = this.transform;
+    for (const z of engine.zones) {
+      const sp = this.worldToScreen(z.pos);
+      const alpha = Math.min(1, z.remaining / 0.8);
+      const r = z.radius * scale;
+      ctx.save();
+      if (z.tacticId === 'rally') {
+        const grad = ctx.createRadialGradient(sp.x, sp.y, r * 0.1, sp.x, sp.y, r);
+        grad.addColorStop(0, `rgba(134, 239, 172, ${0.34 * alpha})`);
+        grad.addColorStop(1, `rgba(22, 163, 74, ${0.08 * alpha})`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = `rgba(134, 239, 172, ${0.92 * alpha})`;
+        ctx.lineWidth = Math.max(2, 2.8 * scale);
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = `rgba(187, 247, 208, ${0.9 * alpha})`;
+        for (let i = 0; i < 6; i++) {
+          const ang = nowSec * 1.4 + i * 1.05;
+          const distR = r * (0.3 + ((i * 0.17) % 0.55));
+          const mx = sp.x + Math.cos(ang) * distR;
+          const my = sp.y + Math.sin(ang) * distR - ((nowSec * 18 + i * 7) % 14) * scale;
+          ctx.fillRect(mx - 1.2 * scale, my - 3.5 * scale, 2.4 * scale, 7 * scale);
+          ctx.fillRect(mx - 3.5 * scale, my - 1.2 * scale, 7 * scale, 2.4 * scale);
+        }
+      } else if (z.tacticId === 'thunder') {
+        // Zhuge Liang Rotating Eight Trigrams (八卦陣)
+        ctx.translate(sp.x, sp.y);
+        ctx.rotate(nowSec * 0.8);
+        ctx.fillStyle = `rgba(14, 116, 144, ${0.22 * alpha})`;
+        ctx.beginPath();
+        ctx.arc(0, 0, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = `rgba(125, 211, 252, ${0.92 * alpha})`;
+        ctx.lineWidth = Math.max(2, 2.6 * scale);
+        ctx.beginPath();
+        for (let i = 0; i <= 8; i++) {
+          const a = (i * Math.PI) / 4;
+          const px = Math.cos(a) * r;
+          const py = Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.45, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (z.tacticId === 'frost') {
+        // Guo Jia Crystalline Frost Blizzard
+        const grad = ctx.createRadialGradient(sp.x, sp.y, r * 0.1, sp.x, sp.y, r);
+        grad.addColorStop(0, `rgba(224, 242, 254, ${0.42 * alpha})`);
+        grad.addColorStop(0.6, `rgba(56, 189, 248, ${0.25 * alpha})`);
+        grad.addColorStop(1, `rgba(14, 116, 144, ${0.08 * alpha})`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = `rgba(186, 230, 253, ${0.95 * alpha})`;
+        ctx.lineWidth = Math.max(2, 2.8 * scale);
+        ctx.setLineDash([7 * scale, 5 * scale]);
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = `rgba(240, 249, 255, ${0.9 * alpha})`;
+        for (let i = 0; i < 10; i++) {
+          const ang = i * 0.65 - nowSec * 1.1;
+          const dr = r * (0.2 + ((i * 0.19) % 0.68));
+          ctx.beginPath();
+          ctx.arc(sp.x + Math.cos(ang) * dr, sp.y + Math.sin(ang) * dr, 2.4 * scale, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        const flicker = 0.36 + Math.sin(nowSec * 14 + z.id) * 0.08;
+        const grad = ctx.createRadialGradient(sp.x, sp.y, r * 0.1, sp.x, sp.y, r);
+        grad.addColorStop(0, `rgba(254, 215, 170, ${0.48 * alpha})`);
+        grad.addColorStop(0.55, `rgba(249, 115, 22, ${flicker * alpha})`);
+        grad.addColorStop(1, `rgba(185, 28, 28, ${0.14 * alpha})`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = `rgba(253, 186, 116, ${0.95 * alpha})`;
+        ctx.lineWidth = Math.max(2, 3 * scale);
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        for (let i = 0; i < 9; i++) {
+          const ang = i * 0.72 + nowSec * 0.9;
+          const distR = r * (0.2 + ((i * 0.23) % 0.65));
+          const fx = sp.x + Math.cos(ang) * distR;
+          const fy = sp.y + Math.sin(ang) * distR - ((nowSec * 28 + i * 11) % 18) * scale;
+          ctx.fillStyle = i % 2 === 0 ? `rgba(254, 240, 138, ${0.92 * alpha})` : `rgba(249, 115, 22, ${0.88 * alpha})`;
+          ctx.beginPath();
+          ctx.arc(fx, fy, (2.8 + (i % 2)) * scale, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  private drawEffects(engine: GameEngine): void {
+    const ctx = this.ctx;
+    const { scale } = this.transform;
+    for (const fx of engine.effects) {
+      const t = Math.min(1, fx.age / fx.duration);
+      const sp = this.worldToScreen(fx.pos);
+      ctx.save();
+      if (fx.kind === 'slash') {
+        const rad = fx.radius * scale * (0.38 + t * 0.62);
+        ctx.strokeStyle = '#bbf7d0';
+        ctx.globalAlpha = 1 - t;
+        ctx.lineWidth = Math.max(5, 16 * scale * (1 - t * 0.45));
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, rad, -Math.PI * 0.75, Math.PI * 0.75);
+        ctx.stroke();
+
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = Math.max(3, 9 * scale * (1 - t * 0.3));
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, rad * 0.86, -Math.PI * 0.85, Math.PI * 0.85);
+        ctx.stroke();
+      } else if (fx.kind === 'lightning') {
+        // Jagged Cyan-White Sky Thunderbolt!
+        ctx.globalAlpha = 1 - t;
+        for (let b = -1; b <= 1; b++) {
+          const bx = sp.x + b * 24 * scale;
+          ctx.strokeStyle = b === 0 ? '#ffffff' : '#38bdf8';
+          ctx.lineWidth = Math.max(2.5, (b === 0 ? 5.5 : 3) * scale * (1 - t * 0.5));
+          ctx.beginPath();
+          ctx.moveTo(bx + 12 * scale, sp.y - 170 * scale);
+          ctx.lineTo(bx - 14 * scale, sp.y - 105 * scale);
+          ctx.lineTo(bx + 16 * scale, sp.y - 52 * scale);
+          ctx.lineTo(bx, sp.y);
+          ctx.stroke();
+        }
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.5)';
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, fx.radius * scale * 0.35 * (1 - t * 0.4), 0, Math.PI * 2);
+        ctx.fill();
+      } else if (fx.kind === 'frost' || fx.kind === 'chain_link') {
+        ctx.strokeStyle = fx.color;
+        ctx.globalAlpha = 1 - t;
+        ctx.lineWidth = Math.max(3, 7 * scale * (1 - t));
+        ctx.setLineDash(fx.kind === 'chain_link' ? [8 * scale, 5 * scale] : []);
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, fx.radius * scale * (0.3 + t * 0.7), 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (fx.kind === 'melee_spark') {
+        const rad = fx.radius * scale * (0.4 + t * 0.65);
+        const ang = toScreenAngle(fx.angle ?? 0, this.transform.isPortrait);
+        ctx.translate(sp.x, sp.y);
+        ctx.rotate(ang);
+        ctx.strokeStyle = fx.color;
+        ctx.globalAlpha = 1 - t;
+        ctx.lineWidth = Math.max(2, 4.5 * scale * (1 - t * 0.5));
+        ctx.beginPath();
+        ctx.arc(0, 0, rad, -0.95, 0.95);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(1.2, 2 * scale);
+        ctx.beginPath();
+        ctx.moveTo(-rad * 0.45, -rad * 0.45);
+        ctx.lineTo(rad * 0.45, rad * 0.45);
+        ctx.moveTo(-rad * 0.45, rad * 0.45);
+        ctx.lineTo(rad * 0.45, -rad * 0.45);
+        ctx.stroke();
+      } else if (fx.kind === 'roar' || fx.kind === 'enemy_skill') {
+        const rad = fx.radius * scale * (0.22 + t * 0.78);
+        ctx.strokeStyle = fx.color;
+        ctx.globalAlpha = 1 - t;
+        ctx.lineWidth = Math.max(3, 8 * scale * (1 - t));
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, rad, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#fef9c3';
+        ctx.globalAlpha = (1 - t) * 0.72;
+        ctx.lineWidth = Math.max(2, 4 * scale * (1 - t));
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, rad * 0.72, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (fx.kind === 'ring' || fx.kind === 'heal') {
+        ctx.strokeStyle = fx.color;
+        ctx.globalAlpha = 1 - t;
+        ctx.lineWidth = Math.max(2.5, 6 * scale * (1 - t));
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, fx.radius * scale * (0.25 + t * 0.75), 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (fx.kind === 'explosion') {
+        const rad = fx.radius * scale * (0.28 + t * 0.72);
+        const grad = ctx.createRadialGradient(sp.x, sp.y, rad * 0.1, sp.x, sp.y, rad);
+        grad.addColorStop(0, `rgba(254, 249, 195, ${(1 - t) * 0.85})`);
+        grad.addColorStop(0.5, `rgba(249, 115, 22, ${(1 - t) * 0.65})`);
+        grad.addColorStop(1, 'rgba(185, 28, 28, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, rad, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = fx.color;
+        ctx.globalAlpha = (1 - t) * 0.45;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, fx.radius * scale * (0.5 + t * 0.6), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  private drawFloatingTexts(engine: GameEngine): void {
+    const ctx = this.ctx;
+    const { scale } = this.transform;
+    for (const ft of engine.floatingTexts) {
+      const t = ft.age / ft.duration;
+      const sp = this.worldToScreen(ft.pos);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - Math.pow(t, 1.6));
+      ctx.font = `900 ${Math.max(12, Math.round(14.5 * ft.scale * scale))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.strokeStyle = 'rgba(12, 10, 9, 0.92)';
+      ctx.lineWidth = 3.4;
+      ctx.strokeText(ft.text, sp.x, sp.y);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, sp.x, sp.y);
+      ctx.restore();
+    }
+  }
+
+  private drawTacticAimOverlay(engine: GameEngine, nowSec: number): void {
+    if (!engine.armedTactic) return;
+    const def = TACTICS[engine.armedTactic];
+    const ctx = this.ctx;
+    const { scale, ox, oy, isPortrait } = this.transform;
+    const mapW = (isPortrait ? WORLD_WIDTH : WORLD_LENGTH) * scale;
+    const mapH = (isPortrait ? WORLD_LENGTH : WORLD_WIDTH) * scale;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.16)';
+    ctx.fillRect(ox, oy, mapW, mapH);
+
+    ctx.fillStyle = 'rgba(28, 21, 14, 0.92)';
+    const hintW = Math.min(mapW - 24, 270);
+    const hintX = ox + (mapW - hintW) / 2;
+    const hintY = oy + 56;
+    ctx.beginPath();
+    ctx.roundRect(hintX, hintY, hintW, 30, 15);
+    ctx.fill();
+    ctx.strokeStyle = def.color;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    ctx.fillStyle = '#fef9c3';
+    ctx.font = '800 13px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`點擊戰場施放【${def.name}】`, ox + mapW / 2, hintY + 15);
+
+    if (this.pointerWorldPos) {
+      const sp = this.worldToScreen(this.pointerWorldPos);
+      const r = def.radius * scale;
+      ctx.fillStyle = engine.armedTactic === 'fire' ? 'rgba(249,115,22,0.22)' : 'rgba(34,197,94,0.22)';
+      ctx.strokeStyle = def.color;
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([8, 6]);
+      ctx.lineDashOffset = -nowSec * 30;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  private drawAmbientParticles(biome: string, nowSec: number): void {
+    const ctx = this.ctx;
+    const { ox, oy, scale, isPortrait } = this.transform;
+    const mapW = (isPortrait ? WORLD_WIDTH : WORLD_LENGTH) * scale;
+    const mapH = (isPortrait ? WORLD_LENGTH : WORLD_WIDTH) * scale;
+
+    ctx.save();
+    for (let i = 0; i < 18; i++) {
+      const speedX = biome === 'map_guandu' ? 24 : 14;
+      const px = ox + ((i * 97 + nowSec * speedX * (0.7 + (i % 3) * 0.25)) % mapW);
+      const py = oy + ((i * 71 + Math.sin(nowSec * 1.4 + i) * 18 + nowSec * (biome === 'map_guandu' ? 14 : 6)) % mapH);
+
+      if (biome === 'map_guandu') {
+        // Drifting autumn crimson/gold maple leaves
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(nowSec * 1.6 + i);
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(234, 88, 12, 0.72)' : 'rgba(250, 204, 21, 0.68)';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 3.6 * scale, 1.9 * scale, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (biome === 'map_chibi') {
+        // Sparkling river mist & warm embers
+        ctx.fillStyle = i % 3 === 0 ? 'rgba(251, 146, 60, 0.6)' : 'rgba(224, 242, 254, 0.55)';
+        ctx.beginPath();
+        ctx.arc(px, py, (1.6 + (i % 2)) * scale, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        // Sunlit Zhuojun floating meadow pollen
+        ctx.fillStyle = 'rgba(254, 249, 195, 0.52)';
+        ctx.beginPath();
+        ctx.arc(px, py, (1.5 + (i % 2) * 0.7) * scale, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  private drawBarricade(t: TowerEntity, h: PaintHelper, nowSec: number): void {
+    const ctx = this.ctx;
+    const sp = this.worldToScreen(t.pos);
+    const s = h.scale;
+    ctx.save();
+    if (!t.alive) {
+      ctx.fillStyle = 'rgba(68, 52, 36, 0.45)';
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y + 4 * s, 18 * s, 10 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    const shake = t.hitFlash > 0.2 ? (Math.random() - 0.5) * 3 * s : 0;
+    const x = sp.x + shake;
+    const y = sp.y + shake;
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.32)';
+    ctx.beginPath();
+    ctx.ellipse(x + 2 * s, y + 10 * s, 20 * s, 9 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crossed wooden spiked cheval-de-frise stakes (Kingdom Rush style!)
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(1.4, 1.8 * s);
+    for (let i = -1; i <= 1; i++) {
+      const ox = i * 9 * s;
+      ctx.fillStyle = t.hitFlash > 0.3 ? '#fed7aa' : '#854d0e';
+      ctx.beginPath();
+      ctx.moveTo(x + ox - 8 * s, y + 11 * s);
+      ctx.lineTo(x + ox + 5 * s, y - 16 * s);
+      ctx.lineTo(x + ox + 10 * s, y - 13 * s);
+      ctx.lineTo(x + ox - 3 * s, y + 12 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(x + ox + 8 * s, y + 11 * s);
+      ctx.lineTo(x + ox - 5 * s, y - 16 * s);
+      ctx.lineTo(x + ox - 10 * s, y - 13 * s);
+      ctx.lineTo(x + ox + 3 * s, y + 12 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Horizontal cross-beam
+    ctx.fillStyle = '#713f12';
+    ctx.fillRect(x - 18 * s, y - 4 * s, 36 * s, 6 * s);
+    ctx.strokeRect(x - 18 * s, y - 4 * s, 36 * s, 6 * s);
+
+    if (t.burnTimer > 0) {
+      ctx.fillStyle = `rgba(249, 115, 22, ${0.42 + Math.sin(nowSec * 16) * 0.16})`;
+      ctx.beginPath();
+      ctx.arc(x, y - 2 * s, 22 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // HP bar
+    const bw = 38 * s;
+    const bh = 4.5 * s;
+    ctx.fillStyle = 'rgba(15, 12, 8, 0.85)';
+    ctx.fillRect(x - bw / 2 - 1, y - 24 * s, bw + 2, bh + 2);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(x - bw / 2, y - 23 * s, bw * Math.max(0, t.hp / t.maxHp), bh);
+    ctx.restore();
+  }
+
+  private drawRollingLogWarning(nowSec: number): void {
+    const ctx = this.ctx;
+    const s = this.transform.scale;
+    const p1 = this.worldToScreen({ u: 180, v: 300 });
+    const p2 = this.worldToScreen({ u: 760, v: 300 });
+    const pulse = 0.25 + Math.sin(nowSec * 14) * 0.15;
+
+    ctx.save();
+    ctx.strokeStyle = `rgba(239, 68, 68, ${pulse + 0.35})`;
+    ctx.lineWidth = 48 * s;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 3 * s;
+    ctx.setLineDash([12 * s, 10 * s]);
+    ctx.lineDashOffset = nowSec * 60 * s;
+    ctx.beginPath();
+    ctx.moveTo(p2.x, p2.y);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawRollingLog(log: RollingLogEntity, nowSec: number): void {
+    const ctx = this.ctx;
+    const sp = this.worldToScreen(log.pos);
+    const s = this.transform.scale;
+    const isP = this.transform.isPortrait;
+
+    ctx.save();
+    ctx.translate(sp.x, sp.y);
+    if (isP) ctx.rotate(-Math.PI / 2);
+
+    // Flaming aura
+    const fl = 0.6 + Math.sin(nowSec * 22) * 0.2;
+    ctx.fillStyle = `rgba(249, 115, 22, ${fl})`;
+    ctx.beginPath();
+    ctx.ellipse(6 * s, 0, 22 * s, 38 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Spinning timber trunk
+    ctx.fillStyle = '#5c3a21';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(1.5, 2 * s);
+    ctx.beginPath();
+    ctx.roundRect(-12 * s, -32 * s, 24 * s, 64 * s, 8 * s);
+    ctx.fill();
+    ctx.stroke();
+
+    // Rolling bark stripe animation
+    const stripeOffset = ((nowSec * 65) % 16) - 8;
+    ctx.strokeStyle = '#fb923c';
+    ctx.lineWidth = 2 * s;
+    ctx.beginPath();
+    ctx.moveTo(stripeOffset * s, -28 * s);
+    ctx.lineTo(stripeOffset * s, 28 * s);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  private drawSupplyWagon(w: SupplyWagonEntity, nowSec: number): void {
+    const ctx = this.ctx;
+    const sp = this.worldToScreen(w.pos);
+    const s = this.transform.scale;
+    const bob = Math.sin(nowSec * 10) * 1.6 * s;
+
+    ctx.save();
+    ctx.translate(sp.x, sp.y + bob);
+
+    // Golden highlight ring so player instantly spots the bonus wagon!
+    ctx.strokeStyle = `rgba(250, 204, 21, ${0.65 + Math.sin(nowSec * 7) * 0.25})`;
+    ctx.lineWidth = Math.max(2, 2.5 * s);
+    ctx.beginPath();
+    ctx.ellipse(0, 6 * s, 26 * s, 14 * s, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Wooden cart chassis
+    ctx.fillStyle = w.hitFlash > 0.2 ? '#fef08a' : '#92400e';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(1.4, 1.8 * s);
+    ctx.beginPath();
+    ctx.roundRect(-18 * s, -8 * s, 36 * s, 18 * s, 4 * s);
+    ctx.fill();
+    ctx.stroke();
+
+    // Stacked golden grain sacks
+    ctx.fillStyle = '#facc15';
+    for (const [sx, sy] of [[-8, -10], [4, -10], [-2, -16]]) {
+      ctx.beginPath();
+      ctx.ellipse(sx * s, sy * s, 8 * s, 5.5 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Wheels
+    ctx.fillStyle = '#451a03';
+    for (const wx of [-11, 11]) {
+      ctx.beginPath();
+      ctx.arc(wx * s, 11 * s, 5.5 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Label & capture progress bar
+    ctx.font = `900 ${Math.max(10, Math.round(11 * s))}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = 'rgba(15,12,8,0.9)';
+    ctx.lineWidth = 2.8;
+    ctx.strokeText('🚚 運糧車 +120', 0, -28 * s);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillText('🚚 運糧車 +120', 0, -28 * s);
+
+    const bw = 42 * s;
+    const bh = 4.5 * s;
+    ctx.fillStyle = 'rgba(0,0,0,0.8)';
+    ctx.fillRect(-bw / 2, -22 * s, bw, bh);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(-bw / 2, -22 * s, bw * Math.max(0, w.hp / w.maxHp), bh);
+    ctx.restore();
+  }
+
+  private drawIronChains(engine: GameEngine, nowSec: number): void {
+    const chained = engine.units.filter((u) => u.isEnemy && u.hp > 0 && u.chainedTimer > 0);
+    if (chained.length === 0) return;
+    const ctx = this.ctx;
+    const s = this.transform.scale;
+
+    ctx.save();
+    // Draw glowing golden-iron chain links between chained enemies!
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.88)';
+    ctx.lineWidth = Math.max(2, 3 * s);
+    ctx.setLineDash([6 * s, 4 * s]);
+    ctx.lineDashOffset = -nowSec * 24 * s;
+    for (let i = 0; i < chained.length; i++) {
+      const a = this.worldToScreen(chained[i].pos);
+      if (i + 1 < chained.length) {
+        const b = this.worldToScreen(chained[i + 1].pos);
+        if (Math.hypot(b.x - a.x, b.y - a.y) <= 240 * s) {
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+        }
+      }
+      // Glowing chain ring under each linked enemy
+      ctx.save();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = Math.max(1.8, 2.4 * s);
+      ctx.beginPath();
+      ctx.ellipse(a.x, a.y + 3 * s, 18 * s, 9 * s, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  private drawEastWindStreaks(nowSec: number): void {
+    const ctx = this.ctx;
+    const { ox, oy, scale, isPortrait } = this.transform;
+    const mapW = (isPortrait ? WORLD_WIDTH : WORLD_LENGTH) * scale;
+    const mapH = (isPortrait ? WORLD_LENGTH : WORLD_WIDTH) * scale;
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(253, 186, 116, 0.34)';
+    ctx.lineWidth = Math.max(1.6, 2.4 * scale);
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 12; i++) {
+      const prog = ((nowSec * 0.55 + i * 0.19) % 1.2) - 0.1;
+      if (isPortrait) {
+        const x = ox + ((i * 89 + 40) % (mapW - 40));
+        const y = oy + mapH - prog * mapH;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.quadraticCurveTo(x + 12 * scale, y - 35 * scale, x, y - 70 * scale);
+        ctx.stroke();
+      } else {
+        const x = ox + prog * mapW;
+        const y = oy + ((i * 73 + 35) % (mapH - 40));
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.quadraticCurveTo(x + 42 * scale, y - 10 * scale, x + 84 * scale, y);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+}

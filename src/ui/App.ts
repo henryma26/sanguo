@@ -1,0 +1,1327 @@
+import { SPRITE_DATA_URLS, type SpriteKey } from '../assets/spriteData';
+import { buildUnificationFinaleStages, PHASE1_STAGES } from '../data/campaign';
+import { FACTIONS, getFactionInfo } from '../data/factions';
+import { DECREES, FORMATIONS, PLAYABLE_HERO_LIST, STRATEGIST_LIST, TACTICS, TROOP_TECH, UNITS } from '../data/units';
+import { SoundEngine } from '../engine/audio';
+import { GameEngine } from '../engine/GameEngine';
+import { BattlefieldRenderer } from '../engine/Renderer';
+import { SpriteAtlas } from '../engine/SpriteAtlas';
+import { type GachaPullResult, PlayerProgressStore } from '../state/PlayerProgress';
+import type {
+  CoreTroopKind,
+  DecreeId,
+  FactionId,
+  FormationId,
+  GameSnapshot,
+  HeroKind,
+  OrientationMode,
+  StageDefinition,
+  TacticId,
+  UnitKind,
+  Vec2,
+} from '../types';
+
+type ActiveModal = null | 'prebattle' | 'tech' | 'gacha' | 'loadout' | 'unify_pick';
+
+const SVG_COIN = `<svg class="svg-ico" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#facc15" stroke="#78350f" stroke-width="2"/><circle cx="12" cy="12" r="6.5" fill="#fef08a" stroke="#b45309" stroke-width="1.3"/><rect x="9.5" y="9.5" width="5" height="5" rx="0.8" fill="#b45309"/></svg>`;
+const SVG_HOURGLASS = `<svg class="svg-ico" viewBox="0 0 24 24" fill="none"><path d="M6 3h12M6 21h12M7 3v4c0 2.5 5 5 5 5s5-2.5 5-5V3M7 21v-4c0-2.5 5-5 5-5s5 2.5 5 5v4" stroke="#fef08a" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M9 17.5h6l-3-3.5-3 3.5Z" fill="#f59e0b"/></svg>`;
+const SVG_SHIELD = `<svg class="svg-ico" viewBox="0 0 24 24" fill="none"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6l7-3Z" fill="#16a34a" stroke="#fef08a" stroke-width="1.8"/></svg>`;
+const SVG_DRAGON_HEAD = `<svg class="dragon-head-svg" viewBox="0 0 36 32" fill="none"><path d="M4 16C4 9 11 4 20 5c6 1 11 5 12 10-3 1-5 3-5 6 0 4-4 7-9 7-8 0-14-5-14-12Z" fill="#d99b38" stroke="#3b1f0b" stroke-width="2.2"/><path d="M9 11l-4-6 7 3M15 8l-2-5 6 3" stroke="#fde047" stroke-width="2" stroke-linecap="round"/><circle cx="21" cy="13" r="2.2" fill="#991b1b"/><circle cx="21.5" cy="12.5" r="0.8" fill="#fef08a"/><path d="M13 20c4 2 9 1 13-1" stroke="#3b1f0b" stroke-width="2" stroke-linecap="round"/></svg>`;
+
+export class ThreeKingdomsApp {
+  private root: HTMLElement;
+  private store = new PlayerProgressStore();
+  private sound = new SoundEngine();
+  private atlas = new SpriteAtlas();
+
+  private mode: 'world' | 'battle' = 'world';
+  private activeModal: ActiveModal = null;
+  private selectedStage: StageDefinition = PHASE1_STAGES[0];
+  private factionFilter: FactionId | 'all' = 'all';
+  private lastGachaPulls: GachaPullResult[] = [];
+  private battleRewardClaimed = false;
+  private lastRewardSummary: { meritEarned: number; talliesEarned: number; firstClear: boolean } | null = null;
+  private renderedDecreeKey = '';
+
+  private engine: GameEngine | null = null;
+  private renderer: BattlefieldRenderer | null = null;
+  private orientationMode: OrientationMode = 'auto';
+
+  private shellEl!: HTMLElement;
+  private worldScreenEl!: HTMLElement;
+  private worldModalBackdropEl!: HTMLElement;
+  private worldModalCardEl!: HTMLElement;
+  private battleScreenEl!: HTMLElement;
+  private canvasEl!: HTMLCanvasElement;
+
+  // Battle HUD refs
+  private supplyEl!: HTMLElement;
+  private timerEl!: HTMLElement;
+  private timerPlaqueEl!: HTMLElement;
+  private playerCampEl!: HTMLElement;
+  private playerCampPlaqueEl!: HTMLElement;
+  private moraleEl!: HTMLElement;
+  private moralePlaqueEl!: HTMLElement;
+  private enemyCampEl!: HTMLElement;
+  private enemyCampFillEl!: HTMLElement;
+  private captureBadgeEl!: HTMLElement;
+  private windBadgeEl!: HTMLElement;
+  private eventToastEl!: HTMLElement;
+  private speedBtnEl!: HTMLButtonElement;
+  private bgmBtnEl!: HTMLButtonElement;
+  private muteBtnEl!: HTMLButtonElement;
+  private orientBtnEl!: HTMLButtonElement;
+  private pauseBtnEl!: HTMLButtonElement;
+  private medalsStripEl!: HTMLElement;
+  private pauseOverlayEl!: HTMLElement;
+  private decreeOverlayEl!: HTMLElement;
+  private decreeCardEl!: HTMLElement;
+  private resultOverlayEl!: HTMLElement;
+  private resultCardEl!: HTMLElement;
+
+  private unitButtons = new Map<UnitKind, HTMLButtonElement>();
+  private tacticButtons = new Map<TacticId, HTMLButtonElement>();
+
+  // Pointer drag state
+  private dragSquadId: number | null = null;
+  private dragStartWorld: Vec2 | null = null;
+  private dragMoved = false;
+  private lastFrameMs = 0;
+
+  constructor(root: HTMLElement) {
+    this.root = root;
+    this.mountShell();
+    this.bindGlobalEvents();
+    this.renderWorldScreen();
+    this.store.subscribe(() => {
+      if (this.mode === 'world') {
+        this.renderWorldScreen();
+        if (this.activeModal) this.renderWorldModal();
+      }
+    });
+    this.startLoop();
+  }
+
+  private mountShell(): void {
+    this.root.innerHTML = `
+      <div class="game-shell" id="game-shell">
+        <section class="world-screen" id="world-screen"></section>
+
+        <div class="overlay-backdrop hidden" id="world-modal-backdrop">
+          <div class="modal-card" id="world-modal-card"></div>
+        </div>
+
+        <section class="battle-screen hidden" id="battle-screen">
+          <div class="canvas-stage">
+            <canvas id="battle-canvas"></canvas>
+          </div>
+
+          <header class="battle-hud-float">
+            <div class="hud-group">
+              <div class="wood-plaque" title="軍糧資源">${SVG_COIN}<span id="hud-supply">175</span></div>
+              <div class="wood-plaque" id="hud-timer-plaque" title="剩餘時間">${SVG_HOURGLASS}<span id="hud-timer">05:00</span></div>
+              <div class="wood-plaque" id="hud-pcamp-plaque" title="我方大營血量">${SVG_SHIELD}<span id="hud-pcamp">3200</span></div>
+              <div class="wood-plaque" id="hud-morale-plaque" title="全軍士氣（達 80 以上觸發士氣高昂！）">🔥 <span id="hud-morale">55</span></div>
+            </div>
+
+            <div class="hud-center-cluster">
+              <div class="dragon-hp-bar" title="敵方大營血量">
+                ${SVG_DRAGON_HEAD}
+                <div class="dragon-track">
+                  <div class="dragon-fill" id="hud-ecamp-fill" style="width:100%"></div>
+                  <span class="dragon-hp-text" id="hud-ecamp">敵營 4000</span>
+                </div>
+                ${SVG_DRAGON_HEAD.replace('class="dragon-head-svg"', 'class="dragon-head-svg right"')}
+              </div>
+              <div class="hud-pills-row">
+                <span class="shield-pill" id="hud-capture">⚑ 糧倉:中立</span>
+                <span class="wind-pill hidden" id="hud-wind">🌬 東風起</span>
+              </div>
+            </div>
+
+            <div class="hud-group">
+              <button class="wood-btn" id="btn-orient" title="切換直屏／橫屏">螢幕:自動</button>
+              <button class="wood-btn" id="btn-speed">1×</button>
+              <button class="wood-btn active" id="btn-bgm" title="開關古風背景音樂">🎵</button>
+              <button class="wood-btn" id="btn-mute" title="靜音">🔊</button>
+              <button class="wood-btn" id="btn-pause">⏸</button>
+            </div>
+          </header>
+
+          <div class="event-toast hidden" id="battle-event-toast"></div>
+
+          <footer class="battle-dock-float">
+            <div class="tactical-cmds">
+              <button class="tactical-cmd-btn charge" id="btn-cmd-charge">⚔ 突擊</button>
+              <button class="tactical-cmd-btn defend" id="btn-cmd-defend">🛡 回防</button>
+            </div>
+            <div class="dock-divider"></div>
+            <div class="medals-strip" id="battle-medals-strip"></div>
+          </footer>
+
+          <div class="overlay-backdrop hidden" id="overlay-pause">
+            <div class="modal-card" style="max-width:340px;text-align:center;">
+              <div class="modal-kicker">軍議暫停</div>
+              <h2 class="modal-title" id="pause-stage-title" style="margin:4px 0 14px;">戰場暫停</h2>
+              <button class="primary-btn" id="btn-resume">繼續指揮</button>
+              <button class="secondary-btn" id="btn-restart-pause">重新挑戰本關</button>
+              <button class="secondary-btn" id="btn-exit-world">返回三國大地圖</button>
+            </div>
+          </div>
+
+          <div class="overlay-backdrop hidden" id="overlay-decree">
+            <div class="modal-card" id="decree-card" style="max-width:620px;"></div>
+          </div>
+
+          <div class="overlay-backdrop hidden" id="overlay-result">
+            <div class="modal-card" id="result-card" style="max-width:460px;"></div>
+          </div>
+        </section>
+      </div>
+    `;
+
+    this.shellEl = this.root.querySelector('#game-shell')!;
+    this.worldScreenEl = this.root.querySelector('#world-screen')!;
+    this.worldModalBackdropEl = this.root.querySelector('#world-modal-backdrop')!;
+    this.worldModalCardEl = this.root.querySelector('#world-modal-card')!;
+    this.battleScreenEl = this.root.querySelector('#battle-screen')!;
+    this.canvasEl = this.root.querySelector('#battle-canvas')!;
+
+    this.supplyEl = this.root.querySelector('#hud-supply')!;
+    this.timerEl = this.root.querySelector('#hud-timer')!;
+    this.timerPlaqueEl = this.root.querySelector('#hud-timer-plaque')!;
+    this.playerCampEl = this.root.querySelector('#hud-pcamp')!;
+    this.playerCampPlaqueEl = this.root.querySelector('#hud-pcamp-plaque')!;
+    this.moraleEl = this.root.querySelector('#hud-morale')!;
+    this.moralePlaqueEl = this.root.querySelector('#hud-morale-plaque')!;
+    this.enemyCampEl = this.root.querySelector('#hud-ecamp')!;
+    this.enemyCampFillEl = this.root.querySelector('#hud-ecamp-fill')!;
+    this.captureBadgeEl = this.root.querySelector('#hud-capture')!;
+    this.windBadgeEl = this.root.querySelector('#hud-wind')!;
+    this.eventToastEl = this.root.querySelector('#battle-event-toast')!;
+    this.speedBtnEl = this.root.querySelector('#btn-speed')!;
+    this.bgmBtnEl = this.root.querySelector('#btn-bgm')!;
+    this.muteBtnEl = this.root.querySelector('#btn-mute')!;
+    this.orientBtnEl = this.root.querySelector('#btn-orient')!;
+    this.pauseBtnEl = this.root.querySelector('#btn-pause')!;
+    this.medalsStripEl = this.root.querySelector('#battle-medals-strip')!;
+    this.pauseOverlayEl = this.root.querySelector('#overlay-pause')!;
+    this.decreeOverlayEl = this.root.querySelector('#overlay-decree')!;
+    this.decreeCardEl = this.root.querySelector('#decree-card')!;
+    this.resultOverlayEl = this.root.querySelector('#overlay-result')!;
+    this.resultCardEl = this.root.querySelector('#result-card')!;
+
+    this.renderer = new BattlefieldRenderer(this.canvasEl, this.atlas);
+  }
+
+  private cycleOrientation(): void {
+    const order: OrientationMode[] = ['auto', 'portrait', 'landscape'];
+    const next = order[(order.indexOf(this.orientationMode) + 1) % order.length];
+    this.orientationMode = next;
+    this.renderer?.setOrientationMode(next);
+    this.shellEl.classList.toggle('force-portrait', next === 'portrait');
+    const labels: Record<OrientationMode, string> = {
+      auto: '螢幕:自動',
+      portrait: '螢幕:直屏',
+      landscape: '螢幕:橫屏',
+    };
+    this.orientBtnEl.textContent = labels[next];
+    this.orientBtnEl.classList.toggle('active', next !== 'auto');
+    if (this.mode === 'world') this.renderWorldScreen();
+  }
+
+  private bindGlobalEvents(): void {
+    // Unlock Web Audio BGM cleanly on first user interaction!
+    const unlockOnce = () => {
+      this.sound.unlockAndStartBgm(this.mode === 'battle' ? 'battle' : 'world');
+      window.removeEventListener('pointerdown', unlockOnce);
+    };
+    window.addEventListener('pointerdown', unlockOnce, { passive: true });
+
+    this.worldModalBackdropEl.addEventListener('click', (e) => {
+      if (e.target === this.worldModalBackdropEl) this.closeWorldModal();
+    });
+
+    this.root.querySelector('#btn-cmd-charge')!.addEventListener('click', () => this.engine?.issueArmyCharge());
+    this.root.querySelector('#btn-cmd-defend')!.addEventListener('click', () => this.engine?.issueArmyDefend());
+    this.speedBtnEl.addEventListener('click', () => this.engine?.toggleSpeed());
+    this.pauseBtnEl.addEventListener('click', () => this.engine?.togglePause());
+    this.orientBtnEl.addEventListener('click', () => this.cycleOrientation());
+
+    this.bgmBtnEl.addEventListener('click', () => {
+      const on = this.sound.toggleBgm();
+      this.bgmBtnEl.classList.toggle('active', on);
+      this.bgmBtnEl.textContent = on ? '🎵' : '🎶';
+    });
+
+    this.muteBtnEl.addEventListener('click', () => {
+      const muted = this.sound.toggleMute();
+      this.muteBtnEl.textContent = muted ? '🔇' : '🔊';
+    });
+
+    this.root.querySelector('#btn-resume')!.addEventListener('click', () => this.engine?.togglePause());
+    this.root.querySelector('#btn-restart-pause')!.addEventListener('click', () => {
+      this.battleRewardClaimed = false;
+      this.lastRewardSummary = null;
+      this.renderedDecreeKey = '';
+      this.engine?.reset(false);
+    });
+    this.root.querySelector('#btn-exit-world')!.addEventListener('click', () => this.returnToWorldMap());
+
+    this.canvasEl.addEventListener('pointerdown', (e) => {
+      if (!this.engine || !this.renderer || this.engine.status !== 'playing') return;
+      const worldPos = this.renderer.screenToWorld(e.clientX, e.clientY);
+      this.renderer.pointerWorldPos = worldPos;
+
+      if (this.engine.armedTactic) {
+        this.engine.castArmedTacticAt(worldPos);
+        return;
+      }
+      if (this.engine.armedDeployKind) {
+        this.engine.deployArmedUnitAt(worldPos);
+        return;
+      }
+
+      const hitSquad = this.engine.findPlayerSquadAt(worldPos);
+      if (hitSquad !== null) {
+        this.engine.selectSquad(hitSquad);
+        this.dragSquadId = hitSquad;
+        this.dragStartWorld = worldPos;
+        this.dragMoved = false;
+        this.canvasEl.setPointerCapture?.(e.pointerId);
+      } else if (this.engine.selectedSquadId !== null) {
+        this.engine.issueSquadOrder(this.engine.selectedSquadId, worldPos);
+      }
+    });
+
+    this.canvasEl.addEventListener('pointermove', (e) => {
+      if (!this.renderer) return;
+      const worldPos = this.renderer.screenToWorld(e.clientX, e.clientY);
+      this.renderer.pointerWorldPos = worldPos;
+
+      if (this.dragSquadId !== null && this.dragStartWorld) {
+        if (Math.hypot(worldPos.u - this.dragStartWorld.u, worldPos.v - this.dragStartWorld.v) > 22) {
+          this.dragMoved = true;
+        }
+        if (this.dragMoved) {
+          this.renderer.dragPreview = {
+            squadId: this.dragSquadId,
+            from: this.dragStartWorld,
+            to: worldPos,
+          };
+        }
+      }
+    });
+
+    const finishDrag = (e: PointerEvent) => {
+      if (this.dragSquadId !== null && this.engine && this.renderer) {
+        const worldPos = this.renderer.screenToWorld(e.clientX, e.clientY);
+        if (this.dragMoved) {
+          this.engine.issueSquadOrder(this.dragSquadId, worldPos);
+        }
+        this.dragSquadId = null;
+        this.dragStartWorld = null;
+        this.dragMoved = false;
+        this.renderer.dragPreview = null;
+      }
+    };
+
+    this.canvasEl.addEventListener('pointerup', finishDrag);
+    this.canvasEl.addEventListener('pointercancel', finishDrag);
+    this.canvasEl.addEventListener('pointerleave', () => {
+      if (this.renderer) this.renderer.pointerWorldPos = null;
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (this.mode !== 'battle' || !this.engine || this.engine.status !== 'playing') return;
+      const heroes = this.engine.activeHeroes;
+      const tactics = this.engine.activeTactics;
+      if (e.key === '1') this.engine.onUnitCardClicked('shield');
+      else if (e.key === '2') this.engine.onUnitCardClicked('spear');
+      else if (e.key === '3') this.engine.onUnitCardClicked('cavalry');
+      else if (e.key === '4') this.engine.onUnitCardClicked('archer');
+      else if (e.key.toLowerCase() === 'q' && heroes[0]) this.engine.onUnitCardClicked(heroes[0]);
+      else if (e.key.toLowerCase() === 'w' && heroes[1]) this.engine.onUnitCardClicked(heroes[1]);
+      else if (e.key.toLowerCase() === 'e' && tactics[0]) this.engine.armTactic(tactics[0]);
+      else if (e.key.toLowerCase() === 'r' && tactics[1]) this.engine.armTactic(tactics[1]);
+      else if (e.key === 'Escape') {
+        this.engine.armedDeployKind = null;
+        this.engine.armTactic(null);
+        this.engine.selectSquad(null);
+      }
+    });
+  }
+
+  /* =========================================================
+     WORLD CAMPAIGN MAP RENDERING
+     ========================================================= */
+  private renderWorldScreen(): void {
+    const st = this.store.state;
+    const p1Cleared = this.store.getPhase1ClearedCount();
+    const threeKingdomsDone = this.store.isThreeKingdomsAchieved();
+    const totalStars = this.store.getTotalStars();
+    const orientLabels: Record<OrientationMode, string> = {
+      auto: '螢幕:自動',
+      portrait: '螢幕:直屏',
+      landscape: '螢幕:橫屏',
+    };
+
+    const canUpgradeAny = (['shield', 'spear', 'cavalry', 'archer'] as CoreTroopKind[]).some((k) => {
+      const lv = st.troopLevels[k];
+      return lv < 5 && st.merit >= TROOP_TECH[k].levelCosts[lv - 1];
+    });
+
+    const finaleStages = st.unificationFaction ? buildUnificationFinaleStages(st.unificationFaction) : [];
+
+    const pinsHtml = PHASE1_STAGES.map((stage) => {
+      const stars = st.clearedStages[stage.id] ?? 0;
+      const unlocked = this.store.isStageUnlocked(stage);
+      const dimmed = this.factionFilter !== 'all' && this.factionFilter !== stage.faction;
+      const fInfo = getFactionInfo(stage.faction);
+      const isNext = unlocked && stars === 0;
+      return `
+        <button
+          class="map-stage-pin ${dimmed ? 'dimmed' : ''}"
+          style="left:${stage.mapCoord.xPct}%;top:${stage.mapCoord.yPct}%"
+          data-stage-id="${stage.id}"
+          ${unlocked ? '' : 'disabled'}
+        >
+          <div class="pin-crest ${stage.faction} ${isNext ? 'pulse' : ''}">
+            ${unlocked ? `${fInfo.shortName}${stage.stageNumber}` : '🔒'}
+          </div>
+          <div class="pin-label">${stage.title}</div>
+          ${stars > 0 ? `<div class="pin-stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>` : ''}
+        </button>
+      `;
+    }).join('');
+
+    let finalePinsHtml = '';
+    if (threeKingdomsDone && st.unificationFaction) {
+      finalePinsHtml = finaleStages
+        .map((stage) => {
+          const stars = st.clearedStages[stage.id] ?? 0;
+          const unlocked = this.store.isStageUnlocked(stage);
+          return `
+            <button
+              class="map-stage-pin"
+              style="left:${stage.mapCoord.xPct}%;top:${stage.mapCoord.yPct}%"
+              data-finale-id="${stage.id}"
+              ${unlocked ? '' : 'disabled'}
+            >
+              <div class="pin-crest finale ${unlocked && stars === 0 ? 'pulse' : ''}">👑</div>
+              <div class="pin-label">${stage.title}</div>
+              ${stars > 0 ? `<div class="pin-stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>` : ''}
+            </button>
+          `;
+        })
+        .join('');
+    } else {
+      finalePinsHtml = `
+        <button class="map-stage-pin" style="left:50%;top:46%" id="btn-imperial-crown">
+          <div class="pin-crest finale ${threeKingdomsDone ? 'pulse' : ''}">${threeKingdomsDone ? '👑' : '🏯'}</div>
+          <div class="pin-label">${threeKingdomsDone ? '👑 開啟一統天下！' : `一統天下 (${p1Cleared}/9)`}</div>
+        </button>
+      `;
+    }
+
+    const shuDone = this.store.getFactionClearedCount('shu');
+    const weiDone = this.store.getFactionClearedCount('wei');
+    const wuDone = this.store.getFactionClearedCount('wu');
+
+    this.worldScreenEl.innerHTML = `
+      <div class="world-map-stage">
+        <div class="world-map-canvas-wrap">
+          <img class="world-map-img" src="${SPRITE_DATA_URLS.map_world}" alt="三國九州大地圖" draggable="false" />
+
+          <header class="world-top-bar">
+            <div class="world-title-group">
+              <div class="world-brand">⚔ 三國破陣錄 v2.0${st.unifiedChampion ? `・👑${getFactionInfo(st.unifiedChampion).name}一統天下` : ''}</div>
+            </div>
+            <div class="world-resources">
+              <div class="wood-plaque" title="軍功">🏅 軍功 ${st.merit}</div>
+              <div class="wood-plaque" title="虎符">🐯 虎符 ${st.tallies}</div>
+              <div class="wood-plaque" title="總星數">★ ${totalStars}/27</div>
+              <button class="wood-btn ${this.sound.bgmEnabled ? 'active' : ''}" id="world-btn-bgm" title="古風配樂">${this.sound.bgmEnabled ? '🎵 配樂' : '🎶 靜音'}</button>
+              <button class="wood-btn ${this.orientationMode !== 'auto' ? 'active' : ''}" id="world-btn-orient">${orientLabels[this.orientationMode]}</button>
+            </div>
+          </header>
+
+          <div class="faction-filter-bar">
+            <button class="faction-pill-btn ${this.factionFilter === 'all' ? 'active-shu' : ''}" data-filter="all">🗺 全九州 (${p1Cleared}/9)</button>
+            <button class="faction-pill-btn ${this.factionFilter === 'shu' ? 'active-shu' : ''}" data-filter="shu">蜀漢 ${shuDone}/3</button>
+            <button class="faction-pill-btn ${this.factionFilter === 'wei' ? 'active-wei' : ''}" data-filter="wei">曹魏 ${weiDone}/3</button>
+            <button class="faction-pill-btn ${this.factionFilter === 'wu' ? 'active-wu' : ''}" data-filter="wu">東吳 ${wuDone}/3</button>
+            <button class="faction-pill-btn finale-pill ${threeKingdomsDone ? '' : 'locked'}" id="btn-finale-banner">
+              👑 一統天下 ${threeKingdomsDone ? (st.unificationFaction ? `(${getFactionInfo(st.unificationFaction).shortName})` : '三選一！') : `(${p1Cleared}/9解鎖)`}
+            </button>
+          </div>
+
+          ${pinsHtml}
+          ${finalePinsHtml}
+
+          <nav class="world-nav-dock">
+            <button class="nav-tab-btn ${this.activeModal === null ? 'active' : ''}" id="nav-map">
+              <span>🗺</span><span>征戰天下</span>
+            </button>
+            <button class="nav-tab-btn ${this.activeModal === 'tech' ? 'active' : ''}" id="nav-tech">
+              ${canUpgradeAny ? '<span class="nav-badge">可升</span>' : ''}
+              <span>⚒</span><span>兵種與陣式</span>
+            </button>
+            <button class="nav-tab-btn ${this.activeModal === 'gacha' ? 'active' : ''}" id="nav-gacha">
+              ${st.tallies > 0 ? `<span class="nav-badge">${st.tallies}</span>` : ''}
+              <span>🏮</span><span>點將台</span>
+            </button>
+            <button class="nav-tab-btn ${this.activeModal === 'loadout' ? 'active' : ''}" id="nav-loadout">
+              <span>🛡</span><span>武將與智將</span>
+            </button>
+          </nav>
+        </div>
+      </div>
+    `;
+
+    this.worldScreenEl.querySelector('#world-btn-orient')?.addEventListener('click', () => this.cycleOrientation());
+    this.worldScreenEl.querySelector('#world-btn-bgm')?.addEventListener('click', () => {
+      const on = this.sound.toggleBgm();
+      this.bgmBtnEl.classList.toggle('active', on);
+      this.bgmBtnEl.textContent = on ? '🎵' : '🎶';
+      this.renderWorldScreen();
+    });
+
+    this.worldScreenEl.querySelectorAll<HTMLButtonElement>('[data-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.factionFilter = btn.dataset.filter as FactionId | 'all';
+        if (this.factionFilter !== 'all') this.store.setActiveFaction(this.factionFilter);
+        this.renderWorldScreen();
+      });
+    });
+
+    this.worldScreenEl.querySelectorAll<HTMLButtonElement>('[data-stage-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const stage = PHASE1_STAGES.find((s) => s.id === btn.dataset.stageId);
+        if (stage) {
+          this.selectedStage = stage;
+          this.store.setActiveFaction(stage.faction);
+          this.openWorldModal('prebattle');
+        }
+      });
+    });
+
+    this.worldScreenEl.querySelectorAll<HTMLButtonElement>('[data-finale-id]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!st.unificationFaction) return;
+        const stage = buildUnificationFinaleStages(st.unificationFaction).find((s) => s.id === btn.dataset.finaleId);
+        if (stage) {
+          this.selectedStage = stage;
+          this.openWorldModal('prebattle');
+        }
+      });
+    });
+
+    const openFinaleModal = () => this.openWorldModal('unify_pick');
+    this.worldScreenEl.querySelector('#btn-imperial-crown')?.addEventListener('click', openFinaleModal);
+    this.worldScreenEl.querySelector('#btn-finale-banner')?.addEventListener('click', openFinaleModal);
+
+    this.worldScreenEl.querySelector('#nav-map')?.addEventListener('click', () => this.closeWorldModal());
+    this.worldScreenEl.querySelector('#nav-tech')?.addEventListener('click', () => this.openWorldModal('tech'));
+    this.worldScreenEl.querySelector('#nav-gacha')?.addEventListener('click', () => this.openWorldModal('gacha'));
+    this.worldScreenEl.querySelector('#nav-loadout')?.addEventListener('click', () => this.openWorldModal('loadout'));
+  }
+
+  private openWorldModal(modal: ActiveModal): void {
+    this.activeModal = modal;
+    this.renderWorldModal();
+    this.worldModalBackdropEl.classList.remove('hidden');
+  }
+
+  private closeWorldModal(): void {
+    this.activeModal = null;
+    this.worldModalBackdropEl.classList.add('hidden');
+    this.renderWorldScreen();
+  }
+
+  private renderWorldModal(): void {
+    const st = this.store.state;
+    if (this.activeModal === 'prebattle') {
+      const stage = this.selectedStage;
+      const fInfo = getFactionInfo(stage.faction);
+      const heroes = st.equippedHeroes[stage.faction];
+      const tactics = st.equippedTactics;
+      const form = FORMATIONS[st.selectedFormation];
+      const bestStars = st.clearedStages[stage.id] ?? 0;
+
+      this.worldModalCardEl.innerHTML = `
+        <div class="modal-header">
+          <div>
+            <div class="modal-kicker">${stage.subtitle}・${stage.enemyFactionName}</div>
+            <h2 class="modal-title">《${stage.title}》</h2>
+          </div>
+          <button class="close-x-btn" id="modal-close-x">×</button>
+        </div>
+
+        <div class="gimmick-pill">🎯 本關專屬機關：${stage.gimmickLabel}</div>
+        <p class="modal-desc">${stage.briefing}</p>
+
+        <div class="panel-grid-2">
+          <div class="sub-card">
+            <div class="section-title">👹 敵方鎮關名將與戰利品</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              ${stage.enemyHeroPool.map((ek) => `<span class="wood-plaque" style="font-size:11.5px;padding:3px 8px;">${UNITS[ek].name}</span>`).join('')}
+            </div>
+            <div style="font-size:11.5px;color:var(--text-muted);margin-top:4px;">
+              首次通關：<strong style="color:#fde047">+${stage.meritReward} 軍功・+${stage.tallyReward} 虎符</strong>
+              ${bestStars > 0 ? `<br/>歷史最佳：${'★'.repeat(bestStars)}${'☆'.repeat(3 - bestStars)}` : ''}
+            </div>
+          </div>
+
+          <div class="sub-card">
+            <div class="section-title">🛡 ${fInfo.name}武將・智將・陣式</div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              ${heroes
+                .map(
+                  (h) => `<div style="display:flex;align-items:center;gap:4px;">
+                    <img class="mini-avatar" style="width:32px;height:32px;" src="${SPRITE_DATA_URLS[`portrait_${h}` as SpriteKey]}" />
+                    <span style="font-size:11.5px;font-weight:800;">${UNITS[h].name} <span style="color:#facc15;">★${st.ownedHeroes[h] ?? 1}</span></span>
+                  </div>`
+                )
+                .join('')}
+            </div>
+            <div style="font-size:11.5px;color:#fde047;">智將奇謀：${tactics.map((t) => `${TACTICS[t].icon}${TACTICS[t].name}`).join(' ＋ ')}</div>
+            <div style="font-size:11.5px;color:#86efac;">當前陣式：${form.icon} ${form.name}</div>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 2fr;gap:8px;">
+          <button class="secondary-btn" style="margin-top:0" id="btn-pre-edit-loadout">⚙ 換武將／智將奇謀</button>
+          <button class="primary-btn gold" id="btn-launch-battle">⚔ 擊鼓出征！進入戰場</button>
+        </div>
+      `;
+
+      this.worldModalCardEl.querySelector('#modal-close-x')?.addEventListener('click', () => this.closeWorldModal());
+      this.worldModalCardEl.querySelector('#btn-pre-edit-loadout')?.addEventListener('click', () => this.openWorldModal('loadout'));
+      this.worldModalCardEl.querySelector('#btn-launch-battle')?.addEventListener('click', () => this.launchBattle(stage));
+      return;
+    }
+
+    if (this.activeModal === 'tech') {
+      const troopsHtml = (['shield', 'spear', 'cavalry', 'archer'] as CoreTroopKind[])
+        .map((kind) => {
+          const tech = TROOP_TECH[kind];
+          const lv = st.troopLevels[kind];
+          const isElite = st.troopElites[kind];
+          const nextCost = lv < 5 ? tech.levelCosts[lv - 1] : null;
+          const bonusPct = (lv - 1) * 11;
+          return `
+            <div class="sub-card ${isElite ? 'active-choice' : ''}">
+              <div class="sub-card-head">
+                <img class="mini-avatar" src="${SPRITE_DATA_URLS[`portrait_${kind}` as SpriteKey]}" />
+                <div>
+                  <div style="font-weight:900;font-size:14px;color:#fef08a;">
+                    ${isElite ? `★ ${tech.eliteName}` : tech.name} <span style="color:#86efac;font-size:12px;">Lv.${lv}/5</span>
+                  </div>
+                  <div style="font-size:11px;color:var(--text-muted);">全屬性 +${bonusPct}%</div>
+                </div>
+              </div>
+              <div style="font-size:11px;color:#e7dec8;line-height:1.4;">${tech.eliteDesc}</div>
+              <div style="display:flex;gap:6px;margin-top:auto;">
+                <button class="wood-btn" style="flex:1" data-upgrade-troop="${kind}" ${nextCost === null || st.merit < nextCost ? 'disabled' : ''}>
+                  ${nextCost === null ? '已滿級' : `升級 (${nextCost}功)`}
+                </button>
+                <button class="wood-btn ${isElite ? 'active' : ''}" style="flex:1" data-unlock-elite="${kind}" ${isElite || lv < 2 || st.merit < tech.eliteCostMerit ? 'disabled' : ''}>
+                  ${isElite ? '✓ 已轉職' : lv < 2 ? 'Lv.2轉職' : `轉職 (${tech.eliteCostMerit})`}
+                </button>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+
+      const formationsHtml = (['yulin', 'fengshi', 'heyi'] as FormationId[])
+        .map((fid) => {
+          const f = FORMATIONS[fid];
+          const unlocked = st.unlockedFormations.includes(fid);
+          const equipped = st.selectedFormation === fid;
+          return `
+            <div class="sub-card ${equipped ? 'active-choice' : ''}">
+              <div style="font-weight:900;font-size:14px;color:#fef08a;">${f.icon} ${f.name}</div>
+              <div style="font-size:11.5px;color:#e7dec8;line-height:1.4;flex:1;">${f.summary}</div>
+              <button class="wood-btn ${equipped ? 'active' : ''}" data-pick-formation="${fid}" ${!unlocked && st.merit < f.costMerit ? 'disabled' : ''}>
+                ${equipped ? '✓ 當前陣式' : unlocked ? '切換啟用' : `研習 (${f.costMerit}功)`}
+              </button>
+            </div>
+          `;
+        })
+        .join('');
+
+      this.worldModalCardEl.innerHTML = `
+        <div class="modal-header">
+          <div>
+            <div class="modal-kicker">軍政強化・全陣營共享科技</div>
+            <h2 class="modal-title">⚒ 兵種技能樹與戰場陣式</h2>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="wood-plaque">🏅 軍功 ${st.merit}</span>
+            <button class="close-x-btn" id="modal-close-x">×</button>
+          </div>
+        </div>
+        <div class="section-title">四大兵種進階（Lv.2 解鎖精銳兵種轉職）</div>
+        <div class="panel-grid-2">${troopsHtml}</div>
+        <div class="section-title">三大古代戰陣</div>
+        <div class="panel-grid-3">${formationsHtml}</div>
+      `;
+
+      this.worldModalCardEl.querySelector('#modal-close-x')?.addEventListener('click', () => this.closeWorldModal());
+      this.worldModalCardEl.querySelectorAll<HTMLButtonElement>('[data-upgrade-troop]').forEach((b) => {
+        b.addEventListener('click', () => {
+          if (this.store.upgradeTroop(b.dataset.upgradeTroop as CoreTroopKind)) this.sound.playDeploy(false);
+        });
+      });
+      this.worldModalCardEl.querySelectorAll<HTMLButtonElement>('[data-unlock-elite]').forEach((b) => {
+        b.addEventListener('click', () => {
+          if (this.store.unlockTroopElite(b.dataset.unlockElite as CoreTroopKind)) this.sound.playHorn();
+        });
+      });
+      this.worldModalCardEl.querySelectorAll<HTMLButtonElement>('[data-pick-formation]').forEach((b) => {
+        b.addEventListener('click', () => {
+          if (this.store.unlockOrSelectFormation(b.dataset.pickFormation as FormationId)) this.sound.playDeploy(true);
+        });
+      });
+      return;
+    }
+
+    if (this.activeModal === 'gacha') {
+      const totalStars = this.store.getTotalStars();
+      const milestones = [
+        { stars: 3, merit: 120, tallies: 2 },
+        { stars: 9, merit: 200, tallies: 3 },
+        { stars: 18, merit: 320, tallies: 4 },
+        { stars: 27, merit: 500, tallies: 6 },
+      ];
+
+      const pullsHtml =
+        this.lastGachaPulls.length > 0
+          ? `<div class="gacha-results-strip">
+              ${this.lastGachaPulls
+                .map((r) => {
+                  const def = UNITS[r.heroKind];
+                  return `
+                    <div class="gacha-pull-card">
+                      <span class="rarity-tag ${def.rarity ?? 'SR'}">${def.rarity ?? 'SR'}</span>
+                      <img class="mini-avatar" src="${SPRITE_DATA_URLS[`portrait_${r.heroKind}` as SpriteKey]}" />
+                      <div style="font-weight:900;font-size:12.5px;color:#fef08a;">${def.name}</div>
+                      <div style="font-size:10.5px;color:${r.isNew ? '#4ade80' : '#fde047'};font-weight:800;">
+                        ${r.isNew ? '🎉 新招募！' : r.bonusMerit > 0 ? `滿星 +${r.bonusMerit}功` : `⬆ 升至 ★${r.newStars}`}
+                      </div>
+                    </div>
+                  `;
+                })
+                .join('')}
+            </div>`
+          : '';
+
+      const rosterHtml = PLAYABLE_HERO_LIST.map((h) => {
+        const def = UNITS[h];
+        const stars = st.ownedHeroes[h] ?? 0;
+        return `
+          <div class="sub-card" style="padding:7px;align-items:center;text-align:center;${stars === 0 ? 'opacity:0.62' : ''}">
+            <span class="rarity-tag ${def.rarity ?? 'SR'}">${def.rarity ?? 'SR'}</span>
+            <img class="mini-avatar" src="${SPRITE_DATA_URLS[`portrait_${h}` as SpriteKey]}" />
+            <div style="font-weight:900;font-size:12px;color:#fef9c3;">${def.name}</div>
+            <div style="font-size:10.5px;color:#facc15;">${stars > 0 ? '★'.repeat(stars) : '未招募'}</div>
+          </div>
+        `;
+      }).join('');
+
+      this.worldModalCardEl.innerHTML = `
+        <div class="modal-header">
+          <div>
+            <div class="modal-kicker">爽快單機招募・每 5 抽必中稀有／新名將・重複自動升星</div>
+            <h2 class="modal-title">🏮 三國點將台</h2>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="wood-plaque">🐯 虎符 ${st.tallies}</span>
+            <button class="close-x-btn" id="modal-close-x">×</button>
+          </div>
+        </div>
+
+        ${pullsHtml}
+
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px;">
+          <button class="primary-btn" id="btn-pull-1" ${st.tallies < 1 ? 'disabled' : ''}>🏮 單次點將（1 虎符）</button>
+          <button class="primary-btn gold" id="btn-pull-5" ${st.tallies < 5 ? 'disabled' : ''}>🔥 五連點將・必得名將（5 虎符）</button>
+        </div>
+
+        <div class="section-title">🎁 三分天下星級寶箱（總星數：★${totalStars}）</div>
+        <div class="panel-grid-4">
+          ${milestones
+            .map((m) => {
+              const claimed = st.claimedChestMilestones.includes(m.stars);
+              const ready = totalStars >= m.stars && !claimed;
+              return `<button class="wood-btn ${ready ? 'active' : ''}" data-chest-stars="${m.stars}" data-chest-merit="${m.merit}" data-chest-tallies="${m.tallies}" ${ready ? '' : 'disabled'}>${claimed ? `✓ ${m.stars}★已領` : `★${m.stars} 領${m.tallies}符`}</button>`;
+            })
+            .join('')}
+        </div>
+
+        <div class="section-title">名將圖鑑（UR 呂布全陣營通用！）</div>
+        <div class="panel-grid-4">${rosterHtml}</div>
+      `;
+
+      this.worldModalCardEl.querySelector('#modal-close-x')?.addEventListener('click', () => this.closeWorldModal());
+      this.worldModalCardEl.querySelector('#btn-pull-1')?.addEventListener('click', () => {
+        const res = this.store.pullGacha(1);
+        if (res) {
+          this.lastGachaPulls = res;
+          this.sound.playGachaBell();
+          this.renderWorldModal();
+        }
+      });
+      this.worldModalCardEl.querySelector('#btn-pull-5')?.addEventListener('click', () => {
+        const res = this.store.pullGacha(5);
+        if (res) {
+          this.lastGachaPulls = res;
+          this.sound.playVictory();
+          this.renderWorldModal();
+        }
+      });
+      this.worldModalCardEl.querySelectorAll<HTMLButtonElement>('[data-chest-stars]').forEach((b) => {
+        b.addEventListener('click', () => {
+          if (this.store.claimStarChest(Number(b.dataset.chestStars), Number(b.dataset.chestMerit), Number(b.dataset.chestTallies))) {
+            this.sound.playVictory();
+          }
+        });
+      });
+      return;
+    }
+
+    if (this.activeModal === 'loadout') {
+      const f = st.activeFaction;
+      const equipped = st.equippedHeroes[f];
+      const eqTactics = st.equippedTactics;
+
+      const stratCards = STRATEGIST_LIST.map((tid) => {
+        const td = TACTICS[tid];
+        const unlocked = st.unlockedTactics.includes(tid);
+        const inSlot = eqTactics[0] === tid ? 1 : eqTactics[1] === tid ? 2 : 0;
+        return `
+          <div class="sub-card ${inSlot ? 'active-choice' : ''}">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+              <strong style="color:#fef08a;font-size:13.5px;">${td.icon} ${td.name}</strong>
+              <span style="font-size:10.5px;color:#86efac;">${td.strategist}</span>
+            </div>
+            <div style="font-size:11px;color:#fde047;">被動【${td.passiveTitle}】：${td.passiveDesc}</div>
+            <div style="font-size:11px;color:var(--text-muted);line-height:1.35;">${td.description}</div>
+            ${
+              unlocked
+                ? `<div style="display:flex;gap:5px;margin-top:auto;">
+                    <button class="wood-btn ${inSlot === 1 ? 'active' : ''}" style="flex:1;font-size:11px;" data-equip-tactic="${tid}" data-tslot="0">${inSlot === 1 ? '✓ 錦囊位 1' : '配至位 1'}</button>
+                    <button class="wood-btn ${inSlot === 2 ? 'active' : ''}" style="flex:1;font-size:11px;" data-equip-tactic="${tid}" data-tslot="1">${inSlot === 2 ? '✓ 錦囊位 2' : '配至位 2'}</button>
+                  </div>`
+                : `<button class="wood-btn" style="margin-top:auto;" data-unlock-tactic="${tid}" ${st.merit < td.costMerit ? 'disabled' : ''}>解鎖智將 (${td.costMerit} 軍功)</button>`
+            }
+          </div>
+        `;
+      }).join('');
+
+      const fTabs = FACTIONS.map(
+        (fi) => `<button class="wood-btn ${fi.id === f ? 'active' : ''}" data-loadout-faction="${fi.id}">${fi.name}武將</button>`
+      ).join('');
+
+      const heroCards = PLAYABLE_HERO_LIST.map((h) => {
+        const def = UNITS[h];
+        const stars = st.ownedHeroes[h] ?? 0;
+        const owned = stars > 0;
+        const inSlot = equipped[0] === h ? 1 : equipped[1] === h ? 2 : 0;
+        return `
+          <div class="sub-card ${inSlot ? 'active-choice' : ''}" style="${owned ? '' : 'opacity:0.52'}">
+            <div class="sub-card-head">
+              <img class="mini-avatar" src="${SPRITE_DATA_URLS[`portrait_${h}` as SpriteKey]}" />
+              <div style="flex:1">
+                <div style="display:flex;align-items:center;gap:5px;">
+                  <strong style="color:#fef08a;">${def.name}</strong>
+                  <span class="rarity-tag ${def.rarity ?? 'SR'}">${def.rarity ?? 'SR'}</span>
+                  <span style="color:#facc15;font-size:11px;">${owned ? `★${stars}` : '未招募'}</span>
+                </div>
+                <div style="font-size:10.5px;color:#86efac;">無雙：${def.ultimateName}</div>
+              </div>
+            </div>
+            <div style="font-size:11px;color:var(--text-muted);line-height:1.35;">${def.ultimateDesc}</div>
+            ${
+              owned
+                ? `<div style="display:flex;gap:5px;margin-top:auto;">
+                    <button class="wood-btn ${inSlot === 1 ? 'active' : ''}" style="flex:1;font-size:11px;" data-equip-hero="${h}" data-slot="0">${inSlot === 1 ? '✓ 主將位' : '設為主將'}</button>
+                    <button class="wood-btn ${inSlot === 2 ? 'active' : ''}" style="flex:1;font-size:11px;" data-equip-hero="${h}" data-slot="1">${inSlot === 2 ? '✓ 副將位' : '設為副將'}</button>
+                  </div>`
+                : `<div style="font-size:11px;color:#fca5a5;text-align:center;">請前往【點將台】招募解鎖</div>`
+            }
+          </div>
+        `;
+      }).join('');
+
+      this.worldModalCardEl.innerHTML = `
+        <div class="modal-header">
+          <div>
+            <div class="modal-kicker">智將被動光環＋奇謀 Combo（試下 ⛓鐵索連環 ＋ 🔥火計連營！）</div>
+            <h2 class="modal-title">🛡 武將與智將出征編隊</h2>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="wood-plaque">🏅 軍功 ${st.merit}</span>
+            <button class="close-x-btn" id="modal-close-x">×</button>
+          </div>
+        </div>
+        <div class="section-title">📜 智將奇謀配置（帶 2 位智將上陣，享雙被動光環！）</div>
+        <div class="panel-grid-2">${stratCards}</div>
+        <div class="section-title">⚔ 各國出戰武將配置（每國任選 2 名已招募名將）</div>
+        <div style="display:flex;gap:6px;margin-bottom:8px;">${fTabs}</div>
+        <div class="panel-grid-2">${heroCards}</div>
+      `;
+
+      this.worldModalCardEl.querySelector('#modal-close-x')?.addEventListener('click', () => this.closeWorldModal());
+      this.worldModalCardEl.querySelectorAll<HTMLButtonElement>('[data-unlock-tactic]').forEach((b) => {
+        b.addEventListener('click', () => {
+          if (this.store.unlockTactic(b.dataset.unlockTactic as TacticId)) {
+            this.sound.playGachaBell();
+            this.renderWorldModal();
+          }
+        });
+      });
+      this.worldModalCardEl.querySelectorAll<HTMLButtonElement>('[data-equip-tactic]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.store.equipTactic(Number(b.dataset.tslot) as 0 | 1, b.dataset.equipTactic as TacticId);
+          this.sound.playDeploy(false);
+          this.renderWorldModal();
+        });
+      });
+      this.worldModalCardEl.querySelectorAll<HTMLButtonElement>('[data-loadout-faction]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.store.setActiveFaction(b.dataset.loadoutFaction as FactionId);
+          this.renderWorldModal();
+        });
+      });
+      this.worldModalCardEl.querySelectorAll<HTMLButtonElement>('[data-equip-hero]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.store.equipHero(f, Number(b.dataset.slot) as 0 | 1, b.dataset.equipHero as HeroKind);
+          this.sound.playDeploy(false);
+          this.renderWorldModal();
+        });
+      });
+      return;
+    }
+
+    if (this.activeModal === 'unify_pick') {
+      const done = this.store.isThreeKingdomsAchieved();
+      const p1Count = this.store.getPhase1ClearedCount();
+      this.worldModalCardEl.innerHTML = `
+        <div class="modal-header">
+          <div>
+            <div class="modal-kicker">第二階段終局篇章</div>
+            <h2 class="modal-title">👑 一統天下・終極三選一</h2>
+          </div>
+          <button class="close-x-btn" id="modal-close-x">×</button>
+        </div>
+        <p class="modal-desc">
+          ${
+            done
+              ? '恭喜主公達成【三分天下】！請選擇最終陣營，攻破其餘兩國皇城，成就【一統天下】！'
+              : `須先完成魏、蜀、吳三陣營全部 9 關達成【三分天下】，方可開啟最終章【一統天下】！<br/><strong style="color:#fde047">當前進度：${p1Count} / 9 關（蜀 ${this.store.getFactionClearedCount('shu')}/3・魏 ${this.store.getFactionClearedCount('wei')}/3・吳 ${this.store.getFactionClearedCount('wu')}/3）</strong>`
+          }
+        </p>
+        <div class="panel-grid-3">
+          ${FACTIONS.map(
+            (fi) => `
+              <div class="sub-card ${st.unificationFaction === fi.id ? 'active-choice' : ''}" style="text-align:center;">
+                <div style="font-size:18px;font-weight:900;color:${fi.accentColor}">${fi.name}</div>
+                <div style="font-size:11.5px;color:var(--text-muted);">${fi.title}</div>
+                <button class="primary-btn ${fi.id === 'wei' ? '' : 'gold'}" style="margin-top:6px;padding:8px;" data-pick-unifier="${fi.id}" ${done ? '' : 'disabled'}>
+                  ${st.unificationFaction === fi.id ? '✓ 當前主導陣營' : done ? `選${fi.name}一統天下` : '未解鎖'}
+                </button>
+              </div>
+            `
+          ).join('')}
+        </div>
+      `;
+
+      this.worldModalCardEl.querySelector('#modal-close-x')?.addEventListener('click', () => this.closeWorldModal());
+      this.worldModalCardEl.querySelectorAll<HTMLButtonElement>('[data-pick-unifier]').forEach((b) => {
+        b.addEventListener('click', () => {
+          if (this.store.chooseUnificationFaction(b.dataset.pickUnifier as FactionId)) {
+            this.sound.playVictory();
+            this.closeWorldModal();
+          }
+        });
+      });
+    }
+  }
+
+  /* =========================================================
+     BATTLE SCREEN LAUNCH & LIVE SYNC
+     ========================================================= */
+  private launchBattle(stage: StageDefinition): void {
+    this.closeWorldModal();
+    this.selectedStage = stage;
+    this.mode = 'battle';
+    this.battleRewardClaimed = false;
+    this.lastRewardSummary = null;
+    this.renderedDecreeKey = '';
+
+    this.worldScreenEl.classList.add('hidden');
+    this.battleScreenEl.classList.remove('hidden');
+    this.pauseOverlayEl.classList.add('hidden');
+    this.decreeOverlayEl.classList.add('hidden');
+    this.resultOverlayEl.classList.add('hidden');
+
+    const titleEl = this.root.querySelector('#pause-stage-title');
+    if (titleEl) titleEl.textContent = `《${stage.title}》`;
+
+    const loadout = this.store.computeLoadoutModifiers(stage.faction);
+    this.engine = new GameEngine(
+      stage,
+      this.sound,
+      (snap) => {
+        if (this.mode === 'battle') this.syncBattleUI(snap);
+      },
+      loadout
+    );
+
+    this.buildBattleDockMedals(stage, loadout.equippedHeroes, loadout.equippedTactics);
+    this.sound.unlockAndStartBgm('battle');
+    this.engine.startBattle();
+    this.syncBattleUI(this.engine.getSnapshot());
+  }
+
+  private returnToWorldMap(): void {
+    this.mode = 'world';
+    this.engine = null;
+    this.sound.setBattleIntense(false);
+    this.sound.setBgmMode('world');
+    this.battleScreenEl.classList.add('hidden');
+    this.worldScreenEl.classList.remove('hidden');
+    this.renderWorldScreen();
+  }
+
+  private buildBattleDockMedals(
+    stage: StageDefinition,
+    heroes: [HeroKind, HeroKind],
+    tactics: [TacticId, TacticId]
+  ): void {
+    this.medalsStripEl.innerHTML = '';
+    this.unitButtons.clear();
+    this.tacticButtons.clear();
+
+    const st = this.store.state;
+
+    for (const kind of stage.availableUnits) {
+      const def = UNITS[kind];
+      const portraitUrl = SPRITE_DATA_URLS[`portrait_${kind}` as SpriteKey];
+      const isElite = st.troopElites[kind];
+      const displayName = isElite ? TROOP_TECH[kind].eliteName.slice(0, 2) : def.name;
+      const btn = document.createElement('button');
+      btn.className = 'medal-btn';
+      btn.innerHTML = `
+        <div class="portrait-ring" style="background:radial-gradient(circle at 35% 30%, ${def.accentColor}55, ${def.color} 88%)">
+          <img class="portrait-img" src="${portraitUrl}" alt="${def.name}" draggable="false" />
+          <span class="corner-badge">×${def.squadSize}</span>
+        </div>
+        <div class="medal-caption">${displayName} <span class="medal-cost">${def.cost}</span></div>
+      `;
+      btn.addEventListener('click', () => this.engine?.onUnitCardClicked(kind));
+      btn.addEventListener('dblclick', () => this.engine?.quickDeployUnit(kind));
+      this.medalsStripEl.appendChild(btn);
+      this.unitButtons.set(kind, btn);
+    }
+
+    const div1 = document.createElement('div');
+    div1.className = 'dock-divider';
+    this.medalsStripEl.appendChild(div1);
+
+    for (const heroKind of heroes) {
+      const def = UNITS[heroKind];
+      const portraitUrl = SPRITE_DATA_URLS[`portrait_${heroKind}` as SpriteKey];
+      const stars = st.ownedHeroes[heroKind] ?? 1;
+      const btn = document.createElement('button');
+      btn.className = 'medal-btn hero-medal-btn';
+      btn.innerHTML = `
+        <div class="portrait-ring" style="background:radial-gradient(circle at 35% 30%, ${def.accentColor}66, ${def.color} 88%)">
+          <img class="portrait-img" src="${portraitUrl}" alt="${def.name}" draggable="false" />
+          <span class="star-corner">★${stars}</span>
+        </div>
+        <div class="medal-caption"><span data-role="hero-label">${def.name}</span> <span class="medal-cost" data-role="hero-meta">${def.cost}</span></div>
+      `;
+      btn.addEventListener('click', () => this.engine?.onUnitCardClicked(heroKind));
+      this.medalsStripEl.appendChild(btn);
+      this.unitButtons.set(heroKind, btn);
+    }
+
+    const div2 = document.createElement('div');
+    div2.className = 'dock-divider';
+    this.medalsStripEl.appendChild(div2);
+
+    // 2 Equipped Strategist Tactics (painted scroll images for fire/rally + glowing rune emblems for chain/thunder/frost!)
+    for (const tacticId of tactics) {
+      const def = TACTICS[tacticId];
+      const btn = document.createElement('button');
+      btn.className = 'medal-btn tactic-medal-btn';
+      const innerArt =
+        tacticId === 'fire' || tacticId === 'rally'
+          ? `<img class="scroll-img" src="${SPRITE_DATA_URLS[tacticId === 'fire' ? 'tactic_fire' : 'tactic_rally']}" alt="${def.name}" draggable="false" />`
+          : `<span class="scroll-glyph">${def.icon}</span>`;
+      btn.innerHTML = `
+        <div class="scroll-ring ${tacticId}">${innerArt}</div>
+        <div class="medal-caption">${def.name}</div>
+      `;
+      btn.addEventListener('click', () => this.engine?.armTactic(tacticId));
+      this.medalsStripEl.appendChild(btn);
+      this.tacticButtons.set(tacticId, btn);
+    }
+  }
+
+  private syncBattleUI(snap: GameSnapshot): void {
+    if (!this.engine) return;
+    this.supplyEl.textContent = `${snap.supply} (+${snap.supplyRate})`;
+    this.playerCampEl.textContent = String(snap.playerCampHp);
+    this.playerCampPlaqueEl.classList.toggle('danger', snap.playerCampHp < snap.playerCampMaxHp * 0.45);
+
+    this.moraleEl.textContent = snap.moraleHigh ? `高昂 ${snap.morale}` : String(snap.morale);
+    this.moralePlaqueEl.classList.toggle('morale-high', snap.moraleHigh);
+
+    const mins = Math.floor(snap.timeRemaining / 60);
+    const secs = snap.timeRemaining % 60;
+    this.timerEl.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    this.timerPlaqueEl.classList.toggle('danger', snap.timeRemaining <= 35);
+
+    const ePct = Math.max(0, Math.min(100, (snap.enemyCampHp / snap.enemyCampMaxHp) * 100));
+    this.enemyCampFillEl.style.width = `${ePct}%`;
+    this.enemyCampEl.textContent = `敵營 ${Math.round(ePct)}% (${snap.enemyCampHp})`;
+
+    // Capture Point(s) summary pill
+    const fShort = getFactionInfo(this.engine.stage.faction).shortName;
+    if (snap.capturePointsSummary.length >= 2) {
+      const pCount = snap.capturePointsSummary.filter((c) => c.owner === 'player').length;
+      const eCount = snap.capturePointsSummary.filter((c) => c.owner === 'enemy').length;
+      this.captureBadgeEl.textContent = `⚑ 雙糧倉：${fShort}${pCount} / 敵${eCount}`;
+      this.captureBadgeEl.className = pCount === 2 ? 'shield-pill locked-shu' : pCount > 0 ? 'shield-pill captured-shu' : eCount > 0 ? 'shield-pill broken' : 'shield-pill';
+    } else {
+      if (snap.captureOwner === 'player') {
+        if (snap.captureLockRemaining > 0) {
+          this.captureBadgeEl.textContent = `🛡 糧倉:${fShort}保護 ${snap.captureLockRemaining}s`;
+          this.captureBadgeEl.className = 'shield-pill locked-shu';
+        } else {
+          this.captureBadgeEl.textContent = `★ 糧倉:${fShort}軍 (+4.5/s)`;
+          this.captureBadgeEl.className = 'shield-pill captured-shu';
+        }
+      } else if (snap.captureOwner === 'enemy') {
+        if (snap.captureLockRemaining > 0) {
+          this.captureBadgeEl.textContent = `🛡 糧倉:敵保護 ${snap.captureLockRemaining}s`;
+          this.captureBadgeEl.className = 'shield-pill locked-enemy';
+        } else {
+          this.captureBadgeEl.textContent = '⚠ 糧倉:敵佔';
+          this.captureBadgeEl.className = 'shield-pill broken';
+        }
+      } else {
+        this.captureBadgeEl.textContent = `⚑ ${this.engine.stage.capturePoint.name}:中立`;
+        this.captureBadgeEl.className = 'shield-pill';
+      }
+    }
+
+    // East Wind pill (Chibi / Finale)
+    const hasWind = this.engine.stage.gimmick === 'chibi_east_wind' || this.engine.stage.gimmick === 'finale_imperial';
+    this.windBadgeEl.classList.toggle('hidden', !hasWind);
+    if (hasWind) {
+      this.windBadgeEl.textContent = snap.eastWindActive
+        ? `🌬 東風起 (${snap.eastWindTimer}s・火攻強化)`
+        : `🍃 江風平緩 (${snap.eastWindTimer}s)`;
+      this.windBadgeEl.classList.toggle('calm', !snap.eastWindActive);
+    }
+
+    // Event Toast Banner
+    if (snap.activeEventBanner) {
+      this.eventToastEl.textContent = snap.activeEventBanner;
+      this.eventToastEl.classList.remove('hidden');
+    } else {
+      this.eventToastEl.classList.add('hidden');
+    }
+
+    this.speedBtnEl.textContent = `${snap.speedMultiplier}×`;
+    this.speedBtnEl.classList.toggle('active', snap.speedMultiplier > 1);
+
+    for (const [kind, btn] of this.unitButtons.entries()) {
+      const def = UNITS[kind];
+      const ringEl = btn.querySelector('.portrait-ring')!;
+      ringEl.querySelector('.medal-cd-mask')?.remove();
+      const isArmed = snap.armedDeployKind === kind;
+      btn.classList.toggle('deploy-armed', isArmed);
+
+      if (def.isHero) {
+        const alive = Boolean(snap.heroAlive[kind]);
+        const metaEl = btn.querySelector('[data-role="hero-meta"]')!;
+        if (alive) {
+          const ultCd = snap.heroUltCooldowns[kind] ?? 0;
+          metaEl.textContent = ultCd > 0 ? `${Math.ceil(ultCd)}s` : '⚡無雙';
+          btn.classList.toggle('hero-ult-ready', ultCd <= 0);
+          btn.disabled = ultCd > 0 || snap.status !== 'playing';
+          if (ultCd > 0) {
+            const m = document.createElement('div');
+            m.className = 'medal-cd-mask';
+            m.textContent = `${Math.ceil(ultCd)}s`;
+            ringEl.appendChild(m);
+          }
+        } else {
+          const cd = snap.unitCooldowns[kind] ?? 0;
+          metaEl.textContent = isArmed ? '落兵' : String(def.cost);
+          btn.classList.remove('hero-ult-ready');
+          btn.disabled = cd > 0 || snap.supply < def.cost || snap.status !== 'playing';
+          if (cd > 0) {
+            const m = document.createElement('div');
+            m.className = 'medal-cd-mask';
+            m.textContent = `${Math.ceil(cd)}s`;
+            ringEl.appendChild(m);
+          }
+        }
+      } else {
+        const cd = snap.unitCooldowns[kind] ?? 0;
+        btn.disabled = cd > 0 || snap.supply < def.cost || snap.status !== 'playing';
+        if (cd > 0.05) {
+          const m = document.createElement('div');
+          m.className = 'medal-cd-mask';
+          m.textContent = `${cd.toFixed(1)}s`;
+          ringEl.appendChild(m);
+        }
+      }
+    }
+
+    for (const [tacticId, btn] of this.tacticButtons.entries()) {
+      const ringEl = btn.querySelector('.scroll-ring')!;
+      ringEl.querySelector('.medal-cd-mask')?.remove();
+      const cd = snap.tacticCooldowns[tacticId] ?? 0;
+      btn.classList.toggle('tactic-armed', snap.armedTactic === tacticId);
+      btn.disabled = cd > 0 || snap.status !== 'playing';
+      if (cd > 0.05) {
+        const m = document.createElement('div');
+        m.className = 'medal-cd-mask';
+        m.textContent = `${Math.ceil(cd)}s`;
+        ringEl.appendChild(m);
+      }
+    }
+
+    this.pauseOverlayEl.classList.toggle('hidden', snap.status !== 'paused');
+
+    // Roguelike 3-Choice Mid-Battle Decree Overlay!
+    if (snap.status === 'decree' && snap.pendingDecrees && snap.pendingDecrees.length > 0) {
+      const key = snap.pendingDecrees.join(',');
+      if (key !== this.renderedDecreeKey) {
+        this.renderedDecreeKey = key;
+        this.renderDecreeModal(snap.pendingDecrees);
+      }
+      this.decreeOverlayEl.classList.remove('hidden');
+    } else {
+      this.renderedDecreeKey = '';
+      this.decreeOverlayEl.classList.add('hidden');
+    }
+
+    if (snap.status === 'victory' || snap.status === 'defeat') {
+      if (snap.status === 'victory' && !this.battleRewardClaimed) {
+        this.battleRewardClaimed = true;
+        this.lastRewardSummary = this.store.recordStageVictory(this.engine.stage, snap.stats.stars);
+      }
+      this.renderResultModal(snap);
+      this.resultOverlayEl.classList.remove('hidden');
+    } else {
+      this.resultOverlayEl.classList.add('hidden');
+    }
+  }
+
+  private renderDecreeModal(choices: DecreeId[]): void {
+    this.decreeCardEl.innerHTML = `
+      <div class="modal-header">
+        <div>
+          <div class="modal-kicker">局內肉鴿構築・本局立即生效</div>
+          <h2 class="modal-title">📜 軍師獻策：請頒佈一項軍令</h2>
+        </div>
+      </div>
+      <div class="panel-grid-3">
+        ${choices
+          .map((id) => {
+            const d = DECREES[id];
+            return `
+              <button class="decree-card-btn" data-choose-decree="${id}">
+                <div style="display:flex;align-items:center;justify-content:space-between;">
+                  <span style="font-size:26px;">${d.icon}</span>
+                  <span class="decree-tag">${d.tag}</span>
+                </div>
+                <div style="font-size:15px;font-weight:900;color:${d.color};">${d.name}</div>
+                <div style="font-size:12px;color:#f3e8d2;line-height:1.45;">${d.description}</div>
+              </button>
+            `;
+          })
+          .join('')}
+      </div>
+    `;
+
+    this.decreeCardEl.querySelectorAll<HTMLButtonElement>('[data-choose-decree]').forEach((b) => {
+      b.addEventListener('click', () => {
+        this.engine?.chooseDecree(b.dataset.chooseDecree as DecreeId);
+      });
+    });
+  }
+
+  private renderResultModal(snap: GameSnapshot): void {
+    if (!this.engine) return;
+    const stage = this.engine.stage;
+    const isWin = snap.status === 'victory';
+    const isCampFallen = snap.defeatReason === 'camp_fallen';
+    const starsStr = isWin ? '★'.repeat(snap.stats.stars) + '☆'.repeat(3 - snap.stats.stars) : '☆☆☆';
+    const reward = this.lastRewardSummary;
+    const threeKingdomsJustReady = isWin && this.store.isThreeKingdomsAchieved() && !this.store.state.unificationFaction;
+    const unifiedDone = isWin && stage.isFinale && stage.finaleIndex === 2;
+
+    this.resultCardEl.innerHTML = `
+      <div class="modal-kicker">${unifiedDone ? '👑 大一統帝業告成！' : isWin ? '原野大捷！凱旋而歸' : isCampFallen ? '我方大營失守' : '戰局超時'}</div>
+      <h2 class="modal-title">${unifiedDone ? `${getFactionInfo(stage.faction).name}・一統天下！` : isWin ? `攻破《${stage.title}》！` : '勝負乃兵家常事'}</h2>
+      <div class="stars-row">${starsStr}</div>
+      ${
+        reward
+          ? `<div class="sub-card active-choice" style="text-align:center;margin-bottom:10px;">
+               <div style="font-weight:900;color:#fde047;">戰利品入庫${reward.firstClear ? '（首次通關獎勵！）' : ''}</div>
+               <div style="font-size:15px;font-weight:900;color:#bbf7d0;">🏅 +${reward.meritEarned} 軍功　｜　🐯 +${reward.talliesEarned} 虎符</div>
+             </div>`
+          : ''
+      }
+      ${
+        threeKingdomsJustReady
+          ? `<div class="sub-card" style="border-color:#fde047;text-align:center;margin-bottom:10px;">
+               <strong style="color:#fde047;">🎉 魏、蜀、吳三國全破——達成【三分天下】！</strong>
+               <div style="font-size:12px;">返回大地圖即可三選一開啟終局【一統天下】！</div>
+             </div>`
+          : ''
+      }
+      <div class="result-stats">
+        <div class="result-stat"><div class="val">${snap.stats.enemyHeroesDefeated}</div><div class="lbl">斬退敵將</div></div>
+        <div class="result-stat"><div class="val">${snap.stats.combosTriggered}</div><div class="lbl">連環火攻COMBO</div></div>
+        <div class="result-stat"><div class="val">${snap.timeRemaining}s</div><div class="lbl">剩餘時間</div></div>
+      </div>
+      <button class="primary-btn gold" id="btn-res-world">🗺 返回大地圖（升級兵種／點將／智將）</button>
+      <button class="secondary-btn" id="btn-res-replay">⚔ 再戰本關</button>
+    `;
+
+    this.resultCardEl.querySelector('#btn-res-world')?.addEventListener('click', () => this.returnToWorldMap());
+    this.resultCardEl.querySelector('#btn-res-replay')?.addEventListener('click', () => {
+      this.battleRewardClaimed = false;
+      this.lastRewardSummary = null;
+      this.renderedDecreeKey = '';
+      this.engine?.reset(false);
+    });
+  }
+
+  private startLoop(): void {
+    const tick = (nowMs: number) => {
+      if (!this.lastFrameMs) this.lastFrameMs = nowMs;
+      const dt = (nowMs - this.lastFrameMs) / 1000;
+      this.lastFrameMs = nowMs;
+
+      if (this.mode === 'battle' && this.engine && this.renderer) {
+        this.engine.update(dt);
+        this.renderer.render(this.engine, nowMs / 1000);
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+}
