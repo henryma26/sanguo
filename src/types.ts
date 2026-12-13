@@ -16,6 +16,8 @@ export type EnemyUnitKind =
   | 'yellow_turban'
   | 'yellow_archer'
   | 'yellow_cavalry'
+  | 'enemy_spear'
+  | 'enemy_shield'
   | 'dengmao'
   | 'chengyuanzhi'
   | 'enemy_lvbu'
@@ -335,9 +337,22 @@ export interface ProjectileEntity {
   isFireArrow?: boolean;
 }
 
+export type EnemyTacticKind = 'enemy_fire' | 'enemy_volley' | 'enemy_war_drum';
+
+export interface EnemyTacticTelegraph {
+  id: number;
+  kind: EnemyTacticKind;
+  name: string;
+  pos: Vec2;
+  radius: number;
+  remaining: number;
+  duration: number;
+}
+
 export interface ActiveZone {
   id: number;
   tacticId: TacticId;
+  team?: TeamSide;
   pos: Vec2;
   radius: number;
   remaining: number;
@@ -418,6 +433,10 @@ export interface GameSnapshot {
   pendingDecrees: DecreeId[] | null;
   activeDecrees: DecreeId[];
   activeEventBanner: string | null;
+  enemyAiStance: string;
+  enemyDesperationActive: boolean;
+  enemyCampShieldRemaining: number;
+  enemyTelegraphCount: number;
   unitCooldowns: Record<string, number>;
   heroAlive: Record<string, boolean>;
   heroUltCooldowns: Record<string, number>;

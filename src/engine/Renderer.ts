@@ -236,6 +236,9 @@ export class BattlefieldRenderer {
     // 4. Active Strategist Tactic Zones (Rally, Fire, Thunder Bagua, Frost Blizzard)
     this.drawZones(engine, nowSec);
 
+    // 4a. Smart Enemy Commander Telegraphed Danger Circles (Fire / Arrow Volley / War Drum!)
+    this.drawEnemyTelegraphs(engine, nowSec);
+
     // 4b. Iron Chain Links connecting all chained enemy units (Pang Tong Combo setup!)
     this.drawIronChains(engine, nowSec);
 
@@ -247,7 +250,7 @@ export class BattlefieldRenderer {
       const sy = this.worldToScreen(tower.pos).y;
       drawList.push({
         sortY: sy,
-        draw: () => this.drawSpriteTower(tower, helper, nowSec),
+        draw: () => this.drawSpriteTower(tower, helper, nowSec, engine.enemyCampShieldTimer),
       });
     }
 
@@ -308,6 +311,7 @@ export class BattlefieldRenderer {
 
     // 7. Multi-layered Combat VFX, East Wind Streaks & Living Ambient Particles
     this.drawEffects(engine);
+    this.drawEnemyTelegraphLabels(engine);
     if (engine.eastWindActive) {
       this.drawEastWindStreaks(nowSec);
     }
@@ -491,7 +495,7 @@ export class BattlefieldRenderer {
     ctx.restore();
   }
 
-  private drawSpriteTower(t: TowerEntity, h: PaintHelper, nowSec: number): void {
+  private drawSpriteTower(t: TowerEntity, h: PaintHelper, nowSec: number, enemyCampShieldTimer = 0): void {
     if (t.kind === 'barricade') {
       this.drawBarricade(t, h, nowSec);
       return;
@@ -590,6 +594,32 @@ export class BattlefieldRenderer {
       ctx.textAlign = 'center';
       ctx.strokeText('★ 暈眩', x, y - dh * ay - 10 * s);
       ctx.fillText('★ 暈眩', x, y - dh * ay - 10 * s);
+    }
+
+    // Enemy Camp 50% Desperation Iron Gate Shield Dome!
+    if (t.kind === 'enemy_camp' && enemyCampShieldTimer > 0) {
+      const pulse = 0.55 + Math.sin(nowSec * 10) * 0.18;
+      const domeR = 54 * s;
+      ctx.save();
+      ctx.fillStyle = `rgba(220, 38, 38, ${0.22 * pulse})`;
+      ctx.strokeStyle = `rgba(252, 165, 165, ${0.92 * pulse})`;
+      ctx.lineWidth = Math.max(2, 3 * s);
+      ctx.setLineDash([8 * s, 5 * s]);
+      ctx.lineDashOffset = -nowSec * 28 * s;
+      ctx.beginPath();
+      ctx.arc(x, y - dh * 0.28, domeR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = `900 ${Math.max(10, Math.round(11.5 * s))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3;
+      const shTxt = `🛡 鐵門護陣 ${Math.ceil(enemyCampShieldTimer)}s`;
+      ctx.strokeText(shTxt, x, y - dh * ay - 12 * s);
+      ctx.fillStyle = '#fecaca';
+      ctx.fillText(shTxt, x, y - dh * ay - 12 * s);
+      ctx.restore();
     }
 
     // Ornate Camp nameplate + crisp HP bar
@@ -744,6 +774,28 @@ export class BattlefieldRenderer {
       ctx.fillRect(x - bw / 2 - 1, by - 1, bw + 2, bh + 2);
       ctx.fillStyle = u.isEnemy ? (u.isHero ? '#ef4444' : '#facc15') : u.isHero ? '#4ade80' : '#22c55e';
       ctx.fillRect(x - bw / 2, by, Math.max(0, bw * (u.hp / u.maxHp)), bh);
+    }
+
+    // 4b. Counter-unit emblem badge for enemy_spear & enemy_shield
+    if (u.kind === 'enemy_spear' || u.kind === 'enemy_shield') {
+      const badgeTxt = u.kind === 'enemy_spear' ? '槍' : '盾';
+      const badgeBg = u.kind === 'enemy_spear' ? '#991b1b' : '#7c2d12';
+      const badgeBorder = u.kind === 'enemy_spear' ? '#fca5a5' : '#fde047';
+      const bx = x + 10 * s;
+      const by = headTopY + 4 * s;
+      const br = Math.max(6.5, 7.5 * s);
+      ctx.fillStyle = badgeBg;
+      ctx.strokeStyle = badgeBorder;
+      ctx.lineWidth = Math.max(1.2, 1.5 * s);
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#fffbeb';
+      ctx.font = `900 ${Math.max(8, Math.round(9 * s))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(badgeTxt, bx, by + 0.5);
     }
 
     // 5. Hero Royal Nameplate
@@ -1130,17 +1182,24 @@ export class BattlefieldRenderer {
           ctx.fill();
         }
       } else {
+        const isEnemyFire = z.team === 'enemy';
         const flicker = 0.36 + Math.sin(nowSec * 14 + z.id) * 0.08;
         const grad = ctx.createRadialGradient(sp.x, sp.y, r * 0.1, sp.x, sp.y, r);
-        grad.addColorStop(0, `rgba(254, 215, 170, ${0.48 * alpha})`);
-        grad.addColorStop(0.55, `rgba(249, 115, 22, ${flicker * alpha})`);
-        grad.addColorStop(1, `rgba(185, 28, 28, ${0.14 * alpha})`);
+        if (isEnemyFire) {
+          grad.addColorStop(0, `rgba(252, 165, 165, ${0.46 * alpha})`);
+          grad.addColorStop(0.55, `rgba(220, 38, 38, ${(flicker + 0.06) * alpha})`);
+          grad.addColorStop(1, `rgba(88, 28, 135, ${0.2 * alpha})`);
+        } else {
+          grad.addColorStop(0, `rgba(254, 215, 170, ${0.48 * alpha})`);
+          grad.addColorStop(0.55, `rgba(249, 115, 22, ${flicker * alpha})`);
+          grad.addColorStop(1, `rgba(185, 28, 28, ${0.14 * alpha})`);
+        }
         ctx.fillStyle = grad;
         ctx.beginPath();
         ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.strokeStyle = `rgba(253, 186, 116, ${0.95 * alpha})`;
+        ctx.strokeStyle = isEnemyFire ? `rgba(248, 113, 113, ${0.95 * alpha})` : `rgba(253, 186, 116, ${0.95 * alpha})`;
         ctx.lineWidth = Math.max(2, 3 * scale);
         ctx.beginPath();
         ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
@@ -1151,12 +1210,101 @@ export class BattlefieldRenderer {
           const distR = r * (0.2 + ((i * 0.23) % 0.65));
           const fx = sp.x + Math.cos(ang) * distR;
           const fy = sp.y + Math.sin(ang) * distR - ((nowSec * 28 + i * 11) % 18) * scale;
-          ctx.fillStyle = i % 2 === 0 ? `rgba(254, 240, 138, ${0.92 * alpha})` : `rgba(249, 115, 22, ${0.88 * alpha})`;
+          ctx.fillStyle = isEnemyFire
+            ? i % 2 === 0
+              ? `rgba(254, 202, 202, ${0.92 * alpha})`
+              : `rgba(220, 38, 38, ${0.9 * alpha})`
+            : i % 2 === 0
+              ? `rgba(254, 240, 138, ${0.92 * alpha})`
+              : `rgba(249, 115, 22, ${0.88 * alpha})`;
           ctx.beginPath();
           ctx.arc(fx, fy, (2.8 + (i % 2)) * scale, 0, Math.PI * 2);
           ctx.fill();
         }
       }
+      ctx.restore();
+    }
+  }
+
+  private drawEnemyTelegraphs(engine: GameEngine, nowSec: number): void {
+    if (!engine.enemyTelegraphs.length) return;
+    const ctx = this.ctx;
+    const { scale } = this.transform;
+
+    for (const tg of engine.enemyTelegraphs) {
+      const sp = this.worldToScreen(tg.pos);
+      const r = tg.radius * scale;
+      const progress = Math.max(0, Math.min(1, 1 - tg.remaining / tg.duration));
+      const pulse = 0.65 + Math.sin(nowSec * 18) * 0.25;
+      const isBuff = tg.kind === 'enemy_war_drum';
+
+      ctx.save();
+      // Outer warning circle
+      ctx.fillStyle = isBuff ? 'rgba(217, 119, 6, 0.14)' : 'rgba(220, 38, 38, 0.16)';
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Expanding inner detonation fill (reaches edge right when impact hits!)
+      ctx.fillStyle = isBuff ? 'rgba(251, 191, 36, 0.28)' : 'rgba(239, 68, 68, 0.34)';
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, Math.max(4, r * progress), 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rotating dashed danger perimeter
+      ctx.strokeStyle = isBuff ? `rgba(253, 224, 71, ${pulse})` : `rgba(254, 202, 202, ${pulse})`;
+      ctx.lineWidth = Math.max(2.4, 3.4 * scale);
+      ctx.setLineDash([10 * scale, 6 * scale]);
+      ctx.lineDashOffset = -nowSec * 36 * scale;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Solid inner crimson ring
+      ctx.strokeStyle = isBuff ? '#f59e0b' : '#ef4444';
+      ctx.lineWidth = Math.max(1.5, 2.2 * scale);
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, Math.max(4, r * progress), 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+  }
+
+  private drawEnemyTelegraphLabels(engine: GameEngine): void {
+    if (!engine.enemyTelegraphs.length) return;
+    const ctx = this.ctx;
+    const { scale } = this.transform;
+
+    for (const tg of engine.enemyTelegraphs) {
+      const sp = this.worldToScreen(tg.pos);
+      const isBuff = tg.kind === 'enemy_war_drum';
+      const icon = tg.kind === 'enemy_fire' ? '🔥' : tg.kind === 'enemy_volley' ? '🏹' : '🥁';
+      const label = `${icon} ${tg.name} ${tg.remaining.toFixed(1)}s`;
+      const subLabel = isBuff ? '敵軍即將回血加速！' : '⚡ 快拉開部隊！';
+
+      ctx.save();
+      const pillW = Math.max(126, 152 * scale);
+      const pillH = Math.max(30, 34 * scale);
+      const py = sp.y - tg.radius * scale * 0.52 - pillH * 0.5;
+      ctx.fillStyle = isBuff ? 'rgba(66, 32, 6, 0.9)' : 'rgba(69, 10, 10, 0.9)';
+      ctx.strokeStyle = isBuff ? '#fde047' : '#fca5a5';
+      ctx.lineWidth = Math.max(1.4, 1.8 * scale);
+      ctx.beginPath();
+      ctx.roundRect(sp.x - pillW / 2, py, pillW, pillH, 10 * scale);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = `900 ${Math.max(10.5, Math.round(11.5 * scale))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = isBuff ? '#fef08a' : '#fecaca';
+      ctx.fillText(label, sp.x, py + pillH * 0.34);
+
+      ctx.font = `800 ${Math.max(9, Math.round(9.8 * scale))}px system-ui, sans-serif`;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(subLabel, sp.x, py + pillH * 0.72);
       ctx.restore();
     }
   }

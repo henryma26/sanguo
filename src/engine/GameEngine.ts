@@ -8,6 +8,8 @@ import type {
   CoreTroopKind,
   DamageType,
   DecreeId,
+  EnemyTacticKind,
+  EnemyTacticTelegraph,
   FloatingText,
   GameSnapshot,
   HeroKind,
@@ -78,6 +80,7 @@ export class GameEngine {
   public capturePoints: CapturePointState[] = [];
   public supplyWagons: SupplyWagonEntity[] = [];
   public rollingLogs: RollingLogEntity[] = [];
+  public enemyTelegraphs: EnemyTacticTelegraph[] = [];
 
   // Tactical Depth Systems
   public morale = 50; // 0..100 (>=80 High Morale!)
@@ -87,6 +90,11 @@ export class GameEngine {
   public activeDecrees: DecreeId[] = [];
   public activeEventBanner: string | null = null;
   public rollingLogWarningTimer = 0;
+
+  // Smart Enemy Commander AI v2.1
+  public enemyAiStance = '偵察布陣';
+  public enemyDesperationTriggered = false;
+  public enemyCampShieldTimer = 0;
 
   public unitCooldowns: Record<string, number> = {};
   public heroUltCooldowns: Record<string, number> = {};
@@ -109,9 +117,11 @@ export class GameEngine {
   private nextSquadId = 1;
   private onSnapshot?: (snap: GameSnapshot) => void;
   private uiNotifyTimer = 0;
-  private enemyDecisionTimer = 3.2;
-  private enemyHeroCooldown = 22;
+  private enemyDecisionTimer = 2.6;
+  private enemyHeroCooldown = 19;
   private enemyHeroIndex = 0;
+  private enemyTacticCooldown = 15;
+  private enemyWaveCooldown = 22;
   private randomEventTimer = 26;
   private rollingLogTimer = 18;
   private eventBannerTimer = 0;
@@ -174,9 +184,14 @@ export class GameEngine {
     this.selectedSquadId = null;
     this.elapsedTime = 0;
     this.screenShake = 0;
-    this.enemyDecisionTimer = 3.2;
-    this.enemyHeroCooldown = 22;
+    this.enemyDecisionTimer = 2.6;
+    this.enemyHeroCooldown = 19;
     this.enemyHeroIndex = 0;
+    this.enemyTacticCooldown = 15;
+    this.enemyWaveCooldown = 22;
+    this.enemyAiStance = '偵察布陣';
+    this.enemyDesperationTriggered = false;
+    this.enemyCampShieldTimer = 0;
 
     this.morale = 55;
     this.eastWindActive = this.stage.gimmick === 'chibi_east_wind';
@@ -201,6 +216,7 @@ export class GameEngine {
     this.effects = [];
     this.supplyWagons = [];
     this.rollingLogs = [];
+    this.enemyTelegraphs = [];
 
     const cpList = this.stage.capturePoints?.length ? this.stage.capturePoints : [this.stage.capturePoint];
     this.capturePoints = cpList.map((cfg) => ({
@@ -640,6 +656,15 @@ export class GameEngine {
           this.damageTower(t, 55, 'skill');
         }
       }
+      // Counterplay: Frost Rain interrupts enemy War Drum channeling!
+      const prevTeleLen = this.enemyTelegraphs.length;
+      this.enemyTelegraphs = this.enemyTelegraphs.filter(
+        (tg) => !(tg.kind === 'enemy_war_drum' && dist(tg.pos, clamped) <= radius + tg.radius * 0.6)
+      );
+      if (this.enemyTelegraphs.length < prevTeleLen) {
+        this.adjustMorale(10);
+        this.addFloatingText({ u: clamped.u, v: clamped.v - 34 }, '❄ 冰雨打斷敵軍戰鼓！士氣 +10', '#7dd3fc', 1.35);
+      }
       this.effects.push({ id: this.nextId++, kind: 'frost', pos: clamped, radius, color: '#7dd3fc', age: 0, duration: 0.7 });
       this.addFloatingText(clamped, '❄ 十勝冰雨・凍結敵塔！', '#bae6fd', 1.3);
     } else if (tacticId === 'thunder') {
@@ -970,9 +995,15 @@ export class GameEngine {
 
     const enemyOwnedCp = this.capturePoints.filter((c) => c.owner === 'enemy');
     const allPlayerOwned = this.capturePoints.length >= 2 && this.capturePoints.every((c) => c.owner === 'player');
-    let enemyRate = this.stage.enemySupplyRate + enemyOwnedCp.reduce((acc, c) => acc + c.supplyBonusPerSecond, 0);
+    let enemyRate =
+      this.stage.enemySupplyRate * (this.enemyDesperationTriggered ? 1.42 : 1.18) +
+      enemyOwnedCp.reduce((acc, c) => acc + c.supplyBonusPerSecond, 0);
     if (allPlayerOwned) enemyRate *= 0.72; // Guandu Dual Granary Supply Cut!
-    this.enemySupply = Math.min(360, this.enemySupply + enemyRate * dt);
+    this.enemySupply = Math.min(420, this.enemySupply + enemyRate * dt);
+
+    if (this.enemyCampShieldTimer > 0) {
+      this.enemyCampShieldTimer = Math.max(0, this.enemyCampShieldTimer - dt);
+    }
 
     for (const key of Object.keys(this.unitCooldowns)) {
       if (this.unitCooldowns[key] > 0) this.unitCooldowns[key] = Math.max(0, this.unitCooldowns[key] - dt);
@@ -1004,14 +1035,14 @@ export class GameEngine {
       }
     }
 
-    // Fire Arrow / Burn DoT tick
+    // Fire Arrow / Burn DoT tick (both teams)
     this.burnTickTimer -= dt;
     if (this.burnTickTimer <= 0) {
       this.burnTickTimer = 0.6;
       const fireBonus = this.eastWindActive ? 1.35 : 1;
       for (const u of this.units) {
-        if (u.isEnemy && u.hp > 0 && u.burnTimer > 0) {
-          this.damageUnit(u, Math.round(9 * fireBonus), 'fire');
+        if (u.hp > 0 && u.burnTimer > 0) {
+          this.damageUnit(u, Math.round((u.isEnemy ? 9 : 7) * fireBonus), 'fire');
         }
       }
     }
@@ -1019,6 +1050,7 @@ export class GameEngine {
     this.updateStageGimmicksAndEvents(dt);
     this.updateCapturePoints(dt);
     this.updateEnemyCommanderAI(dt);
+    this.updateEnemyTactics(dt);
     this.updateZones(dt);
     this.updateSupplyWagons(dt);
     this.updateRollingLogs(dt);
@@ -1040,7 +1072,8 @@ export class GameEngine {
     const hasEnemyHero = this.units.some((u) => u.isEnemy && u.isHero && u.hp > 0);
     const lowCamp =
       (playerCamp && playerCamp.hp < playerCamp.maxHp * 0.48) ||
-      (enemyCamp && enemyCamp.hp < enemyCamp.maxHp * 0.38);
+      (enemyCamp && enemyCamp.hp < enemyCamp.maxHp * 0.5) ||
+      this.enemyDesperationTriggered;
     this.sound.setBattleIntense(Boolean(hasEnemyHero || lowCamp));
 
     if (enemyCamp && !enemyCamp.alive) {
@@ -1254,17 +1287,20 @@ export class GameEngine {
   private updateEnemyCommanderAI(dt: number): void {
     this.enemyDecisionTimer -= dt;
     this.enemyHeroCooldown = Math.max(0, this.enemyHeroCooldown - dt);
+    this.enemyWaveCooldown = Math.max(0, this.enemyWaveCooldown - dt);
 
     const activeEnemies = this.units.filter((u) => u.isEnemy && u.hp > 0).length;
     const activeEnemyHero = this.units.some((u) => u.isEnemy && u.isHero && u.hp > 0);
+    const enemyCap = this.enemyDesperationTriggered ? 28 : 23;
 
+    // 1. Enemy Hero Deployment (faster during Desperation Phase)
     if (!activeEnemyHero && this.enemyHeroCooldown <= 0 && this.stage.enemyHeroPool.length > 0) {
       const heroKind = this.stage.enemyHeroPool[this.enemyHeroIndex % this.stage.enemyHeroPool.length];
       const heroDef = UNITS[heroKind];
       if (this.enemySupply >= heroDef.cost) {
         this.enemySupply -= heroDef.cost;
         this.enemyHeroIndex++;
-        this.enemyHeroCooldown = 32;
+        this.enemyHeroCooldown = this.enemyDesperationTriggered ? 24 : 30;
         const spawnPos = this.clampOutOfObstacles({ u: 830, v: 260 + Math.random() * 80 });
         this.spawnEnemySquad(heroKind, spawnPos);
         this.sound.playHorn();
@@ -1273,31 +1309,301 @@ export class GameEngine {
       }
     }
 
-    if (this.enemyDecisionTimer > 0 || activeEnemies >= 16) return;
-    this.enemyDecisionTimer = 3.6 + Math.random() * 1.6;
+    if (this.enemyDecisionTimer > 0 || activeEnemies >= enemyCap) return;
 
-    const playerNearEnemyCamp = this.units.some((u) => !u.isEnemy && u.pos.u > 660);
-    const pool: UnitKind[] = playerNearEnemyCamp
-      ? ['yellow_turban', 'yellow_turban', 'yellow_archer']
-      : ['yellow_turban', 'yellow_archer', 'yellow_cavalry'];
-    const pick = pool[Math.floor(Math.random() * pool.length)];
+    // Analyze player army composition & battlefield threats
+    const playerUnits = this.units.filter((u) => !u.isEnemy && u.hp > 0);
+    const pCavalry = playerUnits.filter((u) => u.kind === 'cavalry');
+    const pArchers = playerUnits.filter((u) => u.kind === 'archer');
+    const playerNearEnemyCamp = playerUnits.some((u) => u.pos.u > 660);
+    const enemyHasCp = this.capturePoints.some((c) => c.owner === 'enemy');
+    const contestedOrPlayerCp = this.capturePoints.find((c) => c.owner !== 'enemy' && c.lockTimer <= 0);
+
+    // 2. Coordinated Push Wave (saves supply for a 2-squad combined assault every ~22s!)
+    if (this.enemyWaveCooldown <= 0 && !playerNearEnemyCamp && activeEnemies <= enemyCap - 5) {
+      if (this.enemySupply >= 102) {
+        this.enemySupply -= 102;
+        this.enemyWaveCooldown = this.enemyDesperationTriggered ? 18 : 24;
+        this.enemyDecisionTimer = 3.2;
+        this.enemyAiStance = this.enemyDesperationTriggered ? '🌋 背水總攻' : '⚔ 集結總攻';
+        const waveV = 220 + Math.random() * 160;
+        const baseU = enemyHasCp ? 660 : 825;
+        const frontKind: UnitKind = pCavalry.length >= 3 ? 'enemy_spear' : pArchers.length >= 3 ? 'enemy_shield' : 'yellow_turban';
+        const supportKind: UnitKind = pArchers.length >= 3 ? 'yellow_cavalry' : 'yellow_archer';
+        this.spawnEnemySquad(frontKind, { u: baseU, v: waveV }, null, 4.5);
+        const flankV = waveV < 300 ? Math.min(480, waveV + 145) : Math.max(120, waveV - 145);
+        const targetBack = pArchers[0]?.pos ?? (contestedOrPlayerCp ? contestedOrPlayerCp.pos : null);
+        this.spawnEnemySquad(supportKind, { u: baseU + 25, v: flankV }, targetBack, 4.5);
+        this.sound.playDrum(78, 0.24, 0.22);
+        this.showEventBanner(`⚔ 敵軍集結【${UNITS[frontKind].name} ＋ ${UNITS[supportKind].name}】雙路總攻！`, 3.6);
+        return;
+      }
+      // Wait briefly to bank supply for the coordinated push
+      this.enemyDecisionTimer = 1.4;
+      return;
+    }
+
+    this.enemyDecisionTimer = (this.enemyDesperationTriggered ? 2.1 : 2.8) + Math.random() * 1.1;
+
+    // 3. Reactive Counter-Picking Deployment!
+    let pick: UnitKind = 'yellow_turban';
+    let orderPos: Vec2 | null = null;
+    let announceText: string | null = null;
+    let spawnV = 250 + Math.random() * 100;
+
+    if (playerNearEnemyCamp) {
+      this.enemyAiStance = this.enemyDesperationTriggered ? '🌋 背水死守' : '🔥 固守大營';
+      pick = pCavalry.length >= 2 ? 'enemy_spear' : Math.random() < 0.45 ? 'enemy_shield' : 'yellow_archer';
+      spawnV = 230 + Math.random() * 140;
+    } else if (pCavalry.length >= 3) {
+      this.enemyAiStance = '🛡 反制騎兵';
+      pick = 'enemy_spear';
+      const cavTarget = pCavalry[0];
+      spawnV = Math.max(125, Math.min(475, cavTarget.pos.v));
+      orderPos = { ...cavTarget.pos };
+      announceText = '敵帥派【反騎長槍】反制騎兵！';
+    } else if (pArchers.length >= 3) {
+      if (Math.random() < 0.55) {
+        this.enemyAiStance = '🐎 繞後切弓手';
+        pick = 'yellow_cavalry';
+        const arch = pArchers[0];
+        spawnV = arch.pos.v < 300 ? 115 : 485;
+        orderPos = { u: Math.max(160, arch.pos.u - 10), v: arch.pos.v };
+        announceText = '⚠ 敵軍輕騎側翼繞後突襲弓手！';
+      } else {
+        this.enemyAiStance = '🛡 重盾抗箭';
+        pick = 'enemy_shield';
+        spawnV = Math.max(140, Math.min(460, pArchers[0].pos.v));
+        announceText = '敵帥派【重盾兵】抵擋箭雨！';
+      }
+    } else if (contestedOrPlayerCp && Math.random() < 0.55) {
+      this.enemyAiStance = '⚑ 反奪糧倉';
+      pick = Math.random() < 0.4 ? 'enemy_shield' : Math.random() < 0.7 ? 'yellow_turban' : 'yellow_cavalry';
+      spawnV = Math.max(125, Math.min(475, contestedOrPlayerCp.pos.v));
+      orderPos = { ...contestedOrPlayerCp.pos };
+    } else {
+      this.enemyAiStance = this.enemyDesperationTriggered ? '🌋 背水一戰' : '⚔ 全線壓進';
+      const pool: UnitKind[] = ['yellow_turban', 'yellow_archer', 'yellow_cavalry', 'enemy_shield'];
+      pick = pool[Math.floor(Math.random() * pool.length)];
+      const flankRoll = Math.random();
+      spawnV =
+        flankRoll < 0.3
+          ? 135 + Math.random() * 65
+          : flankRoll > 0.7
+            ? 400 + Math.random() * 65
+            : 250 + Math.random() * 100;
+    }
+
     const def = UNITS[pick];
     if (this.enemySupply < def.cost) return;
 
     this.enemySupply -= def.cost;
-    const flankRoll = Math.random();
-    const spawnV =
-      flankRoll < 0.3
-        ? 135 + Math.random() * 65
-        : flankRoll > 0.7
-          ? 400 + Math.random() * 65
-          : 250 + Math.random() * 100;
-    const enemyHasCp = this.capturePoints.some((c) => c.owner === 'enemy');
-    const spawnU = enemyHasCp && !playerNearEnemyCamp ? 650 : 825;
-    this.spawnEnemySquad(pick, { u: spawnU, v: spawnV });
+    const spawnU = enemyHasCp && !playerNearEnemyCamp ? 655 : 825;
+    this.spawnEnemySquad(pick, { u: spawnU, v: spawnV }, orderPos, this.enemyDesperationTriggered ? 4.0 : 0);
+    if (announceText && Math.random() < 0.65) {
+      this.addFloatingText({ u: spawnU - 25, v: spawnV - 24 }, announceText, '#fca5a5', 1.08);
+    }
   }
 
-  private spawnEnemySquad(kind: UnitKind, center: Vec2): void {
+  private updateEnemyTactics(dt: number): void {
+    // 1. Tick active telegraphs and resolve when countdown hits 0
+    for (const tg of this.enemyTelegraphs) {
+      tg.remaining -= dt;
+      if (tg.remaining <= 0) {
+        this.resolveEnemyTactic(tg);
+      }
+    }
+    this.enemyTelegraphs = this.enemyTelegraphs.filter((tg) => tg.remaining > 0);
+
+    // 2. Schedule next smart enemy strategist tactic
+    this.enemyTacticCooldown -= dt;
+    if (this.enemyTacticCooldown > 0 || this.enemyTelegraphs.length >= 2) return;
+
+    const playerUnits = this.units.filter((u) => !u.isEnemy && u.hp > 0);
+    const enemyUnits = this.units.filter((u) => u.isEnemy && u.hp > 0);
+    if (playerUnits.length === 0) {
+      this.enemyTacticCooldown = 4;
+      return;
+    }
+
+    // Find densest cluster of player units
+    let bestCenter: Vec2 | null = null;
+    let bestScore = 0;
+    for (const u of playerUnits) {
+      let score = 0;
+      for (const other of playerUnits) {
+        if (dist(u.pos, other.pos) <= 108) {
+          score += other.isHero ? 2.4 : 1;
+        }
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestCenter = { ...u.pos };
+      }
+    }
+
+    // Choose tactic smartly based on battlefield geometry
+    if (bestCenter && bestScore >= 2.8) {
+      const pArchersNear = playerUnits.filter((u) => u.kind === 'archer' && dist(u.pos, bestCenter!) <= 115).length;
+      const kind: EnemyTacticKind = pArchersNear >= 2 || Math.random() < 0.45 ? 'enemy_volley' : 'enemy_fire';
+      this.queueEnemyTelegraph(kind, bestCenter);
+      this.enemyTacticCooldown = (this.enemyDesperationTriggered ? 11.5 : 15.5) + Math.random() * 3.5;
+    } else if (enemyUnits.length >= 5) {
+      // Buff pushing enemy vanguard with War Drum!
+      const lead = enemyUnits.reduce((best, cur) => (cur.pos.u < best.pos.u ? cur : best), enemyUnits[0]);
+      this.queueEnemyTelegraph('enemy_war_drum', { ...lead.pos });
+      this.enemyTacticCooldown = (this.enemyDesperationTriggered ? 12 : 16) + Math.random() * 3;
+    } else {
+      this.enemyTacticCooldown = 4.5;
+    }
+  }
+
+  public queueEnemyTelegraph(kind: EnemyTacticKind, pos: Vec2): void {
+    const clamped: Vec2 = {
+      u: Math.max(150, Math.min(WORLD_LENGTH - 120, pos.u)),
+      v: Math.max(95, Math.min(WORLD_WIDTH - 95, pos.v)),
+    };
+    const spec: Record<EnemyTacticKind, { name: string; radius: number; duration: number; banner: string }> = {
+      enemy_fire: {
+        name: '敵軍火矢焚陣',
+        radius: 102,
+        duration: 2.2,
+        banner: '⚠ 敵軍智將施放【火矢焚陣】！2.2秒後落下，快拉開紅圈內部隊！',
+      },
+      enemy_volley: {
+        name: '敵軍萬箭齊發',
+        radius: 112,
+        duration: 2.0,
+        banner: '⚠ 敵軍預警【萬箭齊發】！2秒後覆蓋紅圈（盾兵可減傷，快拉走後排）！',
+      },
+      enemy_war_drum: {
+        name: '敵軍戰鼓狂襲',
+        radius: 120,
+        duration: 1.9,
+        banner: '🥁 敵軍擂響【戰鼓狂襲】！即將全軍回血加速（可用冰雨打斷）！',
+      },
+    };
+    const cfg = spec[kind];
+    this.enemyTelegraphs.push({
+      id: this.nextId++,
+      kind,
+      name: cfg.name,
+      pos: clamped,
+      radius: cfg.radius,
+      remaining: cfg.duration,
+      duration: cfg.duration,
+    });
+    this.sound.playHorn();
+    this.showEventBanner(cfg.banner, 3.2);
+  }
+
+  private resolveEnemyTactic(tg: EnemyTacticTelegraph): void {
+    const stageMult = this.stage.isFinale ? 1.25 : 1 + (this.stage.stageNumber - 1) * 0.12;
+    if (tg.kind === 'enemy_fire') {
+      this.sound.playExplosion(true);
+      this.screenShake = Math.max(this.screenShake, 7);
+      this.effects.push({ id: this.nextId++, kind: 'explosion', pos: { ...tg.pos }, radius: tg.radius, color: '#dc2626', age: 0, duration: 0.55 });
+      const dmg = Math.round(78 * stageMult);
+      let hits = 0;
+      for (const u of this.units) {
+        if (!u.isEnemy && u.hp > 0 && dist(u.pos, tg.pos) <= tg.radius) {
+          hits++;
+          u.burnTimer = Math.max(u.burnTimer, 3.0);
+          this.damageUnit(u, u.isHero ? Math.round(dmg * 0.72) : dmg, 'fire');
+        }
+      }
+      // Persistent 3.2s enemy fire zone
+      this.zones.push({
+        id: this.nextId++,
+        tacticId: 'fire',
+        team: 'enemy',
+        pos: { ...tg.pos },
+        radius: tg.radius * 0.88,
+        remaining: 3.2,
+        duration: 3.2,
+        tickTimer: 0.5,
+      });
+      if (hits <= 1) {
+        this.adjustMorale(8);
+        this.addFloatingText(tg.pos, '✨ 完美閃避敵方火攻！士氣 +8', '#86efac', 1.2);
+      } else {
+        this.addFloatingText(tg.pos, `🔥 敵火重創 ${hits} 人！`, '#f87171', 1.2);
+      }
+    } else if (tg.kind === 'enemy_volley') {
+      this.sound.playArrow();
+      this.screenShake = Math.max(this.screenShake, 5);
+      this.effects.push({ id: this.nextId++, kind: 'enemy_skill', pos: { ...tg.pos }, radius: tg.radius, color: '#ef4444', age: 0, duration: 0.45 });
+      const dmg = Math.round(76 * stageMult);
+      let hits = 0;
+      for (const u of this.units) {
+        if (!u.isEnemy && u.hp > 0 && dist(u.pos, tg.pos) <= tg.radius) {
+          hits++;
+          this.damageUnit(u, u.isHero ? Math.round(dmg * 0.68) : dmg, 'arrow');
+        }
+      }
+      if (hits <= 1) {
+        this.adjustMorale(8);
+        this.addFloatingText(tg.pos, '✨ 完美避開箭雨！士氣 +8', '#86efac', 1.2);
+      } else {
+        this.addFloatingText(tg.pos, `🏹 箭雨覆蓋 ${hits} 人！`, '#fca5a5', 1.15);
+      }
+    } else if (tg.kind === 'enemy_war_drum') {
+      this.sound.playDrum(68, 0.3, 0.28);
+      this.effects.push({ id: this.nextId++, kind: 'roar', pos: { ...tg.pos }, radius: tg.radius, color: '#f59e0b', age: 0, duration: 0.55 });
+      let buffed = 0;
+      for (const u of this.units) {
+        if (u.isEnemy && u.hp > 0 && dist(u.pos, tg.pos) <= tg.radius) {
+          buffed++;
+          u.hp = Math.min(u.maxHp, u.hp + Math.round(u.maxHp * 0.18));
+          u.hasteTimer = Math.max(u.hasteTimer, 6.0);
+        }
+      }
+      if (buffed > 0) {
+        this.addFloatingText(tg.pos, `🥁 敵軍狂襲（${buffed}人回血加速）！`, '#fde047', 1.2);
+      }
+    }
+  }
+
+  private triggerEnemyCampDesperation(camp: TowerEntity): void {
+    this.enemyDesperationTriggered = true;
+    this.enemyCampShieldTimer = 6.0;
+    this.enemyAiStance = '🌋 背水一戰';
+    this.sound.setBattleIntense(true);
+    this.sound.playHorn();
+    this.sound.playDrum(64, 0.38, 0.32);
+    this.screenShake = Math.max(this.screenShake, 14);
+    this.effects.push({ id: this.nextId++, kind: 'roar', pos: { ...camp.pos }, radius: 170, color: '#ef4444', age: 0, duration: 0.85 });
+    this.showEventBanner('🌋 敵營血量過半・背水一戰！營門大開，精英援軍全線反撲！', 5.2);
+    this.addFloatingText({ u: camp.pos.u - 30, v: camp.pos.v - 48 }, '🌋 背水一戰・鐵門護陣6s！', '#fca5a5', 1.45);
+
+    const playerUnits = this.units.filter((u) => !u.isEnemy && u.hp > 0);
+    const pCavalry = playerUnits.filter((u) => u.kind === 'cavalry').length;
+
+    // 1. Burst out counter vanguard + archer support + flanking cavalry raid!
+    const frontKind: UnitKind = pCavalry >= 2 ? 'enemy_spear' : 'enemy_shield';
+    this.spawnEnemySquad(frontKind, { u: camp.pos.u - 88, v: camp.pos.v }, null, 6.5);
+    this.spawnEnemySquad('yellow_archer', { u: camp.pos.u - 64, v: Math.min(480, camp.pos.v + 95) }, null, 6.5);
+    const raidV = camp.pos.v > 300 ? 130 : 470;
+    this.spawnEnemySquad('yellow_cavalry', { u: camp.pos.u - 95, v: raidV }, { u: 240, v: raidV }, 6.5);
+
+    // 2. Immediately deploy Stage Boss Hero if none alive!
+    const activeEnemyHero = this.units.some((u) => u.isEnemy && u.isHero && u.hp > 0);
+    if (!activeEnemyHero && this.stage.enemyHeroPool.length > 0) {
+      const bossKind = this.stage.enemyHeroPool[this.stage.enemyHeroPool.length - 1];
+      this.spawnEnemySquad(bossKind, { u: camp.pos.u - 78, v: camp.pos.v - 30 }, null, 6.5);
+      this.addFloatingText({ u: camp.pos.u - 50, v: camp.pos.v - 80 }, `🔥 主將【${UNITS[bossKind].name}】親臨決戰！`, '#fde047', 1.4);
+    }
+
+    // 3. Fire retaliatory enemy_fire telegraph onto player siege frontline!
+    const besiegers = playerUnits.filter((u) => u.pos.u >= 620);
+    if (besiegers.length > 0) {
+      const target = besiegers[0];
+      this.queueEnemyTelegraph('enemy_fire', { ...target.pos });
+    }
+    this.emitSnapshot();
+  }
+
+  private spawnEnemySquad(kind: UnitKind, center: Vec2, orderPos: Vec2 | null = null, hasteTimer = 0): void {
     const def = UNITS[kind];
     const squadId = this.nextSquadId++;
     const offsets = def.formationOffsets.length > 0 ? def.formationOffsets : [{ u: 0, v: 0 }];
@@ -1319,7 +1625,7 @@ export class GameEngine {
         isHero: Boolean(def.isHero),
         pos,
         formationOffset: { ...off },
-        orderPos: null,
+        orderPos: orderPos ? { u: orderPos.u + off.u * 0.6, v: orderPos.v + off.v * 0.6 } : null,
         orderTargetUnitId: null,
         orderTargetTowerId: null,
         hp,
@@ -1337,7 +1643,7 @@ export class GameEngine {
         chargeCooldown: 0,
         hitFlash: 0,
         attackAnim: 0,
-        hasteTimer: 0,
+        hasteTimer,
         slowTimer: 0,
         burnTimer: 0,
         stunTimer: 0,
@@ -1380,21 +1686,30 @@ export class GameEngine {
         } else if (zone.tacticId === 'fire') {
           zone.tickTimer = 0.5;
           const windMult = this.eastWindActive ? 1.35 : 1;
-          for (const t of this.towers) {
-            if (!t.alive || t.team !== 'enemy') continue;
-            if (dist(t.pos, zone.pos) <= zone.radius + (t.kind === 'enemy_camp' ? 36 : 18)) {
-              const dmg = Math.round((t.isWood ? 46 : 25) * windMult);
-              t.burnTimer = Math.max(t.burnTimer, 1.0);
-              this.damageTower(t, dmg, 'fire');
+          if (zone.team === 'enemy') {
+            for (const u of this.units) {
+              if (!u.isEnemy && u.hp > 0 && dist(u.pos, zone.pos) <= zone.radius) {
+                u.burnTimer = Math.max(u.burnTimer, 1.2);
+                this.damageUnit(u, Math.round(18 * windMult), 'fire');
+              }
             }
-          }
-          for (const u of this.units) {
-            if (u.isEnemy && u.hp > 0 && dist(u.pos, zone.pos) <= zone.radius) {
-              u.burnTimer = Math.max(u.burnTimer, 1.2);
-              this.damageUnit(u, Math.round(25 * windMult), 'fire');
+          } else {
+            for (const t of this.towers) {
+              if (!t.alive || t.team !== 'enemy') continue;
+              if (dist(t.pos, zone.pos) <= zone.radius + (t.kind === 'enemy_camp' ? 36 : 18)) {
+                const dmg = Math.round((t.isWood ? 46 : 25) * windMult);
+                t.burnTimer = Math.max(t.burnTimer, 1.0);
+                this.damageTower(t, dmg, 'fire');
+              }
             }
+            for (const u of this.units) {
+              if (u.isEnemy && u.hp > 0 && dist(u.pos, zone.pos) <= zone.radius) {
+                u.burnTimer = Math.max(u.burnTimer, 1.2);
+                this.damageUnit(u, Math.round(25 * windMult), 'fire');
+              }
+            }
+            this.tryTriggerChainFireCombo(zone.pos, zone.radius);
           }
-          this.tryTriggerChainFireCombo(zone.pos, zone.radius);
         } else if (zone.tacticId === 'thunder') {
           zone.tickTimer = 0.85;
           this.sound.playThunder();
@@ -1513,7 +1828,15 @@ export class GameEngine {
       if (d <= 22) {
         u.orderPos = null;
       } else {
-        if (!u.isHero && def.isRanged) {
+        if (u.isEnemy) {
+          const interceptor = this.findNearestOpposingUnit(u, 58);
+          if (interceptor) {
+            u.orderPos = null;
+          } else {
+            this.moveTowards(u, u.orderPos, speed, dt);
+            return;
+          }
+        } else if (!u.isHero && def.isRanged) {
           const closeEnemy = this.findNearestOpposingUnit(u, u.attackRange);
           if (closeEnemy) {
             u.orderPos = null;
@@ -1688,6 +2011,12 @@ export class GameEngine {
     if (!u.isEnemy && this.morale >= 80) dmg *= 1.16;
     if (u.kind === 'spear' && (target.kind === 'cavalry' || target.kind === 'yellow_cavalry')) {
       dmg *= this.loadout.troopElites.spear ? 1.75 : 1.45;
+    }
+    if (u.kind === 'enemy_spear' && target.kind === 'cavalry') {
+      dmg *= 1.75;
+      if (Math.random() < 0.35) {
+        this.addFloatingText(target.pos, '反騎克制！', '#f87171', 0.95);
+      }
     }
     if (u.chargeReady && u.chargeBonusMultiplier > 1) {
       dmg *= u.chargeBonusMultiplier;
@@ -1986,9 +2315,22 @@ export class GameEngine {
 
   private damageTower(tower: TowerEntity, rawAmount: number, type: DamageType): void {
     if (!tower.alive) return;
-    const finalDmg = Math.max(1, Math.round(rawAmount));
+    let scaled = rawAmount;
+    if (tower.kind === 'enemy_camp' && this.enemyCampShieldTimer > 0) {
+      scaled *= 0.5;
+    }
+    const finalDmg = Math.max(1, Math.round(scaled));
     tower.hp = Math.max(0, tower.hp - finalDmg);
     tower.hitFlash = 1;
+
+    if (
+      tower.kind === 'enemy_camp' &&
+      tower.hp > 0 &&
+      tower.hp / tower.maxHp <= 0.5 &&
+      !this.enemyDesperationTriggered
+    ) {
+      this.triggerEnemyCampDesperation(tower);
+    }
 
     if (type === 'skill' || type === 'fire' || finalDmg >= 35) {
       this.addFloatingText(
@@ -2117,6 +2459,10 @@ export class GameEngine {
       pendingDecrees: this.pendingDecrees ? [...this.pendingDecrees] : null,
       activeDecrees: [...this.activeDecrees],
       activeEventBanner: this.activeEventBanner,
+      enemyAiStance: this.enemyAiStance,
+      enemyDesperationActive: this.enemyDesperationTriggered,
+      enemyCampShieldRemaining: Math.ceil(this.enemyCampShieldTimer),
+      enemyTelegraphCount: this.enemyTelegraphs.length,
       unitCooldowns: { ...this.unitCooldowns },
       heroAlive,
       heroUltCooldowns: { ...this.heroUltCooldowns },

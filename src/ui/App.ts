@@ -66,6 +66,7 @@ export class ThreeKingdomsApp {
   private enemyCampFillEl!: HTMLElement;
   private captureBadgeEl!: HTMLElement;
   private windBadgeEl!: HTMLElement;
+  private aiStanceBadgeEl!: HTMLElement;
   private eventToastEl!: HTMLElement;
   private speedBtnEl!: HTMLButtonElement;
   private bgmBtnEl!: HTMLButtonElement;
@@ -135,6 +136,7 @@ export class ThreeKingdomsApp {
               </div>
               <div class="hud-pills-row">
                 <span class="shield-pill" id="hud-capture">⚑ 糧倉:中立</span>
+                <span class="ai-stance-pill" id="hud-ai-stance">🧠 敵帥: 偵察布陣</span>
                 <span class="wind-pill hidden" id="hud-wind">🌬 東風起</span>
               </div>
             </div>
@@ -198,6 +200,7 @@ export class ThreeKingdomsApp {
     this.enemyCampFillEl = this.root.querySelector('#hud-ecamp-fill')!;
     this.captureBadgeEl = this.root.querySelector('#hud-capture')!;
     this.windBadgeEl = this.root.querySelector('#hud-wind')!;
+    this.aiStanceBadgeEl = this.root.querySelector('#hud-ai-stance')!;
     this.eventToastEl = this.root.querySelector('#battle-event-toast')!;
     this.speedBtnEl = this.root.querySelector('#btn-speed')!;
     this.bgmBtnEl = this.root.querySelector('#btn-bgm')!;
@@ -435,7 +438,7 @@ export class ThreeKingdomsApp {
 
           <header class="world-top-bar">
             <div class="world-title-group">
-              <div class="world-brand">⚔ 三國破陣錄 v2.0${st.unifiedChampion ? `・👑${getFactionInfo(st.unifiedChampion).name}一統天下` : ''}</div>
+              <div class="world-brand">⚔ 三國破陣錄 v2.1${st.unifiedChampion ? `・👑${getFactionInfo(st.unifiedChampion).name}一統天下` : ''}</div>
             </div>
             <div class="world-resources">
               <div class="wood-plaque" title="軍功">🏅 軍功 ${st.merit}</div>
@@ -1129,6 +1132,21 @@ export class ThreeKingdomsApp {
         ? `🌬 東風起 (${snap.eastWindTimer}s・火攻強化)`
         : `🍃 江風平緩 (${snap.eastWindTimer}s)`;
       this.windBadgeEl.classList.toggle('calm', !snap.eastWindActive);
+    }
+
+    // Smart Enemy Commander AI Stance Pill
+    if (snap.enemyTelegraphCount > 0) {
+      this.aiStanceBadgeEl.textContent = `⚠ 敵計預警！快避紅圈`;
+      this.aiStanceBadgeEl.className = 'ai-stance-pill alert';
+    } else if (snap.enemyCampShieldRemaining > 0) {
+      this.aiStanceBadgeEl.textContent = `🌋 背水一戰・鐵門護陣 ${snap.enemyCampShieldRemaining}s`;
+      this.aiStanceBadgeEl.className = 'ai-stance-pill desperation';
+    } else if (snap.enemyDesperationActive) {
+      this.aiStanceBadgeEl.textContent = `🌋 敵帥: ${snap.enemyAiStance}`;
+      this.aiStanceBadgeEl.className = 'ai-stance-pill desperation';
+    } else {
+      this.aiStanceBadgeEl.textContent = `🧠 敵帥: ${snap.enemyAiStance}`;
+      this.aiStanceBadgeEl.className = 'ai-stance-pill';
     }
 
     // Event Toast Banner
