@@ -48,7 +48,7 @@ export class ThreeKingdomsApp {
 
   private engine: GameEngine | null = null;
   private renderer: BattlefieldRenderer | null = null;
-  private orientationMode: OrientationMode = 'auto';
+  private orientationMode: OrientationMode = 'landscape';
 
   private shellEl!: HTMLElement;
   private worldScreenEl!: HTMLElement;
@@ -75,6 +75,8 @@ export class ThreeKingdomsApp {
   private buildPadPopoverEl!: HTMLElement;
   private lastHeroStripKey = '';
   private lastBuildPadKey = '';
+  private zoomBtnEl!: HTMLButtonElement;
+  private fullscreenBtnEl!: HTMLButtonElement;
   private speedBtnEl!: HTMLButtonElement;
   private bgmBtnEl!: HTMLButtonElement;
   private muteBtnEl!: HTMLButtonElement;
@@ -90,10 +92,15 @@ export class ThreeKingdomsApp {
   private unitButtons = new Map<UnitKind, HTMLButtonElement>();
   private tacticButtons = new Map<TacticId, HTMLButtonElement>();
 
-  // Pointer drag state
+  // Pointer drag & camera pan state
   private dragSquadId: number | null = null;
   private dragStartWorld: Vec2 | null = null;
   private dragMoved = false;
+  private panActive = false;
+  private panPointerId: number | null = null;
+  private panLastX = 0;
+  private panLastY = 0;
+  private panMoved = false;
   private lastFrameMs = 0;
 
   constructor(root: HTMLElement) {
@@ -149,7 +156,9 @@ export class ThreeKingdomsApp {
             </div>
 
             <div class="hud-group">
-              <button class="wood-btn" id="btn-orient" title="切換直屏／橫屏">螢幕:自動</button>
+              <button class="wood-btn" id="btn-zoom" title="切換滿版視角／特寫鏡頭（滾輪或 Z 鍵）">🔍 滿版</button>
+              <button class="wood-btn" id="btn-fullscreen" title="切換全屏橫屏（F 鍵）">⛶ 全屏</button>
+              <button class="wood-btn active" id="btn-orient" title="切換直屏／橫屏">螢幕:橫屏</button>
               <button class="wood-btn" id="btn-speed">1×</button>
               <button class="wood-btn active" id="btn-bgm" title="開關古風背景音樂">🎵</button>
               <button class="wood-btn" id="btn-mute" title="靜音">🔊</button>
@@ -213,6 +222,8 @@ export class ThreeKingdomsApp {
     this.eventToastEl = this.root.querySelector('#battle-event-toast')!;
     this.heroControlStripEl = this.root.querySelector('#hero-control-strip')!;
     this.buildPadPopoverEl = this.root.querySelector('#build-pad-popover')!;
+    this.zoomBtnEl = this.root.querySelector('#btn-zoom')!;
+    this.fullscreenBtnEl = this.root.querySelector('#btn-fullscreen')!;
     this.speedBtnEl = this.root.querySelector('#btn-speed')!;
     this.bgmBtnEl = this.root.querySelector('#btn-bgm')!;
     this.muteBtnEl = this.root.querySelector('#btn-mute')!;
@@ -226,10 +237,74 @@ export class ThreeKingdomsApp {
     this.resultCardEl = this.root.querySelector('#result-card')!;
 
     this.renderer = new BattlefieldRenderer(this.canvasEl, this.atlas);
+    this.renderer.setOrientationMode(this.orientationMode);
+  }
+
+  private isFullscreen(): boolean {
+    const doc = document as Document & { webkitFullscreenElement?: Element | null };
+    return Boolean(document.fullscreenElement || doc.webkitFullscreenElement);
+  }
+
+  private syncFullscreenUI(): void {
+    const fs = this.isFullscreen();
+    if (this.fullscreenBtnEl) {
+      this.fullscreenBtnEl.textContent = fs ? '⛶ 退出全屏' : '⛶ 全屏';
+      this.fullscreenBtnEl.classList.toggle('active', fs);
+    }
+    const worldFsBtn = this.worldScreenEl?.querySelector('#world-btn-fullscreen');
+    if (worldFsBtn) {
+      worldFsBtn.textContent = fs ? '⛶ 退出全屏' : '⛶ 全屏';
+      worldFsBtn.classList.toggle('active', fs);
+    }
+  }
+
+  private syncZoomUI(): void {
+    if (!this.zoomBtnEl || !this.renderer) return;
+    const zoomed = this.renderer.cameraZoom > 1;
+    this.zoomBtnEl.textContent = zoomed ? '🔍 特寫' : '🔍 滿版';
+    this.zoomBtnEl.classList.toggle('active', zoomed);
+  }
+
+  private enterFullscreenLandscape(): void {
+    const el = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> | void };
+    if (!this.isFullscreen()) {
+      try {
+        const req = el.requestFullscreen?.() ?? el.webkitRequestFullscreen?.();
+        if (req && typeof (req as Promise<void>).catch === 'function') {
+          (req as Promise<void>).catch(() => {});
+        }
+      } catch {
+        // Ignore browser/iframe fullscreen restrictions gracefully
+      }
+    }
+    try {
+      const ori = screen.orientation as (ScreenOrientation & { lock?: (orientation: string) => Promise<void> }) | undefined;
+      ori?.lock?.('landscape')?.catch?.(() => {});
+    } catch {
+      // Orientation lock is mobile/fullscreen only
+    }
+    this.syncFullscreenUI();
+  }
+
+  private toggleFullscreen(): void {
+    if (this.isFullscreen()) {
+      const doc = document as Document & { webkitExitFullscreen?: () => Promise<void> | void };
+      try {
+        const res = document.exitFullscreen?.() ?? doc.webkitExitFullscreen?.();
+        if (res && typeof (res as Promise<void>).catch === 'function') {
+          (res as Promise<void>).catch(() => {});
+        }
+      } catch {
+        // Ignore
+      }
+    } else {
+      this.enterFullscreenLandscape();
+    }
+    this.syncFullscreenUI();
   }
 
   private cycleOrientation(): void {
-    const order: OrientationMode[] = ['auto', 'portrait', 'landscape'];
+    const order: OrientationMode[] = ['landscape', 'portrait', 'auto'];
     const next = order[(order.indexOf(this.orientationMode) + 1) % order.length];
     this.orientationMode = next;
     this.renderer?.setOrientationMode(next);
@@ -252,12 +327,24 @@ export class ThreeKingdomsApp {
     };
     window.addEventListener('pointerdown', unlockOnce, { passive: true });
 
+    const onFsChange = () => {
+      this.syncFullscreenUI();
+      this.renderer?.resize();
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
+
     this.worldModalBackdropEl.addEventListener('click', (e) => {
       if (e.target === this.worldModalBackdropEl) this.closeWorldModal();
     });
 
     this.root.querySelector('#btn-cmd-charge')!.addEventListener('click', () => this.engine?.issueArmyCharge());
     this.root.querySelector('#btn-cmd-defend')!.addEventListener('click', () => this.engine?.issueArmyDefend());
+    this.zoomBtnEl.addEventListener('click', () => {
+      this.renderer?.toggleZoom();
+      this.syncZoomUI();
+    });
+    this.fullscreenBtnEl.addEventListener('click', () => this.toggleFullscreen());
     this.speedBtnEl.addEventListener('click', () => this.engine?.toggleSpeed());
     this.pauseBtnEl.addEventListener('click', () => this.engine?.togglePause());
     this.orientBtnEl.addEventListener('click', () => this.cycleOrientation());
@@ -278,12 +365,18 @@ export class ThreeKingdomsApp {
       this.battleRewardClaimed = false;
       this.lastRewardSummary = null;
       this.renderedDecreeKey = '';
+      this.renderer?.resetCamera();
+      this.syncZoomUI();
       this.engine?.reset(false);
     });
     this.root.querySelector('#btn-exit-world')!.addEventListener('click', () => this.returnToWorldMap());
 
     this.canvasEl.addEventListener('pointerdown', (e) => {
       if (!this.engine || !this.renderer || this.engine.status !== 'playing') return;
+
+      // 1) Tactical mini-map jump takes priority when visible
+      if (this.renderer.tryMiniMapJump(e.clientX, e.clientY)) return;
+
       const worldPos = this.renderer.screenToWorld(e.clientX, e.clientY);
       this.renderer.pointerWorldPos = worldPos;
 
@@ -317,13 +410,32 @@ export class ThreeKingdomsApp {
         this.dragStartWorld = worldPos;
         this.dragMoved = false;
         this.canvasEl.setPointerCapture?.(e.pointerId);
-      } else if (this.engine.selectedSquadId !== null) {
-        this.engine.issueSquadOrder(this.engine.selectedSquadId, worldPos);
+      } else {
+        // Start smooth ground-drag camera panning (simple click still issues squad order!)
+        this.panActive = true;
+        this.panPointerId = e.pointerId;
+        this.panLastX = e.clientX;
+        this.panLastY = e.clientY;
+        this.panMoved = false;
+        this.canvasEl.setPointerCapture?.(e.pointerId);
       }
     });
 
     this.canvasEl.addEventListener('pointermove', (e) => {
       if (!this.renderer) return;
+
+      if (this.panActive && this.panPointerId === e.pointerId) {
+        const dx = e.clientX - this.panLastX;
+        const dy = e.clientY - this.panLastY;
+        if (this.panMoved || Math.hypot(dx, dy) > 5) {
+          this.panMoved = true;
+          this.renderer.panByScreenDelta(dx, dy);
+          this.panLastX = e.clientX;
+          this.panLastY = e.clientY;
+        }
+        return;
+      }
+
       const worldPos = this.renderer.screenToWorld(e.clientX, e.clientY);
       this.renderer.pointerWorldPos = worldPos;
 
@@ -342,6 +454,17 @@ export class ThreeKingdomsApp {
     });
 
     const finishDrag = (e: PointerEvent) => {
+      if (this.panActive && this.panPointerId === e.pointerId) {
+        if (!this.panMoved && this.engine && this.renderer && this.engine.selectedSquadId !== null) {
+          const worldPos = this.renderer.screenToWorld(e.clientX, e.clientY);
+          this.engine.issueSquadOrder(this.engine.selectedSquadId, worldPos);
+        }
+        this.panActive = false;
+        this.panPointerId = null;
+        this.panMoved = false;
+        return;
+      }
+
       if (this.dragSquadId !== null && this.engine && this.renderer) {
         const worldPos = this.renderer.screenToWorld(e.clientX, e.clientY);
         if (this.dragMoved) {
@@ -360,6 +483,22 @@ export class ThreeKingdomsApp {
       if (this.renderer) this.renderer.pointerWorldPos = null;
     });
 
+    this.canvasEl.addEventListener(
+      'wheel',
+      (e) => {
+        if (this.mode !== 'battle' || !this.renderer) return;
+        e.preventDefault();
+        if (e.deltaY < 0 && this.renderer.cameraZoom === 1) {
+          this.renderer.toggleZoom();
+          this.syncZoomUI();
+        } else if (e.deltaY > 0 && this.renderer.cameraZoom > 1) {
+          this.renderer.toggleZoom();
+          this.syncZoomUI();
+        }
+      },
+      { passive: false }
+    );
+
     window.addEventListener('keydown', (e) => {
       if (this.mode !== 'battle' || !this.engine || this.engine.status !== 'playing') return;
       const heroes = this.engine.activeHeroes;
@@ -377,7 +516,24 @@ export class ThreeKingdomsApp {
       else if (e.key.toLowerCase() === 'w' && heroes[1]) this.engine.onUnitCardClicked(heroes[1]);
       else if (e.key.toLowerCase() === 'e' && tactics[0]) this.engine.armTactic(tactics[0]);
       else if (e.key.toLowerCase() === 'r' && tactics[1]) this.engine.armTactic(tactics[1]);
-      else if (e.key === 'Escape') {
+      else if (e.key.toLowerCase() === 'z') {
+        this.renderer?.toggleZoom();
+        this.syncZoomUI();
+      } else if (e.key.toLowerCase() === 'f') {
+        this.toggleFullscreen();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        this.renderer?.panByScreenDelta(60, 0);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        this.renderer?.panByScreenDelta(-60, 0);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        this.renderer?.panByScreenDelta(0, 60);
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        this.renderer?.panByScreenDelta(0, -60);
+      } else if (e.key === 'Escape') {
         this.engine.armedDeployKind = null;
         this.engine.armTactic(null);
         this.engine.armHeroAction(null);
@@ -470,13 +626,14 @@ export class ThreeKingdomsApp {
 
           <header class="world-top-bar">
             <div class="world-title-group">
-              <div class="world-brand">⚔ 三國破陣錄 v3.0${st.unifiedChampion ? `・👑${getFactionInfo(st.unifiedChampion).name}一統天下` : ''}</div>
+              <div class="world-brand">⚔ 三國破陣錄 v3.1${st.unifiedChampion ? `・👑${getFactionInfo(st.unifiedChampion).name}一統天下` : ''}</div>
             </div>
             <div class="world-resources">
               <div class="wood-plaque" title="軍功">🏅 軍功 ${st.merit}</div>
               <div class="wood-plaque" title="虎符">🐯 虎符 ${st.tallies}</div>
               <div class="wood-plaque" title="總星數">★ ${totalStars}/27</div>
               <button class="wood-btn ${this.sound.bgmEnabled ? 'active' : ''}" id="world-btn-bgm" title="古風配樂">${this.sound.bgmEnabled ? '🎵 配樂' : '🎶 靜音'}</button>
+              <button class="wood-btn ${this.isFullscreen() ? 'active' : ''}" id="world-btn-fullscreen" title="切換全屏橫屏">${this.isFullscreen() ? '⛶ 退出全屏' : '⛶ 全屏'}</button>
               <button class="wood-btn ${this.orientationMode !== 'auto' ? 'active' : ''}" id="world-btn-orient">${orientLabels[this.orientationMode]}</button>
             </div>
           </header>
@@ -514,6 +671,7 @@ export class ThreeKingdomsApp {
       </div>
     `;
 
+    this.worldScreenEl.querySelector('#world-btn-fullscreen')?.addEventListener('click', () => this.toggleFullscreen());
     this.worldScreenEl.querySelector('#world-btn-orient')?.addEventListener('click', () => this.cycleOrientation());
     this.worldScreenEl.querySelector('#world-btn-bgm')?.addEventListener('click', () => {
       const on = this.sound.toggleBgm();
@@ -996,6 +1154,16 @@ export class ThreeKingdomsApp {
     this.battleRewardClaimed = false;
     this.lastRewardSummary = null;
     this.renderedDecreeKey = '';
+
+    // v3.1: Always enter Full-Bleed Fullscreen Landscape when launching a stage!
+    this.orientationMode = 'landscape';
+    this.renderer?.setOrientationMode('landscape');
+    this.renderer?.resetCamera();
+    this.shellEl.classList.remove('force-portrait');
+    this.orientBtnEl.textContent = '螢幕:橫屏';
+    this.orientBtnEl.classList.add('active');
+    this.syncZoomUI();
+    this.enterFullscreenLandscape();
 
     this.worldScreenEl.classList.add('hidden');
     this.battleScreenEl.classList.remove('hidden');

@@ -45,10 +45,16 @@ function toScreenAngle(worldAngle: number, isPortrait: boolean): number {
 export class BattlefieldRenderer {
   private canvas: HTMLCanvasElement;
   private ctx: CanvasRenderingContext2D;
-  private orientationMode: OrientationMode = 'auto';
+  private orientationMode: OrientationMode = 'landscape';
   public readonly atlas: SpriteAtlas;
   public pointerWorldPos: Vec2 | null = null;
   public dragPreview: DragCommandPreview | null = null;
+
+  // v3.1 Full-Bleed Landscape Camera (pan + zoom + tactical mini-map)
+  public cameraZoom: 1 | 1.32 = 1;
+  private camCenterU = 460;
+  private camCenterV = 300;
+  private miniMapRect: { x: number; y: number; w: number; h: number } | null = null;
 
   public transform: ViewportTransform = {
     isPortrait: false,
@@ -96,6 +102,63 @@ export class BattlefieldRenderer {
     return this.orientationMode;
   }
 
+  public resetCamera(): void {
+    this.cameraZoom = 1;
+    this.camCenterU = 460;
+    this.camCenterV = 300;
+  }
+
+  public toggleZoom(): 1 | 1.32 {
+    this.cameraZoom = this.cameraZoom === 1 ? 1.32 : 1;
+    return this.cameraZoom;
+  }
+
+  public canPan(): boolean {
+    const { isPortrait, scale, cssWidth, cssHeight } = this.transform;
+    const mapW = (isPortrait ? WORLD_WIDTH : WORLD_LENGTH) * scale;
+    const mapH = (isPortrait ? WORLD_LENGTH : WORLD_WIDTH) * scale;
+    return mapW > cssWidth + 6 || mapH > cssHeight + 6;
+  }
+
+  public panByScreenDelta(dx: number, dy: number): void {
+    const { isPortrait, scale } = this.transform;
+    if (scale <= 0.01) return;
+    if (isPortrait) {
+      this.camCenterV -= dx / scale;
+      this.camCenterU += dy / scale;
+    } else {
+      this.camCenterU -= dx / scale;
+      this.camCenterV -= dy / scale;
+    }
+    this.clampCamera();
+  }
+
+  public centerCameraOn(pos: Vec2): void {
+    this.camCenterU = pos.u;
+    this.camCenterV = pos.v;
+    this.clampCamera();
+  }
+
+  public tryMiniMapJump(clientX: number, clientY: number): boolean {
+    if (!this.miniMapRect) return false;
+    const rect = this.canvas.getBoundingClientRect();
+    const sx = clientX - rect.left;
+    const sy = clientY - rect.top;
+    const m = this.miniMapRect;
+    if (sx >= m.x && sx <= m.x + m.w && sy >= m.y && sy <= m.y + m.h) {
+      const u = ((sx - m.x) / m.w) * WORLD_LENGTH;
+      const v = ((sy - m.y) / m.h) * WORLD_WIDTH;
+      this.centerCameraOn({ u, v });
+      return true;
+    }
+    return false;
+  }
+
+  private clampCamera(): void {
+    this.camCenterU = Math.max(0, Math.min(WORLD_LENGTH, this.camCenterU));
+    this.camCenterV = Math.max(0, Math.min(WORLD_WIDTH, this.camCenterV));
+  }
+
   public resize(): void {
     const rect = this.canvas.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -114,13 +177,40 @@ export class BattlefieldRenderer {
         ? true
         : this.orientationMode === 'landscape'
           ? false
-          : h > w * 1.04;
+          : h > w * 1.15;
 
     const logicalW = isPortrait ? WORLD_WIDTH : WORLD_LENGTH;
     const logicalH = isPortrait ? WORLD_LENGTH : WORLD_WIDTH;
-    const scale = Math.min(w / logicalW, h / logicalH);
-    const ox = (w - logicalW * scale) * 0.5;
-    const oy = (h - logicalH * scale) * 0.5;
+
+    // Full-Bleed Landscape Cover Scale (ZERO black side/top bars in Landscape!)
+    const baseScale = isPortrait
+      ? Math.min(w / logicalW, h / logicalH)
+      : Math.max(w / logicalW, h / logicalH);
+    const scale = baseScale * this.cameraZoom;
+
+    const mapW = logicalW * scale;
+    const mapH = logicalH * scale;
+
+    let ox: number;
+    let oy: number;
+
+    if (mapW <= w + 1) {
+      ox = (w - mapW) * 0.5;
+    } else {
+      const desiredOx = isPortrait ? w * 0.5 - this.camCenterV * scale : w * 0.5 - this.camCenterU * scale;
+      ox = Math.max(w - mapW, Math.min(0, desiredOx));
+      if (!isPortrait) this.camCenterU = (w * 0.5 - ox) / scale;
+    }
+
+    if (mapH <= h + 1) {
+      oy = (h - mapH) * 0.5;
+    } else {
+      const desiredOy = isPortrait
+        ? h * 0.5 - (WORLD_LENGTH - this.camCenterU) * scale
+        : h * 0.5 - this.camCenterV * scale;
+      oy = Math.max(h - mapH, Math.min(0, desiredOy));
+      if (!isPortrait) this.camCenterV = (h * 0.5 - oy) / scale;
+    }
 
     this.transform = { isPortrait, scale, ox, oy, cssWidth: w, cssHeight: h };
   }
@@ -163,7 +253,6 @@ export class BattlefieldRenderer {
     const { cssWidth, cssHeight, scale, ox, oy, isPortrait } = this.transform;
 
     const mapImg = this.atlas.get(engine.stage.biome);
-    // Warm full-bleed backdrop matching the biome so wide/tall screens never show harsh black bars!
     if (mapImg) {
       ctx.save();
       ctx.globalAlpha = 0.45;
@@ -344,6 +433,9 @@ export class BattlefieldRenderer {
 
     ctx.restore();
     ctx.restore();
+
+    // 11. Interactive Tactical Mini-Map (shown when zoomed or on narrower landscape viewports!)
+    this.drawMiniMap(engine);
   }
 
   private drawSpriteCaptureGranary(cp: CapturePointState, h: PaintHelper, nowSec: number): void {
@@ -2232,6 +2324,96 @@ export class BattlefieldRenderer {
       ctx.fill();
       ctx.stroke();
     }
+    ctx.restore();
+  }
+
+  private drawMiniMap(engine: GameEngine): void {
+    const { isPortrait, scale, ox, oy, cssWidth, cssHeight } = this.transform;
+    const mapW = WORLD_LENGTH * scale;
+    const mapH = WORLD_WIDTH * scale;
+    const scrollable = !isPortrait && (mapW > cssWidth + 14 || mapH > cssHeight + 14);
+    if (!scrollable) {
+      this.miniMapRect = null;
+      return;
+    }
+
+    const ctx = this.ctx;
+    const mw = Math.min(156, Math.max(118, cssWidth * 0.14));
+    const mh = mw * (WORLD_WIDTH / WORLD_LENGTH);
+    const mx = 10;
+    const my = 52;
+    this.miniMapRect = { x: mx, y: my, w: mw, h: mh };
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(20, 14, 9, 0.84)';
+    ctx.strokeStyle = 'rgba(217, 164, 65, 0.9)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(mx, my, mw, mh, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    const toM = (p: Vec2) => ({
+      x: mx + (p.u / WORLD_LENGTH) * mw,
+      y: my + (p.v / WORLD_WIDTH) * mh,
+    });
+
+    // Capture points
+    for (const cp of engine.capturePoints) {
+      const m = toM(cp.pos);
+      ctx.fillStyle = cp.owner === 'player' ? '#4ade80' : cp.owner === 'enemy' ? '#facc15' : '#e5e7eb';
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Towers & Camps
+    for (const t of engine.towers) {
+      if (!t.alive) continue;
+      const m = toM(t.pos);
+      ctx.fillStyle = t.team === 'player' ? '#22c55e' : '#ef4444';
+      const sz = t.kind === 'player_camp' || t.kind === 'enemy_camp' ? 5.5 : 3;
+      ctx.fillRect(m.x - sz / 2, m.y - sz / 2, sz, sz);
+    }
+
+    // Units
+    for (const u of engine.units) {
+      if (u.hp <= 0) continue;
+      const m = toM(u.pos);
+      ctx.fillStyle = u.isEnemy ? (u.isHero ? '#fb7185' : '#f87171') : u.isHero || u.isSiege ? '#fde047' : '#86efac';
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, u.isHero || u.isSiege ? 2.8 : 1.7, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Enemy telegraphs
+    for (const tg of engine.enemyTelegraphs) {
+      const m = toM(tg.pos);
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, (tg.radius / WORLD_LENGTH) * mw, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Current visible camera viewport box
+    const visU0 = Math.max(0, -ox / scale);
+    const visV0 = Math.max(0, -oy / scale);
+    const visUW = Math.min(WORLD_LENGTH, cssWidth / scale);
+    const visVH = Math.min(WORLD_WIDTH, cssHeight / scale);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(
+      mx + (visU0 / WORLD_LENGTH) * mw,
+      my + (visV0 / WORLD_WIDTH) * mh,
+      (visUW / WORLD_LENGTH) * mw,
+      (visVH / WORLD_WIDTH) * mh
+    );
+
+    ctx.fillStyle = 'rgba(254, 240, 138, 0.9)';
+    ctx.font = '800 9px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('🗺 點擊跳轉視角', mx + 5, my + mh - 4);
     ctx.restore();
   }
 }
