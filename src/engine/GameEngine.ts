@@ -67,7 +67,7 @@ export class GameEngine {
   public defeatReason: 'timeout' | 'camp_fallen' | null = null;
 
   public supply = 0;
-  public readonly maxSupply = 480;
+  public readonly maxSupply = 600;
   public enemySupply = 95;
   public timeRemaining = 300;
   public speedMultiplier: 1 | 1.5 = 1;
@@ -127,7 +127,7 @@ export class GameEngine {
   private onSnapshot?: (snap: GameSnapshot) => void;
   private uiNotifyTimer = 0;
   private enemyDecisionTimer = 2.6;
-  private enemyHeroCooldown = 19;
+  private enemyHeroCooldown = 34;
   private enemyHeroIndex = 0;
   private enemyTacticCooldown = 15;
   private enemyWaveCooldown = 22;
@@ -197,7 +197,7 @@ export class GameEngine {
     this.elapsedTime = 0;
     this.screenShake = 0;
     this.enemyDecisionTimer = 2.6;
-    this.enemyHeroCooldown = 19;
+    this.enemyHeroCooldown = 34;
     this.enemyHeroIndex = 0;
     this.enemyTacticCooldown = 15;
     this.enemyWaveCooldown = 22;

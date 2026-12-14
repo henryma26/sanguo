@@ -1584,4 +1584,30 @@ body {
   }
 }
 
+/* === v3.2 FREE ZOOM HUD PILL GROUP === */
+.zoom-pill-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: rgba(24, 15, 8, 0.72);
+  border: 1.5px solid rgba(217, 164, 65, 0.58);
+}
+
+.zoom-step-btn {
+  min-width: 26px;
+  padding: 4px 6px !important;
+  font-size: 13px !important;
+  line-height: 1 !important;
+}
+
+.zoom-pct-btn {
+  min-width: 46px;
+  padding: 4px 6px !important;
+  font-size: 11px !important;
+  font-variant-numeric: tabular-nums;
+}
+
+
 

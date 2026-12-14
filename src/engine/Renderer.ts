@@ -50,8 +50,10 @@ export class BattlefieldRenderer {
   public pointerWorldPos: Vec2 | null = null;
   public dragPreview: DragCommandPreview | null = null;
 
-  // v3.1 Full-Bleed Landscape Camera (pan + zoom + tactical mini-map)
-  public cameraZoom: 1 | 1.32 = 1;
+  // v3.2 Continuous Free Zoom (0.62x bird's-eye overview .. 1.85x close-up) + Pan + Tactical Mini-Map
+  public static readonly MIN_ZOOM = 0.62;
+  public static readonly MAX_ZOOM = 1.85;
+  public cameraZoom = 1;
   private camCenterU = 460;
   private camCenterV = 300;
   private miniMapRect: { x: number; y: number; w: number; h: number } | null = null;
@@ -108,9 +110,58 @@ export class BattlefieldRenderer {
     this.camCenterV = 300;
   }
 
-  public toggleZoom(): 1 | 1.32 {
-    this.cameraZoom = this.cameraZoom === 1 ? 1.32 : 1;
+  /** Zoom level where 100% of the battlefield fits cleanly inside the viewport */
+  public getFitZoom(): number {
+    const { isPortrait, cssWidth, cssHeight } = this.transform;
+    const logicalW = isPortrait ? WORLD_WIDTH : WORLD_LENGTH;
+    const logicalH = isPortrait ? WORLD_LENGTH : WORLD_WIDTH;
+    const fitScale = Math.min(cssWidth / logicalW, cssHeight / logicalH);
+    const baseScale = isPortrait ? fitScale : Math.max(cssWidth / logicalW, cssHeight / logicalH);
+    if (baseScale <= 0.001) return 0.82;
+    return Math.max(BattlefieldRenderer.MIN_ZOOM, Math.min(1, fitScale / baseScale));
+  }
+
+  public setZoom(targetZoom: number, anchorClientX?: number, anchorClientY?: number): number {
+    const clamped = Math.max(
+      BattlefieldRenderer.MIN_ZOOM,
+      Math.min(BattlefieldRenderer.MAX_ZOOM, Math.round(targetZoom * 100) / 100)
+    );
+    const hasAnchor = anchorClientX !== undefined && anchorClientY !== undefined;
+    const beforeWorld = hasAnchor ? this.screenToWorld(anchorClientX, anchorClientY) : null;
+
+    this.cameraZoom = clamped;
+    this.resize();
+
+    if (beforeWorld && anchorClientX !== undefined && anchorClientY !== undefined) {
+      const afterWorld = this.screenToWorld(anchorClientX, anchorClientY);
+      this.camCenterU += beforeWorld.u - afterWorld.u;
+      this.camCenterV += beforeWorld.v - afterWorld.v;
+      this.clampCamera();
+      this.resize();
+    }
     return this.cameraZoom;
+  }
+
+  public zoomBy(factor: number, anchorClientX?: number, anchorClientY?: number): number {
+    return this.setZoom(this.cameraZoom * factor, anchorClientX, anchorClientY);
+  }
+
+  public cycleZoomPreset(): number {
+    const fit = Math.round(Math.min(0.84, this.getFitZoom()) * 100) / 100;
+    if (this.cameraZoom > 1.18) {
+      // Close-up -> Full Overview (zoomed out!)
+      return this.setZoom(fit);
+    }
+    if (this.cameraZoom < 0.94) {
+      // Overview -> Full-Bleed 100%
+      return this.setZoom(1);
+    }
+    // Full-Bleed -> Close-up 1.38x
+    return this.setZoom(1.38);
+  }
+
+  public toggleZoom(): number {
+    return this.cycleZoomPreset();
   }
 
   public canPan(): boolean {
