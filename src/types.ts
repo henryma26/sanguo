@@ -2,6 +2,8 @@ export type FactionId = 'shu' | 'wei' | 'wu';
 
 export type CoreTroopKind = 'shield' | 'spear' | 'cavalry' | 'archer';
 
+export type SiegeUnitKind = 'ram' | 'siege_tower';
+
 export type HeroKind =
   | 'guanyu'
   | 'zhangfei'
@@ -26,9 +28,20 @@ export type EnemyUnitKind =
   | 'enemy_sunce'
   | 'enemy_guanyu';
 
-export type UnitKind = CoreTroopKind | HeroKind | EnemyUnitKind;
+export type UnitKind = CoreTroopKind | SiegeUnitKind | HeroKind | EnemyUnitKind;
 
-export type TowerKind = 'arrow_tower' | 'catapult' | 'player_camp' | 'enemy_camp' | 'barricade';
+export type OutpostKind = 'arrow_tower' | 'outpost_barracks' | 'catapult' | 'outpost_medic';
+
+export type TowerKind =
+  | 'arrow_tower'
+  | 'catapult'
+  | 'player_camp'
+  | 'enemy_camp'
+  | 'barricade'
+  | 'outpost_barracks'
+  | 'outpost_medic';
+
+export type HeroStance = 'assault' | 'escort' | 'hold';
 
 export type TacticId = 'rally' | 'fire' | 'chain' | 'thunder' | 'frost';
 
@@ -90,6 +103,7 @@ export interface UnitDefinition {
   isHero?: boolean;
   isEnemy?: boolean;
   isRanged?: boolean;
+  isSiege?: boolean;
   arrowDamageMultiplier?: number;
   buildingDamageMultiplier?: number;
   chargeBonusMultiplier?: number;
@@ -194,6 +208,37 @@ export interface ScenicProp {
   scale?: number;
 }
 
+export interface BuildPadConfig {
+  id: string;
+  label: string;
+  pos: Vec2;
+  forward: boolean;
+}
+
+export interface BuildPadState {
+  id: string;
+  label: string;
+  pos: Vec2;
+  forward: boolean;
+  unlocked: boolean;
+  towerId: string | null;
+  outpostKind: OutpostKind | null;
+  level: 0 | 1 | 2;
+}
+
+export interface OutpostDefinition {
+  kind: OutpostKind;
+  name: string;
+  icon: string;
+  cost: number;
+  upgradeCost: number;
+  maxHp: number;
+  upgradeHp: number;
+  desc: string;
+  lv2Desc: string;
+  color: string;
+}
+
 export interface StageDefinition {
   id: string;
   faction: FactionId;
@@ -220,6 +265,7 @@ export interface StageDefinition {
   enemyCampPos: Vec2;
   capturePoint: CapturePointConfig;
   capturePoints: CapturePointConfig[];
+  buildPads: BuildPadConfig[];
   obstacles: ObstacleCircle[];
   towers: TowerPlacement[];
   props: ScenicProp[];
@@ -235,6 +281,7 @@ export interface UnitEntity {
   team: TeamSide;
   isEnemy: boolean;
   isHero: boolean;
+  isSiege?: boolean;
   pos: Vec2;
   formationOffset: Vec2;
   orderPos: Vec2 | null;
@@ -242,6 +289,7 @@ export interface UnitEntity {
   orderTargetTowerId: string | null;
   hp: number;
   maxHp: number;
+  shieldHp: number;
   damage: number;
   attackRange: number;
   attackInterval: number;
@@ -260,6 +308,13 @@ export interface UnitEntity {
   burnTimer: number;
   stunTimer: number;
   chainedTimer: number;
+  invulnTimer: number;
+  tauntTargetId: number | null;
+  tauntTimer: number;
+  heroStance?: HeroStance;
+  heroRage?: number;
+  dashCooldown?: number;
+  dashTrail?: Array<{ u: number; v: number; alpha: number }>;
   facingAngle: number;
 }
 
@@ -283,6 +338,10 @@ export interface TowerEntity {
   stunTimer: number;
   burnTimer: number;
   fireAnim: number;
+  level?: 1 | 2;
+  padId?: string;
+  spawnTimer?: number;
+  healTimer?: number;
 }
 
 export interface CapturePointState {
@@ -384,7 +443,12 @@ export interface VisualEffect {
     | 'enemy_skill'
     | 'lightning'
     | 'frost'
-    | 'chain_link';
+    | 'chain_link'
+    | 'dash_slash'
+    | 'taunt_ring'
+    | 'build_burst'
+    | 'ram_impact'
+    | 'duel_clash';
   pos: Vec2;
   radius: number;
   color: string;
@@ -405,6 +469,21 @@ export interface BattleStats {
   stars: number;
 }
 
+export interface HeroControlSnapshot {
+  kind: HeroKind;
+  name: string;
+  hp: number;
+  maxHp: number;
+  shieldHp: number;
+  rage: number;
+  dashCd: number;
+  ultCd: number;
+  ultReady: boolean;
+  stance: HeroStance;
+  ultName: string;
+  inDuel: boolean;
+}
+
 export interface GameSnapshot {
   status: BattleStatus;
   defeatReason: 'timeout' | 'camp_fallen' | null;
@@ -414,8 +493,14 @@ export interface GameSnapshot {
   timeRemaining: number;
   armedDeployKind: UnitKind | null;
   armedTactic: TacticId | null;
+  armedHeroAction: 'dash' | 'ult' | null;
   selectedSquadId: number | null;
   selectedLabel: string | null;
+  selectedBuildPadId: string | null;
+  buildPads: BuildPadState[];
+  focusedHeroKind: HeroKind | null;
+  heroControl: HeroControlSnapshot | null;
+  siegeAliveCount: number;
   deployMaxU: number;
   speedMultiplier: 1 | 1.5;
   playerCampHp: number;

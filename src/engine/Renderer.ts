@@ -228,6 +228,9 @@ export class BattlefieldRenderer {
       this.drawRollingLogWarning(nowSec);
     }
 
+    // 2c. Tactical Forward & Flank Build Pads (Direction B)
+    this.drawBuildPads(engine, nowSec);
+
     // 3. Midfield Granary Capture Point(s) (1 central or 2 north/south!)
     for (const cp of engine.capturePoints) {
       this.drawSpriteCaptureGranary(cp, helper, nowSec);
@@ -325,8 +328,10 @@ export class BattlefieldRenderer {
     // 9. Floating Combat Texts
     this.drawFloatingTexts(engine);
 
-    // 10. Aiming overlays (Free Deploy formation preview OR Strategist Tactic reticle)
-    if (engine.armedDeployKind && engine.status === 'playing') {
+    // 10. Aiming overlays (Hero Dash/Ult aim OR Free Deploy OR Strategist Tactic)
+    if (engine.armedHeroAction && engine.status === 'playing') {
+      this.drawHeroAimOverlay(engine, nowSec);
+    } else if (engine.armedDeployKind && engine.status === 'playing') {
       this.drawDeployGhostOverlay(engine, nowSec);
     } else if (engine.armedTactic && engine.status === 'playing') {
       this.drawTacticAimOverlay(engine, nowSec);
@@ -500,8 +505,12 @@ export class BattlefieldRenderer {
       this.drawBarricade(t, h, nowSec);
       return;
     }
+    if (t.kind === 'outpost_medic') {
+      this.drawMedicTent(t, h, nowSec);
+      return;
+    }
     const spriteKey: SpriteKey =
-      t.kind === 'player_camp'
+      t.kind === 'player_camp' || t.kind === 'outpost_barracks'
         ? 'shu_camp'
         : t.kind === 'enemy_camp'
           ? 'enemy_camp'
@@ -521,6 +530,7 @@ export class BattlefieldRenderer {
     const sp = this.worldToScreen(t.pos);
     const s = h.scale;
     const isCamp = t.kind === 'player_camp' || t.kind === 'enemy_camp';
+    const isBarracks = t.kind === 'outpost_barracks';
 
     ctx.save();
     if (!t.alive) {
@@ -545,7 +555,7 @@ export class BattlefieldRenderer {
     const y = sp.y + shake;
 
     const meta = SPRITE_META[spriteKey]!;
-    const dh = meta.worldHeight * s;
+    const dh = meta.worldHeight * (isBarracks ? 0.62 : 1) * s;
     const dw = dh * (img.naturalWidth / img.naturalHeight);
     const ay = meta.anchorY ?? 0.78;
 
@@ -555,14 +565,26 @@ export class BattlefieldRenderer {
     ctx.ellipse(x, y + 6 * s, dw * 0.42, dh * (isCamp ? 0.18 : 0.14), 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Draw sprite (flip catapult horizontally so it aims toward the player's left side!)
+    // Draw sprite (enemy catapult aims left; player catapult aims right!)
     ctx.save();
     ctx.translate(x, y - recoil);
-    if (t.kind === 'catapult' && !h.isPortrait) {
+    if (t.kind === 'catapult' && t.team === 'enemy' && !h.isPortrait) {
       ctx.scale(-1, 1);
     }
     ctx.drawImage(img, -dw / 2, -dh * ay, dw, dh);
     ctx.restore();
+
+    // Outpost Lv.1/Lv.2 nameplate pill
+    if (t.padId) {
+      const lvLabel = `${t.label}${t.level === 2 ? ' ★2' : ''}`;
+      ctx.font = `900 ${Math.max(9.5, Math.round(10.5 * s))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.8;
+      ctx.strokeText(lvLabel, x, y + 18 * s);
+      ctx.fillStyle = t.level === 2 ? '#fde047' : '#bae6fd';
+      ctx.fillText(lvLabel, x, y + 18 * s);
+    }
 
     // Warm damage flash burst
     if (t.hitFlash > 0.35) {
@@ -653,6 +675,10 @@ export class BattlefieldRenderer {
   }
 
   private drawSpriteUnit(u: UnitEntity, isSelected: boolean, h: PaintHelper, nowSec: number): void {
+    if (u.kind === 'ram' || u.kind === 'siege_tower') {
+      this.drawSiegeUnit(u, isSelected, h, nowSec);
+      return;
+    }
     const key = resolveUnitSpriteKey(u.kind);
     const img = this.atlas.get(key);
     const meta = SPRITE_META[key];
@@ -670,6 +696,22 @@ export class BattlefieldRenderer {
     const wantsFaceLeft = Math.cos(screenAng) < -0.1;
     const naturalLeft = Boolean(meta.naturalFacingLeft);
     const flipX = wantsFaceLeft !== naturalLeft ? -1 : 1;
+
+    // 0. Draw glowing Hero Dash Afterimages!
+    if (u.dashTrail && u.dashTrail.length > 0) {
+      const dhG = meta.worldHeight * s;
+      const dwG = dhG * (img.naturalWidth / img.naturalHeight);
+      const ayG = meta.anchorY ?? 0.86;
+      for (const ghost of u.dashTrail) {
+        const gp = this.worldToScreen(ghost);
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, ghost.alpha * 0.55);
+        ctx.translate(gp.x, gp.y);
+        ctx.scale(flipX, 1);
+        ctx.drawImage(img, -dwG / 2, -dhG * ayG, dwG, dhG);
+        ctx.restore();
+      }
+    }
 
     // Lively Kingdom Rush walk bounce, march rock & attack lunge!
     const isCav = u.kind === 'cavalry' || u.kind === 'yellow_cavalry';
@@ -765,15 +807,36 @@ export class BattlefieldRenderer {
       ctx.fillText('★ 暈', x, headTopY - 12 * s);
     }
 
-    // 4. Clean HP bar
+    // 4. Clean HP bar (+ Shield & Rage bars for Heroes!)
     if (u.isHero || u.hp < u.maxHp) {
-      const bw = Math.max(22, (u.isHero ? 48 : 26) * s);
+      const bw = Math.max(22, (u.isHero ? 50 : 26) * s);
       const bh = Math.max(3.2, (u.isHero ? 5.5 : 3.6) * s);
       const by = headTopY - 6 * s;
       ctx.fillStyle = 'rgba(15, 12, 8, 0.85)';
       ctx.fillRect(x - bw / 2 - 1, by - 1, bw + 2, bh + 2);
       ctx.fillStyle = u.isEnemy ? (u.isHero ? '#ef4444' : '#facc15') : u.isHero ? '#4ade80' : '#22c55e';
       ctx.fillRect(x - bw / 2, by, Math.max(0, bw * (u.hp / u.maxHp)), bh);
+
+      if (u.shieldHp > 0) {
+        const shW = Math.min(bw, bw * (u.shieldHp / u.maxHp));
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(x - bw / 2, by - 2.5 * s, shW, 2.5 * s);
+      }
+
+      if (!u.isEnemy && u.isHero && u.heroRage !== undefined) {
+        const ry = by + bh + 1.5;
+        ctx.fillStyle = 'rgba(15, 12, 8, 0.82)';
+        ctx.fillRect(x - bw / 2, ry, bw, 2.8 * s);
+        ctx.fillStyle = u.heroRage >= 100 ? '#fde047' : '#f59e0b';
+        ctx.fillRect(x - bw / 2, ry, bw * Math.min(1, u.heroRage / 100), 2.8 * s);
+      }
+    }
+
+    if (u.isEnemy && u.tauntTimer > 0) {
+      ctx.fillStyle = '#fbbf24';
+      ctx.font = `900 ${Math.max(9, Math.round(10 * s))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('💢嘲諷', x, headTopY - 14 * s);
     }
 
     // 4b. Counter-unit emblem badge for enemy_spear & enemy_shield
@@ -1375,6 +1438,41 @@ export class BattlefieldRenderer {
         ctx.moveTo(-rad * 0.45, rad * 0.45);
         ctx.lineTo(rad * 0.45, -rad * 0.45);
         ctx.stroke();
+      } else if (fx.kind === 'dash_slash') {
+        ctx.translate(sp.x, sp.y);
+        ctx.rotate(toScreenAngle(fx.angle ?? 0, this.transform.isPortrait));
+        const len = fx.radius * scale;
+        ctx.strokeStyle = fx.color;
+        ctx.globalAlpha = 1 - t;
+        ctx.lineWidth = Math.max(4, 14 * scale * (1 - t));
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-len, 0);
+        ctx.lineTo(len, 0);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(2, 5 * scale * (1 - t));
+        ctx.beginPath();
+        ctx.moveTo(-len * 0.85, 0);
+        ctx.lineTo(len * 0.95, 0);
+        ctx.stroke();
+      } else if (fx.kind === 'taunt_ring' || fx.kind === 'build_burst' || fx.kind === 'ram_impact') {
+        const rad = fx.radius * scale * (0.2 + t * 0.85);
+        ctx.strokeStyle = fx.color;
+        ctx.globalAlpha = 1 - t;
+        ctx.lineWidth = Math.max(3, 7 * scale * (1 - t));
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, rad, 0, Math.PI * 2);
+        ctx.stroke();
+        if (fx.kind === 'ram_impact' || fx.kind === 'build_burst') {
+          for (let i = 0; i < 6; i++) {
+            const a = i * 1.05 + t * 1.4;
+            ctx.fillStyle = fx.kind === 'build_burst' ? '#fef08a' : '#fb923c';
+            ctx.beginPath();
+            ctx.arc(sp.x + Math.cos(a) * rad * 0.85, sp.y + Math.sin(a) * rad * 0.85, 3.2 * scale * (1 - t), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
       } else if (fx.kind === 'roar' || fx.kind === 'enemy_skill') {
         const rad = fx.radius * scale * (0.22 + t * 0.78);
         ctx.strokeStyle = fx.color;
@@ -1780,6 +1878,359 @@ export class BattlefieldRenderer {
         ctx.quadraticCurveTo(x + 42 * scale, y - 10 * scale, x + 84 * scale, y);
         ctx.stroke();
       }
+    }
+    ctx.restore();
+  }
+
+  private drawBuildPads(engine: GameEngine, nowSec: number): void {
+    const ctx = this.ctx;
+    const { scale } = this.transform;
+    for (const pad of engine.buildPads) {
+      const sp = this.worldToScreen(pad.pos);
+      const isSelected = engine.selectedBuildPadId === pad.id;
+      const r = 27 * scale;
+      ctx.save();
+
+      if (pad.towerId) {
+        // Subtle upgradeable ring under occupied outpost
+        ctx.strokeStyle = isSelected ? '#4ade80' : pad.level === 2 ? 'rgba(250, 204, 21, 0.72)' : 'rgba(217, 164, 65, 0.5)';
+        ctx.lineWidth = Math.max(1.8, (isSelected ? 3.2 : 2) * scale);
+        ctx.beginPath();
+        ctx.ellipse(sp.x, sp.y + 4 * scale, r * 1.15, r * 0.65, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+
+      // Empty Build Plot (Kingdom Rush stone plot!)
+      const pulse = 0.72 + Math.sin(nowSec * 4.5 + pad.pos.u * 0.02) * 0.22;
+      ctx.fillStyle = pad.unlocked ? 'rgba(42, 30, 18, 0.78)' : 'rgba(28, 24, 20, 0.56)';
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y + 2 * scale, r * 1.18, r * 0.72, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = isSelected
+        ? '#4ade80'
+        : pad.unlocked
+          ? `rgba(250, 204, 21, ${pulse})`
+          : 'rgba(148, 163, 184, 0.55)';
+      ctx.lineWidth = Math.max(2, (isSelected ? 3.4 : 2.4) * scale);
+      ctx.setLineDash(pad.unlocked ? [6 * scale, 4 * scale] : [4 * scale, 5 * scale]);
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y + 2 * scale, r * 1.18, r * 0.72, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Center icon (Hammer or Lock)
+      ctx.font = `900 ${Math.max(13, Math.round(16 * scale))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = pad.unlocked ? '#fef08a' : '#94a3b8';
+      ctx.fillText(pad.unlocked ? '🔨' : '🔒', sp.x, sp.y - 2 * scale);
+
+      // Pill caption underneath
+      const txt = pad.unlocked ? `${pad.label}・可建` : `${pad.label}・推進解鎖`;
+      const pw = Math.max(76, 90 * scale);
+      const ph = Math.max(15, 17 * scale);
+      const py = sp.y + r * 0.62;
+      ctx.fillStyle = pad.unlocked ? 'rgba(28, 19, 10, 0.9)' : 'rgba(20, 20, 24, 0.78)';
+      ctx.strokeStyle = pad.unlocked ? '#d9a441' : '#64748b';
+      ctx.lineWidth = Math.max(1, 1.3 * scale);
+      ctx.beginPath();
+      ctx.roundRect(sp.x - pw / 2, py, pw, ph, 7 * scale);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = `800 ${Math.max(8.5, Math.round(9.5 * scale))}px system-ui, sans-serif`;
+      ctx.fillStyle = pad.unlocked ? '#fef08a' : '#cbd5e1';
+      ctx.fillText(txt, sp.x, py + ph / 2 + 0.5);
+      ctx.restore();
+    }
+  }
+
+  private drawMedicTent(t: TowerEntity, h: PaintHelper, nowSec: number): void {
+    const ctx = this.ctx;
+    const sp = this.worldToScreen(t.pos);
+    const s = h.scale;
+    const isLv2 = t.level === 2;
+    const x = sp.x;
+    const y = sp.y;
+    ctx.save();
+
+    if (!t.alive) {
+      ctx.restore();
+      return;
+    }
+
+    // Soft emerald healing aura ring
+    const auraR = (isLv2 ? 195 : 165) * s;
+    const pulse = 0.08 + Math.sin(nowSec * 3.2) * 0.03;
+    ctx.fillStyle = `rgba(74, 222, 128, ${pulse})`;
+    ctx.strokeStyle = 'rgba(74, 222, 128, 0.34)';
+    ctx.lineWidth = Math.max(1.2, 1.6 * s);
+    ctx.setLineDash([6 * s, 6 * s]);
+    ctx.beginPath();
+    ctx.arc(x, y, auraR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Contact shadow
+    ctx.fillStyle = 'rgba(15, 12, 8, 0.36)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + 6 * s, 26 * s, 12 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hand-illustrated Three Kingdoms Medical Pavilion Tent
+    ctx.fillStyle = '#ecfdf5';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(1.6, 2.2 * s);
+    ctx.beginPath();
+    ctx.roundRect(x - 19 * s, y - 16 * s, 38 * s, 22 * s, 4 * s);
+    ctx.fill();
+    ctx.stroke();
+
+    // Jade-green peaked tent roof
+    ctx.fillStyle = isLv2 ? '#15803d' : '#16a34a';
+    ctx.beginPath();
+    ctx.moveTo(x - 24 * s, y - 14 * s);
+    ctx.quadraticCurveTo(x, y - 38 * s, x + 24 * s, y - 14 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Golden finial + healing cross emblem
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    ctx.arc(x, y - 34 * s, 4 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#16a34a';
+    ctx.fillRect(x - 2.4 * s, y - 11 * s, 4.8 * s, 12 * s);
+    ctx.fillRect(x - 6 * s, y - 7.4 * s, 12 * s, 4.8 * s);
+
+    // Label + HP bar
+    const lvLabel = `${t.label}${isLv2 ? ' ★2' : ''}`;
+    ctx.font = `900 ${Math.max(9.5, Math.round(10.5 * s))}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.6;
+    ctx.strokeText(lvLabel, x, y + 18 * s);
+    ctx.fillStyle = '#86efac';
+    ctx.fillText(lvLabel, x, y + 18 * s);
+
+    const bw = 44 * s;
+    const bh = 5 * s;
+    const by = y - 44 * s;
+    ctx.fillStyle = 'rgba(15, 12, 8, 0.85)';
+    ctx.fillRect(x - bw / 2 - 1, by - 1, bw + 2, bh + 2);
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(x - bw / 2, by, bw * Math.max(0, t.hp / t.maxHp), bh);
+    ctx.restore();
+  }
+
+  private drawSiegeUnit(u: UnitEntity, isSelected: boolean, h: PaintHelper, nowSec: number): void {
+    const ctx = this.ctx;
+    const sp = this.worldToScreen(u.pos);
+    const s = h.scale;
+    const isRam = u.kind === 'ram';
+    const ramThrust = isRam && u.attackAnim > 0 ? Math.sin(u.attackAnim * Math.PI) * 9 * s : 0;
+    const wobble = Math.sin(nowSec * 7 + u.id) * 1.4 * s;
+    const x = sp.x + (h.isPortrait ? 0 : ramThrust);
+    const y = sp.y - (h.isPortrait ? ramThrust : 0) + wobble;
+
+    ctx.save();
+    // Siege Tower arrow-cover aura ring!
+    if (!isRam) {
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.48)';
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+      ctx.lineWidth = Math.max(1.4, 1.8 * s);
+      ctx.setLineDash([6 * s, 5 * s]);
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, 105 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Selection halo
+    if (isSelected) {
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = Math.max(2, 2.8 * s);
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y + 4 * s, 28 * s, 16 * s, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(15, 10, 6, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(sp.x, sp.y + 8 * s, 26 * s, 12 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (isRam) {
+      // === IRON-PLATED BATTERING RAM (鐵甲衝城車) ===
+      // 4 heavy spoked wheels
+      ctx.fillStyle = '#451a03';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = Math.max(1.6, 2.2 * s);
+      for (const wx of [-14, 12]) {
+        for (const wy of [-9, 9]) {
+          ctx.beginPath();
+          ctx.arc(x + wx * s, y + wy * s, 6.2 * s, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+      // Protruding iron-capped battering beam
+      ctx.fillStyle = '#78350f';
+      ctx.beginPath();
+      ctx.roundRect(x - 16 * s, y - 5 * s, 44 * s, 10 * s, 4 * s);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#94a3b8';
+      ctx.beginPath();
+      ctx.arc(x + 27 * s, y, 6.5 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Sloped armored timber roof
+      ctx.fillStyle = '#92400e';
+      ctx.beginPath();
+      ctx.roundRect(x - 20 * s, y - 16 * s, 38 * s, 26 * s, 5 * s);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = Math.max(1.4, 2 * s);
+      ctx.beginPath();
+      ctx.moveTo(x - 18 * s, y - 3 * s);
+      ctx.lineTo(x + 16 * s, y - 3 * s);
+      ctx.stroke();
+    } else {
+      // === MOBILE SIEGE TOWER (井闌箭塔車) ===
+      ctx.fillStyle = '#451a03';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = Math.max(1.6, 2.2 * s);
+      for (const wx of [-12, 12]) {
+        ctx.beginPath();
+        ctx.arc(x + wx * s, y + 8 * s, 6 * s, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      // Tall wooden tower frame
+      ctx.fillStyle = '#78350f';
+      ctx.beginPath();
+      ctx.roundRect(x - 16 * s, y - 30 * s, 32 * s, 38 * s, 4 * s);
+      ctx.fill();
+      ctx.stroke();
+      // Top archer platform + crenellations
+      ctx.fillStyle = '#b45309';
+      ctx.beginPath();
+      ctx.roundRect(x - 20 * s, y - 37 * s, 40 * s, 11 * s, 3 * s);
+      ctx.fill();
+      ctx.stroke();
+      // Green/gold faction pennant
+      ctx.fillStyle = '#22c55e';
+      ctx.beginPath();
+      ctx.moveTo(x, y - 37 * s);
+      ctx.lineTo(x, y - 50 * s);
+      ctx.lineTo(x + 13 * s, y - 45 * s);
+      ctx.lineTo(x, y - 40 * s);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Nameplate & HP bar
+    const topY = isRam ? y - 24 * s : y - 52 * s;
+    const bw = 46 * s;
+    const bh = 5.5 * s;
+    ctx.fillStyle = 'rgba(15, 12, 8, 0.88)';
+    ctx.fillRect(x - bw / 2 - 1, topY - 1, bw + 2, bh + 2);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(x - bw / 2, topY, bw * Math.max(0, u.hp / u.maxHp), bh);
+
+    ctx.font = `900 ${Math.max(9.5, Math.round(10.5 * s))}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.6;
+    const lbl = isRam ? '🪵 衝城車' : '🗼 井闌車';
+    ctx.strokeText(lbl, x, topY - 6 * s);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillText(lbl, x, topY - 6 * s);
+
+    ctx.restore();
+  }
+
+  private drawHeroAimOverlay(engine: GameEngine, nowSec: number): void {
+    const hero = engine.getFocusedHero();
+    if (!hero || !engine.armedHeroAction) return;
+    const ctx = this.ctx;
+    const { scale, ox, oy, isPortrait } = this.transform;
+    const mapW = (isPortrait ? WORLD_WIDTH : WORLD_LENGTH) * scale;
+    const isDash = engine.armedHeroAction === 'dash';
+    const maxRange = isDash ? 172 : 245;
+
+    ctx.save();
+    // Top instruction banner
+    ctx.fillStyle = 'rgba(20, 16, 12, 0.92)';
+    const hintW = Math.min(mapW - 20, 360);
+    const hintX = ox + (mapW - hintW) / 2;
+    const hintY = oy + 56;
+    ctx.beginPath();
+    ctx.roundRect(hintX, hintY, hintW, 30, 15);
+    ctx.fill();
+    ctx.strokeStyle = isDash ? '#38bdf8' : '#fde047';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = isDash ? '#bae6fd' : '#fef08a';
+    ctx.font = '900 12.5px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const hName = UNITS[hero.kind].name;
+    const uName = UNITS[hero.kind].ultimateName ?? '無雙';
+    ctx.fillText(
+      isDash ? `💨 點擊方向：【${hName}】瞬步突進無敵閃避！` : `⚡ 點擊目標方向施放【${hName}・${uName}】！`,
+      ox + mapW / 2,
+      hintY + 15
+    );
+
+    const hScreen = this.worldToScreen(hero.pos);
+    // Range ring around focused Hero
+    ctx.strokeStyle = isDash ? 'rgba(56, 189, 248, 0.72)' : 'rgba(250, 204, 21, 0.78)';
+    ctx.fillStyle = isDash ? 'rgba(56, 189, 248, 0.08)' : 'rgba(250, 204, 21, 0.09)';
+    ctx.lineWidth = Math.max(2, 2.6 * scale);
+    ctx.setLineDash([8 * scale, 6 * scale]);
+    ctx.lineDashOffset = -nowSec * 30 * scale;
+    ctx.beginPath();
+    ctx.arc(hScreen.x, hScreen.y, maxRange * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (this.pointerWorldPos) {
+      const du = this.pointerWorldPos.u - hero.pos.u;
+      const dv = this.pointerWorldPos.v - hero.pos.v;
+      const rawD = Math.hypot(du, dv);
+      const ang = rawD > 1 ? Math.atan2(dv, du) : hero.facingAngle;
+      const len = Math.min(maxRange, Math.max(70, rawD));
+      const destW = { u: hero.pos.u + Math.cos(ang) * len, v: hero.pos.v + Math.sin(ang) * len };
+      const dScreen = this.worldToScreen(destW);
+
+      ctx.strokeStyle = isDash ? '#38bdf8' : '#fde047';
+      ctx.lineWidth = Math.max(3, 5 * scale);
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(hScreen.x, hScreen.y);
+      ctx.lineTo(dScreen.x, dScreen.y);
+      ctx.stroke();
+
+      ctx.fillStyle = isDash ? 'rgba(56, 189, 248, 0.25)' : 'rgba(250, 204, 21, 0.28)';
+      ctx.beginPath();
+      ctx.arc(dScreen.x, dScreen.y, (isDash ? 34 : 82) * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
     }
     ctx.restore();
   }

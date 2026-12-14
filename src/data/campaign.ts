@@ -224,6 +224,12 @@ function buildStage(tpl: StageTemplate): StageDefinition {
     enemyCampPos: { u: 892, v: 298 },
     capturePoint: capturePoints[0],
     capturePoints,
+    buildPads: [
+      { id: 'pad_rear_n', label: '北翼營基', pos: { u: 332, v: 120 }, forward: false },
+      { id: 'pad_rear_s', label: '南翼營基', pos: { u: 332, v: 410 }, forward: false },
+      { id: 'pad_fwd_n', label: '北前線營基', pos: { u: 608, v: 142 }, forward: true },
+      { id: 'pad_fwd_s', label: '南前線營基', pos: { u: 572, v: 392 }, forward: true },
+    ],
     obstacles: [
       { pos: { u: 362, v: 196 }, radius: 36, kind: 'rock' },
       { pos: { u: 634, v: 446 }, radius: 36, kind: 'rock' },

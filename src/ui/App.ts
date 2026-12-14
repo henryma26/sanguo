@@ -1,6 +1,7 @@
 import { SPRITE_DATA_URLS, type SpriteKey } from '../assets/spriteData';
 import { buildUnificationFinaleStages, PHASE1_STAGES } from '../data/campaign';
 import { FACTIONS, getFactionInfo } from '../data/factions';
+import { OUTPOST_DEFS, OUTPOST_LIST, SIEGE_LIST } from '../data/outposts';
 import { DECREES, FORMATIONS, PLAYABLE_HERO_LIST, STRATEGIST_LIST, TACTICS, TROOP_TECH, UNITS } from '../data/units';
 import { SoundEngine } from '../engine/audio';
 import { GameEngine } from '../engine/GameEngine';
@@ -14,7 +15,9 @@ import type {
   FormationId,
   GameSnapshot,
   HeroKind,
+  HeroStance,
   OrientationMode,
+  OutpostKind,
   StageDefinition,
   TacticId,
   UnitKind,
@@ -68,6 +71,10 @@ export class ThreeKingdomsApp {
   private windBadgeEl!: HTMLElement;
   private aiStanceBadgeEl!: HTMLElement;
   private eventToastEl!: HTMLElement;
+  private heroControlStripEl!: HTMLElement;
+  private buildPadPopoverEl!: HTMLElement;
+  private lastHeroStripKey = '';
+  private lastBuildPadKey = '';
   private speedBtnEl!: HTMLButtonElement;
   private bgmBtnEl!: HTMLButtonElement;
   private muteBtnEl!: HTMLButtonElement;
@@ -151,6 +158,8 @@ export class ThreeKingdomsApp {
           </header>
 
           <div class="event-toast hidden" id="battle-event-toast"></div>
+          <div class="build-pad-popover hidden" id="build-pad-popover"></div>
+          <div class="hero-control-strip hidden" id="hero-control-strip"></div>
 
           <footer class="battle-dock-float">
             <div class="tactical-cmds">
@@ -202,6 +211,8 @@ export class ThreeKingdomsApp {
     this.windBadgeEl = this.root.querySelector('#hud-wind')!;
     this.aiStanceBadgeEl = this.root.querySelector('#hud-ai-stance')!;
     this.eventToastEl = this.root.querySelector('#battle-event-toast')!;
+    this.heroControlStripEl = this.root.querySelector('#hero-control-strip')!;
+    this.buildPadPopoverEl = this.root.querySelector('#build-pad-popover')!;
     this.speedBtnEl = this.root.querySelector('#btn-speed')!;
     this.bgmBtnEl = this.root.querySelector('#btn-bgm')!;
     this.muteBtnEl = this.root.querySelector('#btn-mute')!;
@@ -276,6 +287,10 @@ export class ThreeKingdomsApp {
       const worldPos = this.renderer.screenToWorld(e.clientX, e.clientY);
       this.renderer.pointerWorldPos = worldPos;
 
+      if (this.engine.armedHeroAction) {
+        this.engine.executeHeroActionAt(worldPos);
+        return;
+      }
       if (this.engine.armedTactic) {
         this.engine.castArmedTacticAt(worldPos);
         return;
@@ -283,6 +298,16 @@ export class ThreeKingdomsApp {
       if (this.engine.armedDeployKind) {
         this.engine.deployArmedUnitAt(worldPos);
         return;
+      }
+
+      // Check Build Pad click first (tap any empty or built pad to build / upgrade!)
+      const hitPad = this.engine.findBuildPadAt(worldPos);
+      if (hitPad) {
+        this.engine.selectBuildPad(hitPad.id);
+        return;
+      }
+      if (this.engine.selectedBuildPadId) {
+        this.engine.selectBuildPad(null);
       }
 
       const hitSquad = this.engine.findPlayerSquadAt(worldPos);
@@ -343,13 +368,20 @@ export class ThreeKingdomsApp {
       else if (e.key === '2') this.engine.onUnitCardClicked('spear');
       else if (e.key === '3') this.engine.onUnitCardClicked('cavalry');
       else if (e.key === '4') this.engine.onUnitCardClicked('archer');
-      else if (e.key.toLowerCase() === 'q' && heroes[0]) this.engine.onUnitCardClicked(heroes[0]);
+      else if (e.key === '5') this.engine.onUnitCardClicked('ram');
+      else if (e.key === '6') this.engine.onUnitCardClicked('siege_tower');
+      else if (e.key === ' ') {
+        e.preventDefault();
+        this.engine.armHeroAction('dash');
+      } else if (e.key.toLowerCase() === 'q' && heroes[0]) this.engine.onUnitCardClicked(heroes[0]);
       else if (e.key.toLowerCase() === 'w' && heroes[1]) this.engine.onUnitCardClicked(heroes[1]);
       else if (e.key.toLowerCase() === 'e' && tactics[0]) this.engine.armTactic(tactics[0]);
       else if (e.key.toLowerCase() === 'r' && tactics[1]) this.engine.armTactic(tactics[1]);
       else if (e.key === 'Escape') {
         this.engine.armedDeployKind = null;
         this.engine.armTactic(null);
+        this.engine.armHeroAction(null);
+        this.engine.selectBuildPad(null);
         this.engine.selectSquad(null);
       }
     });
@@ -438,7 +470,7 @@ export class ThreeKingdomsApp {
 
           <header class="world-top-bar">
             <div class="world-title-group">
-              <div class="world-brand">⚔ 三國破陣錄 v2.1${st.unifiedChampion ? `・👑${getFactionInfo(st.unifiedChampion).name}一統天下` : ''}</div>
+              <div class="world-brand">⚔ 三國破陣錄 v3.0${st.unifiedChampion ? `・👑${getFactionInfo(st.unifiedChampion).name}一統天下` : ''}</div>
             </div>
             <div class="world-resources">
               <div class="wood-plaque" title="軍功">🏅 軍功 ${st.merit}</div>
@@ -1031,6 +1063,29 @@ export class ThreeKingdomsApp {
       this.unitButtons.set(kind, btn);
     }
 
+    const divSiege = document.createElement('div');
+    divSiege.className = 'dock-divider';
+    this.medalsStripEl.appendChild(divSiege);
+
+    for (const siegeKind of SIEGE_LIST) {
+      const def = UNITS[siegeKind];
+      const icon = siegeKind === 'ram' ? '🪵' : '🗼';
+      const btn = document.createElement('button');
+      btn.className = 'medal-btn siege-medal-btn';
+      btn.title = def.description;
+      btn.innerHTML = `
+        <div class="siege-ring">
+          <span class="scroll-glyph">${icon}</span>
+          <span class="corner-badge" style="background:#78350f;border-color:#fde047;color:#fef08a;">攻城</span>
+        </div>
+        <div class="medal-caption">${def.name} <span class="medal-cost">${def.cost}</span></div>
+      `;
+      btn.addEventListener('click', () => this.engine?.onUnitCardClicked(siegeKind));
+      btn.addEventListener('dblclick', () => this.engine?.quickDeployUnit(siegeKind));
+      this.medalsStripEl.appendChild(btn);
+      this.unitButtons.set(siegeKind, btn);
+    }
+
     const div1 = document.createElement('div');
     div1.className = 'dock-divider';
     this.medalsStripEl.appendChild(div1);
@@ -1162,7 +1217,7 @@ export class ThreeKingdomsApp {
 
     for (const [kind, btn] of this.unitButtons.entries()) {
       const def = UNITS[kind];
-      const ringEl = btn.querySelector('.portrait-ring')!;
+      const ringEl = btn.querySelector('.portrait-ring, .siege-ring')!;
       ringEl.querySelector('.medal-cd-mask')?.remove();
       const isArmed = snap.armedDeployKind === kind;
       btn.classList.toggle('deploy-armed', isArmed);
@@ -1171,11 +1226,13 @@ export class ThreeKingdomsApp {
         const alive = Boolean(snap.heroAlive[kind]);
         const metaEl = btn.querySelector('[data-role="hero-meta"]')!;
         if (alive) {
+          const isFocused = snap.focusedHeroKind === kind;
           const ultCd = snap.heroUltCooldowns[kind] ?? 0;
-          metaEl.textContent = ultCd > 0 ? `${Math.ceil(ultCd)}s` : '⚡無雙';
-          btn.classList.toggle('hero-ult-ready', ultCd <= 0);
-          btn.disabled = ultCd > 0 || snap.status !== 'playing';
-          if (ultCd > 0) {
+          const ultReady = ultCd <= 0 || (isFocused && (snap.heroControl?.rage ?? 0) >= 100);
+          metaEl.textContent = ultReady ? '⚡無雙' : isFocused ? '👑親控' : `${Math.ceil(ultCd)}s`;
+          btn.classList.toggle('hero-ult-ready', ultReady);
+          btn.disabled = snap.status !== 'playing';
+          if (!ultReady && ultCd > 0) {
             const m = document.createElement('div');
             m.className = 'medal-cd-mask';
             m.textContent = `${Math.ceil(ultCd)}s`;
@@ -1219,6 +1276,12 @@ export class ThreeKingdomsApp {
       }
     }
 
+    // === v3.0 HERO ACTIVE CONTROL STRIP ===
+    this.renderHeroControlStrip(snap);
+
+    // === v3.0 FORWARD BUILD PAD POPOVER MENU ===
+    this.renderBuildPadPopover(snap);
+
     this.pauseOverlayEl.classList.toggle('hidden', snap.status !== 'paused');
 
     // Roguelike 3-Choice Mid-Battle Decree Overlay!
@@ -1243,6 +1306,160 @@ export class ThreeKingdomsApp {
       this.resultOverlayEl.classList.remove('hidden');
     } else {
       this.resultOverlayEl.classList.add('hidden');
+    }
+  }
+
+  private renderHeroControlStrip(snap: GameSnapshot): void {
+    const hc = snap.heroControl;
+    if (!hc || snap.status !== 'playing') {
+      this.heroControlStripEl.classList.add('hidden');
+      this.lastHeroStripKey = '';
+      return;
+    }
+    this.heroControlStripEl.classList.remove('hidden');
+    const key = [
+      hc.kind,
+      Math.floor(hc.hp / 20),
+      Math.floor(hc.shieldHp / 20),
+      Math.floor(hc.rage / 5),
+      hc.dashCd > 0 ? Math.ceil(hc.dashCd) : 0,
+      hc.ultReady ? 'R' : hc.ultCd,
+      hc.stance,
+      hc.inDuel ? 'D' : '',
+      snap.armedHeroAction ?? '',
+    ].join('|');
+    if (key === this.lastHeroStripKey) return;
+    this.lastHeroStripKey = key;
+
+    const portraitUrl = SPRITE_DATA_URLS[`portrait_${hc.kind}` as SpriteKey];
+    const dashReady = hc.dashCd <= 0;
+    const isDashArmed = snap.armedHeroAction === 'dash';
+    const isUltArmed = snap.armedHeroAction === 'ult';
+
+    this.heroControlStripEl.innerHTML = `
+      <div class="hero-ctrl-id">
+        <img class="hero-ctrl-avatar" src="${portraitUrl}" alt="${hc.name}" draggable="false" />
+        <div class="hero-ctrl-meta">
+          <div class="hero-ctrl-name">
+            👑 ${hc.name}
+            ${hc.inDuel ? '<span style="color:#f87171;font-size:10px;">⚔鬥將</span>' : ''}
+            ${hc.shieldHp > 0 ? `<span style="color:#38bdf8;font-size:10px;">🛡${hc.shieldHp}</span>` : ''}
+          </div>
+          <div class="hero-rage-track" title="無雙怒氣 ${hc.rage}%">
+            <div class="hero-rage-fill" style="width:${Math.min(100, hc.rage)}%"></div>
+          </div>
+        </div>
+      </div>
+
+      <button class="hero-action-btn ${isDashArmed ? 'armed' : ''}" id="btn-hero-dash" ${dashReady ? '' : 'disabled'} title="瞬步突進閃避紅圈並斬擊路徑敵人（快捷鍵 Space）">
+        💨 ${dashReady ? (isDashArmed ? '點方向突進!' : '突進閃避') : `突進 ${Math.ceil(hc.dashCd)}s`}
+      </button>
+
+      <button class="hero-action-btn ult ${isUltArmed ? 'armed' : ''}" id="btn-hero-ult" ${hc.ultReady ? '' : 'disabled'} title="施放專屬無雙奧義（怒氣 100% 亦可即時爆發）">
+        ⚡ ${hc.ultReady ? (isUltArmed ? '點目標施放!' : hc.ultName) : `無雙 ${hc.ultCd}s`}
+      </button>
+
+      <div class="hero-stance-group" title="切換武將戰術姿態">
+        <button class="stance-btn ${hc.stance === 'assault' ? 'active' : ''}" data-stance="assault">⚔突陣</button>
+        <button class="stance-btn ${hc.stance === 'escort' ? 'active' : ''}" data-stance="escort">🛡護車</button>
+        <button class="stance-btn ${hc.stance === 'hold' ? 'active' : ''}" data-stance="hold">✋駐守</button>
+      </div>
+    `;
+
+    this.heroControlStripEl.querySelector('#btn-hero-dash')?.addEventListener('click', () => {
+      this.engine?.armHeroAction('dash');
+    });
+    this.heroControlStripEl.querySelector('#btn-hero-ult')?.addEventListener('click', () => {
+      this.engine?.armHeroAction('ult');
+    });
+    this.heroControlStripEl.querySelectorAll<HTMLButtonElement>('[data-stance]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const st = btn.dataset.stance as HeroStance;
+        this.engine?.setFocusedHeroStance(st);
+      });
+    });
+  }
+
+  private renderBuildPadPopover(snap: GameSnapshot): void {
+    const padId = snap.selectedBuildPadId;
+    const pad = padId ? snap.buildPads.find((p) => p.id === padId) : null;
+    if (!pad || snap.status !== 'playing') {
+      this.buildPadPopoverEl.classList.add('hidden');
+      this.lastBuildPadKey = '';
+      return;
+    }
+    this.buildPadPopoverEl.classList.remove('hidden');
+    const affordMask = OUTPOST_LIST.map((k) => (snap.supply >= OUTPOST_DEFS[k].cost ? '1' : '0')).join('');
+    const upgAfford =
+      pad.outpostKind && snap.supply >= OUTPOST_DEFS[pad.outpostKind].upgradeCost ? '1' : '0';
+    const key = `${pad.id}|${pad.outpostKind ?? 'empty'}|${pad.level}|${affordMask}|${upgAfford}`;
+    if (key === this.lastBuildPadKey) return;
+    this.lastBuildPadKey = key;
+
+    if (!pad.towerId || !pad.outpostKind) {
+      this.buildPadPopoverEl.innerHTML = `
+        <div class="build-pad-head">
+          <div class="build-pad-title">🔨 【${pad.label}】選擇前線建造</div>
+          <button class="close-x-btn" id="btn-close-pad" style="width:24px;height:24px;font-size:13px;">×</button>
+        </div>
+        <div class="build-pad-grid">
+          ${OUTPOST_LIST.map((kind) => {
+            const def = OUTPOST_DEFS[kind];
+            const canBuy = snap.supply >= def.cost;
+            const shortHints: Record<OutpostKind, string> = {
+              arrow_tower: '高速連射・防偷襲',
+              outpost_barracks: '定期免費自動出兵',
+              catapult: '超遠程轟炸敵塔',
+              outpost_medic: '範圍持續回血清火',
+            };
+            return `
+              <button class="build-opt-btn" data-build-kind="${kind}" ${canBuy ? '' : 'disabled'} title="${def.desc}">
+                <span style="font-size:20px;line-height:1;">${def.icon}</span>
+                <span style="font-size:11.5px;font-weight:900;">${def.name}</span>
+                <span style="font-size:10.5px;color:#fde047;font-weight:900;">${def.cost} 軍糧</span>
+                <span style="font-size:9.5px;color:#dfd0b6;line-height:1.25;">${shortHints[kind]}</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+      `;
+      this.buildPadPopoverEl.querySelector('#btn-close-pad')?.addEventListener('click', () => {
+        this.engine?.selectBuildPad(null);
+      });
+      this.buildPadPopoverEl.querySelectorAll<HTMLButtonElement>('[data-build-kind]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const k = btn.dataset.buildKind as OutpostKind;
+          this.engine?.buildOutpostOnPad(pad.id, k);
+        });
+      });
+    } else {
+      const def = OUTPOST_DEFS[pad.outpostKind];
+      const canUpg = pad.level === 1 && snap.supply >= def.upgradeCost;
+      const refund = Math.round((def.cost + (pad.level === 2 ? def.upgradeCost : 0)) * 0.5);
+      this.buildPadPopoverEl.innerHTML = `
+        <div class="build-pad-head">
+          <div class="build-pad-title">${def.icon} 【${pad.label}】${def.name} Lv.${pad.level}</div>
+          <button class="close-x-btn" id="btn-close-pad" style="width:24px;height:24px;font-size:13px;">×</button>
+        </div>
+        <div style="font-size:11.5px;color:#e7dec8;margin-bottom:8px;">${pad.level === 1 ? def.lv2Desc : '★ 已升至滿級 Lv.2，戰力全開！'}</div>
+        <div style="display:flex;gap:8px;">
+          ${
+            pad.level === 1
+              ? `<button class="primary-btn gold" id="btn-pad-upgrade" style="padding:7px 10px;font-size:12.5px;" ${canUpg ? '' : 'disabled'}>⬆ 升級 Lv.2 (${def.upgradeCost} 軍糧)</button>`
+              : ''
+          }
+          <button class="secondary-btn" id="btn-pad-demolish" style="margin-top:0;padding:7px 10px;font-size:12px;">🔨 拆除返還 (+${refund}糧)</button>
+        </div>
+      `;
+      this.buildPadPopoverEl.querySelector('#btn-close-pad')?.addEventListener('click', () => {
+        this.engine?.selectBuildPad(null);
+      });
+      this.buildPadPopoverEl.querySelector('#btn-pad-upgrade')?.addEventListener('click', () => {
+        this.engine?.upgradeOutpostOnPad(pad.id);
+      });
+      this.buildPadPopoverEl.querySelector('#btn-pad-demolish')?.addEventListener('click', () => {
+        this.engine?.demolishOutpostOnPad(pad.id);
+      });
     }
   }
 
