@@ -702,7 +702,7 @@ export class ThreeKingdomsApp {
 
           <header class="world-top-bar">
             <div class="world-title-group">
-              <div class="world-brand">⚔ 三國破陣錄 v3.2${st.unifiedChampion ? `・👑${getFactionInfo(st.unifiedChampion).name}一統天下` : ''}</div>
+              <div class="world-brand">⚔ 三國破陣錄 v3.3 HD${st.unifiedChampion ? `・👑${getFactionInfo(st.unifiedChampion).name}一統天下` : ''}</div>
             </div>
             <div class="world-resources">
               <div class="wood-plaque" title="軍功">🏅 軍功 ${st.merit}</div>
@@ -1313,13 +1313,13 @@ export class ThreeKingdomsApp {
 
     for (const siegeKind of SIEGE_LIST) {
       const def = UNITS[siegeKind];
-      const icon = siegeKind === 'ram' ? '🪵' : '🗼';
+      const portraitUrl = SPRITE_DATA_URLS[`portrait_${siegeKind}` as SpriteKey];
       const btn = document.createElement('button');
       btn.className = 'medal-btn siege-medal-btn';
       btn.title = def.description;
       btn.innerHTML = `
         <div class="siege-ring">
-          <span class="scroll-glyph">${icon}</span>
+          <img class="portrait-img" style="width:38px;height:38px;border-radius:8px;" src="${portraitUrl}" alt="${def.name}" />
           <span class="corner-badge" style="background:#78350f;border-color:#fde047;color:#fef08a;">攻城</span>
         </div>
         <div class="medal-caption">${def.name} <span class="medal-cost">${def.cost}</span></div>

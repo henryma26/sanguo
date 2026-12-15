@@ -12,12 +12,18 @@ export interface SpriteMeta {
 }
 
 export const SPRITE_META: Partial<Record<SpriteKey, SpriteMeta>> = {
-  shu_camp: { worldHeight: 132, anchorY: 0.72 },
-  enemy_camp: { worldHeight: 130, anchorY: 0.72 },
-  granary: { worldHeight: 88, anchorY: 0.75 },
-  shu_tower: { worldHeight: 74, anchorY: 0.82 },
-  enemy_tower: { worldHeight: 76, anchorY: 0.82 },
-  catapult: { worldHeight: 62, anchorY: 0.78 },
+  shu_camp: { worldHeight: 136, anchorY: 0.72 },
+  enemy_camp: { worldHeight: 134, anchorY: 0.72 },
+  granary: { worldHeight: 92, anchorY: 0.75 },
+  shu_tower: { worldHeight: 78, anchorY: 0.82 },
+  enemy_tower: { worldHeight: 78, anchorY: 0.82 },
+  catapult: { worldHeight: 66, anchorY: 0.78 },
+  outpost_barracks: { worldHeight: 82, anchorY: 0.78 },
+  outpost_medic: { worldHeight: 72, anchorY: 0.8 },
+  outpost_catapult: { worldHeight: 68, anchorY: 0.8 },
+  build_pad: { worldHeight: 54, anchorY: 0.56 },
+  ram: { worldHeight: 62, naturalFacingLeft: false, anchorY: 0.82 },
+  siege_tower: { worldHeight: 80, naturalFacingLeft: false, anchorY: 0.84 },
 
   shield: { worldHeight: 38, naturalFacingLeft: false, anchorY: 0.86 },
   spear: { worldHeight: 40, naturalFacingLeft: false, anchorY: 0.86 },

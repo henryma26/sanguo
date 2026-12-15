@@ -212,7 +212,7 @@ export class BattlefieldRenderer {
 
   public resize(): void {
     const rect = this.canvas.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     const w = Math.max(200, Math.floor(rect.width));
     const h = Math.max(200, Math.floor(rect.height));
 
@@ -222,6 +222,8 @@ export class BattlefieldRenderer {
     }
 
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.ctx.imageSmoothingEnabled = true;
+    this.ctx.imageSmoothingQuality = 'high';
 
     const isPortrait =
       this.orientationMode === 'portrait'
@@ -339,7 +341,7 @@ export class BattlefieldRenderer {
     ctx.roundRect(ox, oy, mapW, mapH, Math.max(4, 8 * scale));
     ctx.clip();
 
-    // 1. Hand-painted Kingdom Rush Battlefield Map per stage biome
+    // 1. Hand-painted Kingdom Rush HD Battlefield Map per stage biome
     if (mapImg) {
       ctx.save();
       if (isPortrait) {
@@ -360,6 +362,9 @@ export class BattlefieldRenderer {
       }
     }
 
+    // 1b. Living Battlefield Depth: Drifting Cloud Shadows across the valley
+    this.drawDriftingCloudShadows(engine.stage.biome, nowSec);
+
     // 2. Subtle front-line deployment boundary (highlights bright when deploying!)
     this.drawDeploymentZone(engine, nowSec);
 
@@ -368,7 +373,7 @@ export class BattlefieldRenderer {
       this.drawRollingLogWarning(nowSec);
     }
 
-    // 2c. Tactical Forward & Flank Build Pads (Direction B)
+    // 2c. Tactical Forward & Flank Carved Stone Build Pads (Direction B)
     this.drawBuildPads(engine, nowSec);
 
     // 3. Midfield Granary Capture Point(s) (1 central or 2 north/south!)
@@ -452,13 +457,14 @@ export class BattlefieldRenderer {
       this.drawProjectile(p, nowSec);
     }
 
-    // 7. Multi-layered Combat VFX, East Wind Streaks & Living Ambient Particles
+    // 7. Multi-layered Combat VFX, East Wind Streaks, Living Ambient Particles & HD Atmospheric Lighting
     this.drawEffects(engine);
     this.drawEnemyTelegraphLabels(engine);
     if (engine.eastWindActive) {
       this.drawEastWindStreaks(nowSec);
     }
     this.drawAmbientParticles(engine.stage.biome, nowSec);
+    this.drawAtmosphericLighting(engine, nowSec);
 
     // 8. Live Drag-to-Command Arrow
     if (this.dragPreview && engine.status === 'playing') {
@@ -478,7 +484,7 @@ export class BattlefieldRenderer {
     }
 
     // Warm antique bronze-gold battlefield border frame
-    ctx.strokeStyle = 'rgba(218, 174, 88, 0.78)';
+    ctx.strokeStyle = 'rgba(218, 174, 88, 0.84)';
     ctx.lineWidth = Math.max(2.5, 3.6 * scale);
     ctx.strokeRect(ox + 1.5, oy + 1.5, mapW - 3, mapH - 3);
 
@@ -653,15 +659,19 @@ export class BattlefieldRenderer {
       return;
     }
     const spriteKey: SpriteKey =
-      t.kind === 'player_camp' || t.kind === 'outpost_barracks'
+      t.kind === 'player_camp'
         ? 'shu_camp'
-        : t.kind === 'enemy_camp'
-          ? 'enemy_camp'
-          : t.kind === 'catapult'
-            ? 'catapult'
-            : t.team === 'player'
-              ? 'shu_tower'
-              : 'enemy_tower';
+        : t.kind === 'outpost_barracks'
+          ? 'outpost_barracks'
+          : t.kind === 'enemy_camp'
+            ? 'enemy_camp'
+            : t.kind === 'catapult'
+              ? t.team === 'player'
+                ? 'outpost_catapult'
+                : 'catapult'
+              : t.team === 'player'
+                ? 'shu_tower'
+                : 'enemy_tower';
 
     const img = this.atlas.get(spriteKey);
     if (!img) {
@@ -673,13 +683,12 @@ export class BattlefieldRenderer {
     const sp = this.worldToScreen(t.pos);
     const s = h.scale;
     const isCamp = t.kind === 'player_camp' || t.kind === 'enemy_camp';
-    const isBarracks = t.kind === 'outpost_barracks';
 
     ctx.save();
     if (!t.alive) {
-      // Scorched crater rubble
+      // Scorched crater rubble + lingering smoke
       const rad = (isCamp ? 46 : 22) * s;
-      ctx.fillStyle = 'rgba(38, 32, 26, 0.72)';
+      ctx.fillStyle = 'rgba(38, 32, 26, 0.76)';
       ctx.beginPath();
       ctx.ellipse(sp.x, sp.y + 4 * s, rad, rad * 0.65, 0, 0, Math.PI * 2);
       ctx.fill();
@@ -693,22 +702,27 @@ export class BattlefieldRenderer {
     }
 
     const shake = t.hitFlash > 0.2 ? (Math.random() - 0.5) * 4 * s : 0;
-    const recoil = t.fireAnim > 0 ? Math.sin(t.fireAnim * Math.PI) * 3 * s : 0;
+    const recoil = t.fireAnim > 0 ? Math.sin(t.fireAnim * Math.PI) * 3.5 * s : 0;
     const x = sp.x + shake;
     const y = sp.y + shake;
 
     const meta = SPRITE_META[spriteKey]!;
-    const dh = meta.worldHeight * (isBarracks ? 0.62 : 1) * s;
+    const lvScale = t.level === 2 ? 1.08 : 1;
+    const dh = meta.worldHeight * lvScale * s;
     const dw = dh * (img.naturalWidth / img.naturalHeight);
     const ay = meta.anchorY ?? 0.78;
 
-    // Ground contact shadow
-    ctx.fillStyle = 'rgba(15, 12, 8, 0.36)';
+    // Rich dual-layer directional ground shadow (soft ambient penumbra + crisp base contact shadow)
+    ctx.fillStyle = 'rgba(12, 9, 6, 0.22)';
     ctx.beginPath();
-    ctx.ellipse(x, y + 6 * s, dw * 0.42, dh * (isCamp ? 0.18 : 0.14), 0, 0, Math.PI * 2);
+    ctx.ellipse(x + 4 * s, y + 8 * s, dw * 0.48, dh * (isCamp ? 0.21 : 0.16), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(10, 8, 5, 0.40)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + 5 * s, dw * 0.37, dh * (isCamp ? 0.15 : 0.11), 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Draw sprite (enemy catapult aims left; player catapult aims right!)
+    // Draw HD hand-painted sprite (enemy catapult faces left; player outpost_catapult faces right!)
     ctx.save();
     ctx.translate(x, y - recoil);
     if (t.kind === 'catapult' && t.team === 'enemy' && !h.isPortrait) {
@@ -717,6 +731,57 @@ export class BattlefieldRenderer {
     ctx.drawImage(img, -dw / 2, -dh * ay, dw, dh);
     ctx.restore();
 
+    // Animated wind-fluttering war pennant on camps & player outposts!
+    if (isCamp || t.padId) {
+      const fx = x + (isCamp ? (t.team === 'player' ? -18 : 16) : 12) * s;
+      const fy = y - dh * (isCamp ? 0.66 : 0.72);
+      const tSeed = t.pos.u * 0.03 + t.pos.v * 0.02;
+      const wave1 = Math.sin(nowSec * 5.8 + tSeed) * 3.2 * s;
+      const wave2 = Math.cos(nowSec * 5.8 + tSeed + 1.1) * 4.2 * s;
+      ctx.save();
+      ctx.strokeStyle = '#3b1f0b';
+      ctx.lineWidth = Math.max(1.4, 2 * s);
+      ctx.beginPath();
+      ctx.moveTo(fx, fy + 16 * s);
+      ctx.lineTo(fx, fy - 12 * s);
+      ctx.stroke();
+
+      ctx.fillStyle = t.team === 'player' ? (t.level === 2 ? '#facc15' : '#22c55e') : '#ef4444';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = Math.max(1, 1.4 * s);
+      ctx.beginPath();
+      ctx.moveTo(fx, fy - 11 * s);
+      ctx.quadraticCurveTo(fx + 10 * s, fy - 12 * s + wave1, fx + 19 * s, fy - 7 * s + wave2);
+      ctx.quadraticCurveTo(fx + 10 * s, fy - 3 * s + wave1, fx, fy - 2 * s);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Dynamic battle smoke wisps & sparks when building HP < 65%!
+    const hpRatio = t.hp / Math.max(1, t.maxHp);
+    if (hpRatio < 0.65) {
+      const puffs = hpRatio < 0.35 ? 4 : 2;
+      const tSeed = t.pos.u * 0.017;
+      for (let i = 0; i < puffs; i++) {
+        const phase = (nowSec * 0.72 + i * 0.31 + tSeed) % 1;
+        const sx = x + Math.sin(nowSec * 2.2 + i * 2) * 10 * s + phase * 12 * s;
+        const sy = y - dh * 0.42 - phase * 38 * s;
+        const sr = (5 + phase * 11) * s;
+        ctx.fillStyle = `rgba(38, 33, 30, ${(1 - phase) * 0.42})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, sr, 0, Math.PI * 2);
+        ctx.fill();
+        if (hpRatio < 0.4 && i % 2 === 0) {
+          ctx.fillStyle = `rgba(251, 146, 60, ${(1 - phase) * 0.85})`;
+          ctx.beginPath();
+          ctx.arc(sx - 3 * s, sy + 2 * s, 2.2 * s, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
     // Outpost Lv.1/Lv.2 nameplate pill
     if (t.padId) {
       const lvLabel = `${t.label}${t.level === 2 ? ' ★2' : ''}`;
@@ -724,9 +789,9 @@ export class BattlefieldRenderer {
       ctx.textAlign = 'center';
       ctx.strokeStyle = INK;
       ctx.lineWidth = 2.8;
-      ctx.strokeText(lvLabel, x, y + 18 * s);
+      ctx.strokeText(lvLabel, x, y + 19 * s);
       ctx.fillStyle = t.level === 2 ? '#fde047' : '#bae6fd';
-      ctx.fillText(lvLabel, x, y + 18 * s);
+      ctx.fillText(lvLabel, x, y + 19 * s);
     }
 
     // Warm damage flash burst
@@ -909,14 +974,31 @@ export class BattlefieldRenderer {
       ctx.stroke();
     }
 
-    // Soft elliptical ground shadow
+    // Rich dual-layer directional contact shadow + subtle marching dust puffs
     const dh = meta.worldHeight * s;
     const dw = dh * (img.naturalWidth / img.naturalHeight);
     const ay = meta.anchorY ?? 0.86;
 
-    ctx.fillStyle = 'rgba(12, 10, 8, 0.34)';
+    const isMoving = u.stunTimer <= 0 && u.attackAnim <= 0.05;
+    if (isMoving && (isCav || u.isHero || u.hasteTimer > 0)) {
+      const dustPhase = (nowSec * (isCav ? 3.8 : 2.6) + u.id * 0.43) % 1;
+      const dxDir = -Math.cos(screenAng);
+      const dyDir = -Math.sin(screenAng);
+      const dustX = sp.x + dxDir * (10 + dustPhase * 16) * s;
+      const dustY = sp.y + dyDir * (6 + dustPhase * 10) * s + 2 * s - dustPhase * 5 * s;
+      ctx.fillStyle = `rgba(214, 193, 152, ${(1 - dustPhase) * (isCav ? 0.42 : 0.28)})`;
+      ctx.beginPath();
+      ctx.arc(dustX, dustY, (2.6 + dustPhase * 4.5) * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = 'rgba(12, 9, 6, 0.20)';
     ctx.beginPath();
-    ctx.ellipse(sp.x, sp.y + 3 * s, Math.min(dw * 0.34, r * 1.25), Math.max(3.5 * s, r * 0.44), 0, 0, Math.PI * 2);
+    ctx.ellipse(sp.x + 2 * s, sp.y + 4 * s, Math.min(dw * 0.4, r * 1.45), Math.max(4.2 * s, r * 0.54), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(10, 8, 5, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(sp.x, sp.y + 3 * s, Math.min(dw * 0.3, r * 1.1), Math.max(3 * s, r * 0.38), 0, 0, Math.PI * 2);
     ctx.fill();
 
     // 2. Draw Kingdom Rush Hand-Painted Character Sprite!
@@ -1724,6 +1806,113 @@ export class BattlefieldRenderer {
     ctx.restore();
   }
 
+  private drawDriftingCloudShadows(biome: string, nowSec: number): void {
+    const ctx = this.ctx;
+    const { ox, oy, scale, isPortrait } = this.transform;
+    const mapW = (isPortrait ? WORLD_WIDTH : WORLD_LENGTH) * scale;
+    const mapH = (isPortrait ? WORLD_LENGTH : WORLD_WIDTH) * scale;
+    const shadowAlpha = biome === 'map_chibi' ? 0.08 : 0.065;
+
+    ctx.save();
+    for (let i = 0; i < 3; i++) {
+      const spanW = mapW + 340 * scale;
+      const cx = ox - 170 * scale + ((nowSec * (12 + i * 4) + i * 390 * scale) % spanW);
+      const cy = oy + mapH * (0.22 + i * 0.28) + Math.sin(nowSec * 0.25 + i * 2) * 26 * scale;
+      const rx = (125 + i * 28) * scale;
+      const ry = (58 + i * 12) * scale;
+      const grad = ctx.createRadialGradient(cx, cy, rx * 0.12, cx, cy, rx);
+      grad.addColorStop(0, `rgba(18, 22, 16, ${shadowAlpha})`);
+      grad.addColorStop(0.6, `rgba(18, 22, 16, ${shadowAlpha * 0.45})`);
+      grad.addColorStop(1, 'rgba(18, 22, 16, 0)');
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(1, ry / rx);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  private drawAtmosphericLighting(engine: GameEngine, nowSec: number): void {
+    const ctx = this.ctx;
+    const { ox, oy, scale, isPortrait } = this.transform;
+    const mapW = (isPortrait ? WORLD_WIDTH : WORLD_LENGTH) * scale;
+    const mapH = (isPortrait ? WORLD_LENGTH : WORLD_WIDTH) * scale;
+    const biome = engine.stage.biome;
+
+    ctx.save();
+
+    // 1. Diagonal Volumetric Sunbeams / God-Rays (additive screen glow!)
+    ctx.globalCompositeOperation = 'screen';
+    const rayColor =
+      biome === 'map_chibi'
+        ? [255, 178, 92]
+        : biome === 'map_guandu'
+          ? [255, 214, 138]
+          : [255, 246, 198];
+    const rayIntensity = biome === 'map_chibi' ? 0.085 : 0.075;
+
+    for (let i = 0; i < 3; i++) {
+      const sway = Math.sin(nowSec * 0.45 + i * 1.9) * 24 * scale;
+      const xStart = ox + mapW * (0.12 + i * 0.31) + sway;
+      const rayW = (92 + i * 24) * scale;
+      const grad = ctx.createLinearGradient(xStart, oy, xStart + mapH * 0.42, oy + mapH * 0.85);
+      grad.addColorStop(0, `rgba(${rayColor[0]}, ${rayColor[1]}, ${rayColor[2]}, ${rayIntensity})`);
+      grad.addColorStop(0.55, `rgba(${rayColor[0]}, ${rayColor[1]}, ${rayColor[2]}, ${rayIntensity * 0.35})`);
+      grad.addColorStop(1, `rgba(${rayColor[0]}, ${rayColor[1]}, ${rayColor[2]}, 0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(xStart, oy);
+      ctx.lineTo(xStart + rayW, oy);
+      ctx.lineTo(xStart + rayW + mapH * 0.46, oy + mapH);
+      ctx.lineTo(xStart + mapH * 0.34, oy + mapH);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 2. Dynamic Flickering Torchlight & Lantern Glows on Camps, Towers, Catapults & Medic Tents!
+    for (const t of engine.towers) {
+      if (!t.alive || t.kind === 'barricade') continue;
+      const sp = this.worldToScreen(t.pos);
+      const flick = 0.85 + Math.sin(nowSec * 11.5 + t.pos.u * 0.05) * 0.15;
+      const isMedic = t.kind === 'outpost_medic';
+      const isCamp = t.kind === 'player_camp' || t.kind === 'enemy_camp';
+      const lightR = (isCamp ? 78 : isMedic ? 54 : 42) * scale * flick;
+      const ly = sp.y - (isCamp ? 24 : 18) * scale;
+      const lg = ctx.createRadialGradient(sp.x, ly, 3 * scale, sp.x, ly, lightR);
+      if (isMedic) {
+        lg.addColorStop(0, 'rgba(74, 222, 128, 0.24)');
+        lg.addColorStop(0.5, 'rgba(34, 197, 94, 0.10)');
+        lg.addColorStop(1, 'rgba(34, 197, 94, 0)');
+      } else {
+        lg.addColorStop(0, 'rgba(255, 226, 130, 0.24)');
+        lg.addColorStop(0.45, 'rgba(249, 115, 22, 0.12)');
+        lg.addColorStop(1, 'rgba(249, 115, 22, 0)');
+      }
+      ctx.fillStyle = lg;
+      ctx.beginPath();
+      ctx.arc(sp.x, ly, lightR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // 3. Subtle Cinematic Edge Vignette (frames the painted battlefield without darkening the center!)
+    ctx.globalCompositeOperation = 'source-over';
+    const cx = ox + mapW * 0.5;
+    const cy = oy + mapH * 0.5;
+    const outerR = Math.hypot(mapW, mapH) * 0.56;
+    const vig = ctx.createRadialGradient(cx, cy, outerR * 0.58, cx, cy, outerR);
+    vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vig.addColorStop(0.82, 'rgba(20, 14, 8, 0.08)');
+    vig.addColorStop(1, 'rgba(18, 12, 6, 0.32)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(ox, oy, mapW, mapH);
+
+    ctx.restore();
+  }
+
   private drawAmbientParticles(biome: string, nowSec: number): void {
     const ctx = this.ctx;
     const { ox, oy, scale, isPortrait } = this.transform;
@@ -1731,33 +1920,51 @@ export class BattlefieldRenderer {
     const mapH = (isPortrait ? WORLD_LENGTH : WORLD_WIDTH) * scale;
 
     ctx.save();
-    for (let i = 0; i < 18; i++) {
-      const speedX = biome === 'map_guandu' ? 24 : 14;
-      const px = ox + ((i * 97 + nowSec * speedX * (0.7 + (i % 3) * 0.25)) % mapW);
-      const py = oy + ((i * 71 + Math.sin(nowSec * 1.4 + i) * 18 + nowSec * (biome === 'map_guandu' ? 14 : 6)) % mapH);
+    for (let i = 0; i < 28; i++) {
+      const speedX = biome === 'map_guandu' ? 26 : biome === 'map_chibi' ? 18 : 15;
+      const px = ox + ((i * 89 + nowSec * speedX * (0.65 + (i % 4) * 0.2)) % mapW);
+      const py =
+        biome === 'map_chibi'
+          ? oy + mapH - ((i * 67 + nowSec * (14 + (i % 3) * 6)) % mapH)
+          : oy + ((i * 71 + Math.sin(nowSec * 1.5 + i) * 20 + nowSec * (biome === 'map_guandu' ? 15 : 7)) % mapH);
 
       if (biome === 'map_guandu') {
         // Drifting autumn crimson/gold maple leaves
         ctx.save();
         ctx.translate(px, py);
-        ctx.rotate(nowSec * 1.6 + i);
-        ctx.fillStyle = i % 2 === 0 ? 'rgba(234, 88, 12, 0.72)' : 'rgba(250, 204, 21, 0.68)';
+        ctx.rotate(nowSec * 1.8 + i);
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(234, 88, 12, 0.78)' : 'rgba(250, 204, 21, 0.74)';
         ctx.beginPath();
-        ctx.ellipse(0, 0, 3.6 * scale, 1.9 * scale, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, 3.8 * scale, 1.9 * scale, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       } else if (biome === 'map_chibi') {
-        // Sparkling river mist & warm embers
-        ctx.fillStyle = i % 3 === 0 ? 'rgba(251, 146, 60, 0.6)' : 'rgba(224, 242, 254, 0.55)';
+        // Rising fiery embers + glowing river mist sparkles
+        const isEmber = i % 3 !== 0;
+        const rad = (isEmber ? 1.8 + (i % 2) * 0.8 : 2.1) * scale;
+        ctx.fillStyle = isEmber ? 'rgba(251, 146, 60, 0.82)' : 'rgba(224, 242, 254, 0.55)';
         ctx.beginPath();
-        ctx.arc(px, py, (1.6 + (i % 2)) * scale, 0, Math.PI * 2);
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
         ctx.fill();
+        if (isEmber) {
+          ctx.fillStyle = 'rgba(254, 240, 138, 0.28)';
+          ctx.beginPath();
+          ctx.arc(px, py, rad * 2.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
       } else {
-        // Sunlit Zhuojun floating meadow pollen
-        ctx.fillStyle = 'rgba(254, 249, 195, 0.52)';
+        // Sunlit Zhuojun floating golden pollen & soft sun-motes
+        const rad = (1.4 + (i % 3) * 0.6) * scale;
+        ctx.fillStyle = i % 4 === 0 ? 'rgba(254, 240, 138, 0.72)' : 'rgba(254, 249, 195, 0.50)';
         ctx.beginPath();
-        ctx.arc(px, py, (1.5 + (i % 2) * 0.7) * scale, 0, Math.PI * 2);
+        ctx.arc(px, py, rad, 0, Math.PI * 2);
         ctx.fill();
+        if (i % 4 === 0) {
+          ctx.fillStyle = 'rgba(254, 240, 138, 0.20)';
+          ctx.beginPath();
+          ctx.arc(px, py, rad * 2.6, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
     ctx.restore();
@@ -2028,55 +2235,86 @@ export class BattlefieldRenderer {
   private drawBuildPads(engine: GameEngine, nowSec: number): void {
     const ctx = this.ctx;
     const { scale } = this.transform;
+    const padImg = this.atlas.get('build_pad');
+
     for (const pad of engine.buildPads) {
       const sp = this.worldToScreen(pad.pos);
       const isSelected = engine.selectedBuildPadId === pad.id;
-      const r = 27 * scale;
+      const r = 28 * scale;
       ctx.save();
 
       if (pad.towerId) {
-        // Subtle upgradeable ring under occupied outpost
-        ctx.strokeStyle = isSelected ? '#4ade80' : pad.level === 2 ? 'rgba(250, 204, 21, 0.72)' : 'rgba(217, 164, 65, 0.5)';
-        ctx.lineWidth = Math.max(1.8, (isSelected ? 3.2 : 2) * scale);
+        // Subtle carved stone base + golden upgradeable halo under occupied outpost
+        if (padImg) {
+          const dh = 46 * scale;
+          const dw = dh * (padImg.naturalWidth / padImg.naturalHeight);
+          ctx.globalAlpha = 0.85;
+          ctx.drawImage(padImg, sp.x - dw / 2, sp.y - dh * 0.45, dw, dh);
+          ctx.globalAlpha = 1;
+        }
+        ctx.strokeStyle = isSelected ? '#4ade80' : pad.level === 2 ? 'rgba(250, 204, 21, 0.82)' : 'rgba(217, 164, 65, 0.55)';
+        ctx.lineWidth = Math.max(1.8, (isSelected ? 3.4 : 2.1) * scale);
         ctx.beginPath();
-        ctx.ellipse(sp.x, sp.y + 4 * scale, r * 1.15, r * 0.65, 0, 0, Math.PI * 2);
+        ctx.ellipse(sp.x, sp.y + 4 * scale, r * 1.24, r * 0.72, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
         continue;
       }
 
-      // Empty Build Plot (Kingdom Rush stone plot!)
-      const pulse = 0.72 + Math.sin(nowSec * 4.5 + pad.pos.u * 0.02) * 0.22;
-      ctx.fillStyle = pad.unlocked ? 'rgba(42, 30, 18, 0.78)' : 'rgba(28, 24, 20, 0.56)';
+      // Empty Build Plot — Carved Ancient BaGua Stone Foundation Sprite!
+      const pulse = 0.68 + Math.sin(nowSec * 4.2 + pad.pos.u * 0.02) * 0.25;
+      if (padImg) {
+        const meta = SPRITE_META.build_pad!;
+        const dh = meta.worldHeight * scale;
+        const dw = dh * (padImg.naturalWidth / padImg.naturalHeight);
+        // Soft ground shadow under stone foundation
+        ctx.fillStyle = 'rgba(15, 11, 7, 0.28)';
+        ctx.beginPath();
+        ctx.ellipse(sp.x + 2 * scale, sp.y + 5 * scale, dw * 0.48, dh * 0.34, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        if (!pad.unlocked) ctx.globalAlpha = 0.62;
+        ctx.drawImage(padImg, sp.x - dw / 2, sp.y - dh * (meta.anchorY ?? 0.56), dw, dh);
+        ctx.restore();
+
+        // Pulsing golden compass rune glow ring when unlocked or selected
+        if (pad.unlocked || isSelected) {
+          ctx.strokeStyle = isSelected ? '#4ade80' : `rgba(250, 204, 21, ${pulse})`;
+          ctx.lineWidth = Math.max(1.8, (isSelected ? 3.2 : 2.2) * scale);
+          ctx.beginPath();
+          ctx.ellipse(sp.x, sp.y + 1 * scale, dw * 0.44, dh * 0.3, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      } else {
+        ctx.fillStyle = pad.unlocked ? 'rgba(42, 30, 18, 0.78)' : 'rgba(28, 24, 20, 0.56)';
+        ctx.beginPath();
+        ctx.ellipse(sp.x, sp.y + 2 * scale, r * 1.18, r * 0.72, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Floating Golden Hammer or Lock Medallion
+      const floatY = pad.unlocked ? Math.sin(nowSec * 4 + pad.pos.u * 0.03) * 2.2 * scale : 0;
+      ctx.fillStyle = pad.unlocked ? 'rgba(46, 28, 12, 0.88)' : 'rgba(22, 24, 30, 0.85)';
+      ctx.strokeStyle = pad.unlocked ? '#facc15' : '#64748b';
+      ctx.lineWidth = Math.max(1.4, 1.8 * scale);
       ctx.beginPath();
-      ctx.ellipse(sp.x, sp.y + 2 * scale, r * 1.18, r * 0.72, 0, 0, Math.PI * 2);
+      ctx.arc(sp.x, sp.y - 6 * scale + floatY, 11.5 * scale, 0, Math.PI * 2);
       ctx.fill();
-
-      ctx.strokeStyle = isSelected
-        ? '#4ade80'
-        : pad.unlocked
-          ? `rgba(250, 204, 21, ${pulse})`
-          : 'rgba(148, 163, 184, 0.55)';
-      ctx.lineWidth = Math.max(2, (isSelected ? 3.4 : 2.4) * scale);
-      ctx.setLineDash(pad.unlocked ? [6 * scale, 4 * scale] : [4 * scale, 5 * scale]);
-      ctx.beginPath();
-      ctx.ellipse(sp.x, sp.y + 2 * scale, r * 1.18, r * 0.72, 0, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.setLineDash([]);
 
-      // Center icon (Hammer or Lock)
-      ctx.font = `900 ${Math.max(13, Math.round(16 * scale))}px system-ui, sans-serif`;
+      ctx.font = `900 ${Math.max(11, Math.round(13 * scale))}px system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = pad.unlocked ? '#fef08a' : '#94a3b8';
-      ctx.fillText(pad.unlocked ? '🔨' : '🔒', sp.x, sp.y - 2 * scale);
+      ctx.fillText(pad.unlocked ? '🔨' : '🔒', sp.x, sp.y - 5.5 * scale + floatY);
 
       // Pill caption underneath
       const txt = pad.unlocked ? `${pad.label}・可建` : `${pad.label}・推進解鎖`;
-      const pw = Math.max(76, 90 * scale);
+      const pw = Math.max(78, 92 * scale);
       const ph = Math.max(15, 17 * scale);
-      const py = sp.y + r * 0.62;
-      ctx.fillStyle = pad.unlocked ? 'rgba(28, 19, 10, 0.9)' : 'rgba(20, 20, 24, 0.78)';
+      const py = sp.y + r * 0.74;
+      ctx.fillStyle = pad.unlocked ? 'rgba(28, 19, 10, 0.92)' : 'rgba(20, 20, 24, 0.82)';
       ctx.strokeStyle = pad.unlocked ? '#d9a441' : '#64748b';
       ctx.lineWidth = Math.max(1, 1.3 * scale);
       ctx.beginPath();
@@ -2109,7 +2347,7 @@ export class BattlefieldRenderer {
     const auraR = (isLv2 ? 195 : 165) * s;
     const pulse = 0.08 + Math.sin(nowSec * 3.2) * 0.03;
     ctx.fillStyle = `rgba(74, 222, 128, ${pulse})`;
-    ctx.strokeStyle = 'rgba(74, 222, 128, 0.34)';
+    ctx.strokeStyle = 'rgba(74, 222, 128, 0.36)';
     ctx.lineWidth = Math.max(1.2, 1.6 * s);
     ctx.setLineDash([6 * s, 6 * s]);
     ctx.beginPath();
@@ -2118,40 +2356,45 @@ export class BattlefieldRenderer {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Contact shadow
-    ctx.fillStyle = 'rgba(15, 12, 8, 0.36)';
+    // Dual-layer contact shadow
+    ctx.fillStyle = 'rgba(12, 9, 6, 0.22)';
     ctx.beginPath();
-    ctx.ellipse(x, y + 6 * s, 26 * s, 12 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(x + 3 * s, y + 7 * s, 32 * s, 14 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(10, 8, 5, 0.38)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + 5 * s, 24 * s, 10 * s, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Hand-illustrated Three Kingdoms Medical Pavilion Tent
-    ctx.fillStyle = '#ecfdf5';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = Math.max(1.6, 2.2 * s);
-    ctx.beginPath();
-    ctx.roundRect(x - 19 * s, y - 16 * s, 38 * s, 22 * s, 4 * s);
-    ctx.fill();
-    ctx.stroke();
+    const medicImg = this.atlas.get('outpost_medic');
+    let topY = y - 44 * s;
+    if (medicImg) {
+      const meta = SPRITE_META.outpost_medic!;
+      const dh = meta.worldHeight * (isLv2 ? 1.09 : 1) * s;
+      const dw = dh * (medicImg.naturalWidth / medicImg.naturalHeight);
+      const ay = meta.anchorY ?? 0.8;
+      ctx.drawImage(medicImg, x - dw / 2, y - dh * ay, dw, dh);
+      topY = y - dh * ay - 6 * s;
 
-    // Jade-green peaked tent roof
-    ctx.fillStyle = isLv2 ? '#15803d' : '#16a34a';
-    ctx.beginPath();
-    ctx.moveTo(x - 24 * s, y - 14 * s);
-    ctx.quadraticCurveTo(x, y - 38 * s, x + 24 * s, y - 14 * s);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Golden finial + healing cross emblem
-    ctx.fillStyle = '#fde047';
-    ctx.beginPath();
-    ctx.arc(x, y - 34 * s, 4 * s, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#16a34a';
-    ctx.fillRect(x - 2.4 * s, y - 11 * s, 4.8 * s, 12 * s);
-    ctx.fillRect(x - 6 * s, y - 7.4 * s, 12 * s, 4.8 * s);
+      // Floating emerald healing motes rising gently from the medic tent!
+      for (let i = 0; i < 3; i++) {
+        const ph = (nowSec * 0.85 + i * 0.33 + t.pos.u * 0.02) % 1;
+        const mx = x + Math.sin(nowSec * 2.5 + i * 2.1) * 16 * s;
+        const my = y - 10 * s - ph * 34 * s;
+        ctx.fillStyle = `rgba(134, 239, 172, ${(1 - ph) * 0.85})`;
+        ctx.font = `900 ${Math.max(9, Math.round(11 * s))}px system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText('+', mx, my);
+      }
+    } else {
+      ctx.fillStyle = '#ecfdf5';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = Math.max(1.6, 2.2 * s);
+      ctx.beginPath();
+      ctx.roundRect(x - 19 * s, y - 16 * s, 38 * s, 22 * s, 4 * s);
+      ctx.fill();
+      ctx.stroke();
+    }
 
     // Label + HP bar
     const lvLabel = `${t.label}${isLv2 ? ' ★2' : ''}`;
@@ -2159,17 +2402,16 @@ export class BattlefieldRenderer {
     ctx.textAlign = 'center';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 2.6;
-    ctx.strokeText(lvLabel, x, y + 18 * s);
-    ctx.fillStyle = '#86efac';
-    ctx.fillText(lvLabel, x, y + 18 * s);
+    ctx.strokeText(lvLabel, x, y + 19 * s);
+    ctx.fillStyle = isLv2 ? '#fde047' : '#86efac';
+    ctx.fillText(lvLabel, x, y + 19 * s);
 
     const bw = 44 * s;
     const bh = 5 * s;
-    const by = y - 44 * s;
     ctx.fillStyle = 'rgba(15, 12, 8, 0.85)';
-    ctx.fillRect(x - bw / 2 - 1, by - 1, bw + 2, bh + 2);
+    ctx.fillRect(x - bw / 2 - 1, topY - 1, bw + 2, bh + 2);
     ctx.fillStyle = '#22c55e';
-    ctx.fillRect(x - bw / 2, by, bw * Math.max(0, t.hp / t.maxHp), bh);
+    ctx.fillRect(x - bw / 2, topY, bw * Math.max(0, t.hp / t.maxHp), bh);
     ctx.restore();
   }
 
@@ -2178,16 +2420,17 @@ export class BattlefieldRenderer {
     const sp = this.worldToScreen(u.pos);
     const s = h.scale;
     const isRam = u.kind === 'ram';
-    const ramThrust = isRam && u.attackAnim > 0 ? Math.sin(u.attackAnim * Math.PI) * 9 * s : 0;
-    const wobble = Math.sin(nowSec * 7 + u.id) * 1.4 * s;
+    const ramThrust = isRam && u.attackAnim > 0 ? Math.sin(u.attackAnim * Math.PI) * 11 * s : 0;
+    const wobble = Math.sin(nowSec * 7.5 + u.id) * 1.5 * s;
+    const rock = Math.sin(nowSec * 7.5 + u.id) * 0.028;
     const x = sp.x + (h.isPortrait ? 0 : ramThrust);
     const y = sp.y - (h.isPortrait ? ramThrust : 0) + wobble;
 
     ctx.save();
     // Siege Tower arrow-cover aura ring!
     if (!isRam) {
-      ctx.strokeStyle = 'rgba(125, 211, 252, 0.48)';
-      ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.52)';
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.09)';
       ctx.lineWidth = Math.max(1.4, 1.8 * s);
       ctx.setLineDash([6 * s, 5 * s]);
       ctx.beginPath();
@@ -2200,93 +2443,72 @@ export class BattlefieldRenderer {
     // Selection halo
     if (isSelected) {
       ctx.strokeStyle = '#38bdf8';
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
       ctx.lineWidth = Math.max(2, 2.8 * s);
       ctx.beginPath();
-      ctx.ellipse(sp.x, sp.y + 4 * s, 28 * s, 16 * s, 0, 0, Math.PI * 2);
+      ctx.ellipse(sp.x, sp.y + 4 * s, 32 * s, 18 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
       ctx.stroke();
     }
 
-    // Ground shadow
-    ctx.fillStyle = 'rgba(15, 10, 6, 0.42)';
+    // Rolling wheel dust trail behind heavy wooden siege machine
+    if (u.stunTimer <= 0 && u.attackAnim <= 0.05) {
+      for (let i = 0; i < 2; i++) {
+        const dp = (nowSec * 2.2 + i * 0.5 + u.id * 0.3) % 1;
+        const dx = sp.x - (18 + dp * 22) * s;
+        const dy = sp.y + (4 - dp * 8) * s + (i === 0 ? -4 : 5) * s;
+        ctx.fillStyle = `rgba(214, 193, 152, ${(1 - dp) * 0.42})`;
+        ctx.beginPath();
+        ctx.arc(dx, dy, (3.2 + dp * 5.2) * s, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Dual-layer heavy contact shadow
+    ctx.fillStyle = 'rgba(12, 9, 6, 0.24)';
     ctx.beginPath();
-    ctx.ellipse(sp.x, sp.y + 8 * s, 26 * s, 12 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(sp.x + 3 * s, sp.y + 8 * s, 32 * s, 15 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(10, 7, 4, 0.44)';
+    ctx.beginPath();
+    ctx.ellipse(sp.x, sp.y + 6 * s, 24 * s, 11 * s, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    if (isRam) {
-      // === IRON-PLATED BATTERING RAM (鐵甲衝城車) ===
-      // 4 heavy spoked wheels
-      ctx.fillStyle = '#451a03';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = Math.max(1.6, 2.2 * s);
-      for (const wx of [-14, 12]) {
-        for (const wy of [-9, 9]) {
-          ctx.beginPath();
-          ctx.arc(x + wx * s, y + wy * s, 6.2 * s, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        }
-      }
-      // Protruding iron-capped battering beam
-      ctx.fillStyle = '#78350f';
-      ctx.beginPath();
-      ctx.roundRect(x - 16 * s, y - 5 * s, 44 * s, 10 * s, 4 * s);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#94a3b8';
-      ctx.beginPath();
-      ctx.arc(x + 27 * s, y, 6.5 * s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+    const spriteKey: SpriteKey = isRam ? 'ram' : 'siege_tower';
+    const img = this.atlas.get(spriteKey);
+    const meta = SPRITE_META[spriteKey];
+    let topY = isRam ? y - 34 * s : y - 58 * s;
 
-      // Sloped armored timber roof
-      ctx.fillStyle = '#92400e';
-      ctx.beginPath();
-      ctx.roundRect(x - 20 * s, y - 16 * s, 38 * s, 26 * s, 5 * s);
-      ctx.fill();
-      ctx.stroke();
-      ctx.strokeStyle = '#fbbf24';
-      ctx.lineWidth = Math.max(1.4, 2 * s);
-      ctx.beginPath();
-      ctx.moveTo(x - 18 * s, y - 3 * s);
-      ctx.lineTo(x + 16 * s, y - 3 * s);
-      ctx.stroke();
+    if (img && meta) {
+      const dh = meta.worldHeight * s;
+      const dw = dh * (img.naturalWidth / img.naturalHeight);
+      const ay = meta.anchorY ?? 0.82;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rock);
+      ctx.drawImage(img, -dw / 2, -dh * ay, dw, dh);
+      ctx.restore();
+      topY = y - dh * ay - 6 * s;
     } else {
-      // === MOBILE SIEGE TOWER (井闌箭塔車) ===
-      ctx.fillStyle = '#451a03';
+      ctx.fillStyle = '#78350f';
       ctx.strokeStyle = INK;
       ctx.lineWidth = Math.max(1.6, 2.2 * s);
-      for (const wx of [-12, 12]) {
-        ctx.beginPath();
-        ctx.arc(x + wx * s, y + 8 * s, 6 * s, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-      }
-      // Tall wooden tower frame
-      ctx.fillStyle = '#78350f';
       ctx.beginPath();
-      ctx.roundRect(x - 16 * s, y - 30 * s, 32 * s, 38 * s, 4 * s);
+      ctx.roundRect(x - 18 * s, y - 22 * s, 36 * s, 26 * s, 4 * s);
       ctx.fill();
       ctx.stroke();
-      // Top archer platform + crenellations
-      ctx.fillStyle = '#b45309';
+    }
+
+    // Hit flash spark
+    if (u.hitFlash > 0.35) {
+      ctx.fillStyle = `rgba(255, 250, 235, ${u.hitFlash * 0.48})`;
       ctx.beginPath();
-      ctx.roundRect(x - 20 * s, y - 37 * s, 40 * s, 11 * s, 3 * s);
+      ctx.arc(x, y - 16 * s, 22 * s, 0, Math.PI * 2);
       ctx.fill();
-      ctx.stroke();
-      // Green/gold faction pennant
-      ctx.fillStyle = '#22c55e';
-      ctx.beginPath();
-      ctx.moveTo(x, y - 37 * s);
-      ctx.lineTo(x, y - 50 * s);
-      ctx.lineTo(x + 13 * s, y - 45 * s);
-      ctx.lineTo(x, y - 40 * s);
-      ctx.fill();
-      ctx.stroke();
     }
 
     // Nameplate & HP bar
-    const topY = isRam ? y - 24 * s : y - 52 * s;
-    const bw = 46 * s;
+    const bw = 50 * s;
     const bh = 5.5 * s;
     ctx.fillStyle = 'rgba(15, 12, 8, 0.88)';
     ctx.fillRect(x - bw / 2 - 1, topY - 1, bw + 2, bh + 2);
@@ -2297,7 +2519,7 @@ export class BattlefieldRenderer {
     ctx.textAlign = 'center';
     ctx.strokeStyle = INK;
     ctx.lineWidth = 2.6;
-    const lbl = isRam ? '🪵 衝城車' : '🗼 井闌車';
+    const lbl = isRam ? '衝城車' : '井闌車';
     ctx.strokeText(lbl, x, topY - 6 * s);
     ctx.fillStyle = '#fef08a';
     ctx.fillText(lbl, x, topY - 6 * s);
