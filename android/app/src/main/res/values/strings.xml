@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">三國破陣錄</string>
+    <string name="title_activity_main">三國破陣錄</string>
+    <string name="package_name">com.threekingdoms.offense</string>
+    <string name="custom_url_scheme">com.threekingdoms.offense</string>
+</resources>
