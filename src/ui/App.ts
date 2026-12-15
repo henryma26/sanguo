@@ -2,7 +2,18 @@ import { SPRITE_DATA_URLS, type SpriteKey } from '../assets/spriteData';
 import { buildUnificationFinaleStages, PHASE1_STAGES } from '../data/campaign';
 import { FACTIONS, getFactionInfo } from '../data/factions';
 import { OUTPOST_DEFS, OUTPOST_LIST, SIEGE_LIST } from '../data/outposts';
-import { DECREES, FORMATIONS, PLAYABLE_HERO_LIST, STRATEGIST_LIST, TACTICS, TROOP_TECH, UNITS } from '../data/units';
+import {
+  DECREES,
+  DIFFICULTIES,
+  FORMATIONS,
+  getActiveHeroBonds,
+  HERO_BONDS,
+  PLAYABLE_HERO_LIST,
+  STRATEGIST_LIST,
+  TACTICS,
+  TROOP_TECH,
+  UNITS,
+} from '../data/units';
 import { SoundEngine } from '../engine/audio';
 import { GameEngine } from '../engine/GameEngine';
 import { BattlefieldRenderer } from '../engine/Renderer';
@@ -11,6 +22,7 @@ import { type GachaPullResult, PlayerProgressStore } from '../state/PlayerProgre
 import type {
   CoreTroopKind,
   DecreeId,
+  DifficultyId,
   FactionId,
   FormationId,
   GameSnapshot,
@@ -20,6 +32,7 @@ import type {
   OutpostKind,
   StageDefinition,
   TacticId,
+  TroopBranchId,
   UnitKind,
   Vec2,
 } from '../types';
@@ -68,6 +81,9 @@ export class ThreeKingdomsApp {
   private enemyCampEl!: HTMLElement;
   private enemyCampFillEl!: HTMLElement;
   private captureBadgeEl!: HTMLElement;
+  private terrainBadgeEl!: HTMLElement;
+  private bondBadgeEl!: HTMLElement;
+  private beaconBadgeEl!: HTMLElement;
   private windBadgeEl!: HTMLElement;
   private aiStanceBadgeEl!: HTMLElement;
   private eventToastEl!: HTMLElement;
@@ -156,7 +172,10 @@ export class ThreeKingdomsApp {
                 ${SVG_DRAGON_HEAD.replace('class="dragon-head-svg"', 'class="dragon-head-svg right"')}
               </div>
               <div class="hud-pills-row">
+                <span class="hud-terrain-pill" id="hud-terrain">普通・地形</span>
                 <span class="shield-pill" id="hud-capture">⚑ 糧倉:中立</span>
+                <span class="beacon-pill hidden" id="hud-beacon">🔥 烽火援軍</span>
+                <span class="hud-bond-pill hidden" id="hud-bond">🍑 羈絆</span>
                 <span class="ai-stance-pill" id="hud-ai-stance">🧠 敵帥: 偵察布陣</span>
                 <span class="wind-pill hidden" id="hud-wind">🌬 東風起</span>
               </div>
@@ -228,6 +247,9 @@ export class ThreeKingdomsApp {
     this.enemyCampEl = this.root.querySelector('#hud-ecamp')!;
     this.enemyCampFillEl = this.root.querySelector('#hud-ecamp-fill')!;
     this.captureBadgeEl = this.root.querySelector('#hud-capture')!;
+    this.terrainBadgeEl = this.root.querySelector('#hud-terrain')!;
+    this.bondBadgeEl = this.root.querySelector('#hud-bond')!;
+    this.beaconBadgeEl = this.root.querySelector('#hud-beacon')!;
     this.windBadgeEl = this.root.querySelector('#hud-wind')!;
     this.aiStanceBadgeEl = this.root.querySelector('#hud-ai-stance')!;
     this.eventToastEl = this.root.querySelector('#battle-event-toast')!;
@@ -578,7 +600,11 @@ export class ThreeKingdomsApp {
       else if (e.key === '6') this.engine.onUnitCardClicked('siege_tower');
       else if (e.key === ' ') {
         e.preventDefault();
-        this.engine.armHeroAction('dash');
+        if (this.engine.activeDuel) {
+          this.engine.triggerDuelClash();
+        } else {
+          this.engine.armHeroAction('dash');
+        }
       } else if (e.key.toLowerCase() === 'q' && heroes[0]) this.engine.onUnitCardClicked(heroes[0]);
       else if (e.key.toLowerCase() === 'w' && heroes[1]) this.engine.onUnitCardClicked(heroes[1]);
       else if (e.key.toLowerCase() === 'e' && tactics[0]) this.engine.armTactic(tactics[0]);
@@ -627,6 +653,7 @@ export class ThreeKingdomsApp {
     const p1Cleared = this.store.getPhase1ClearedCount();
     const threeKingdomsDone = this.store.isThreeKingdomsAchieved();
     const totalStars = this.store.getTotalStars();
+    const diffCfg = DIFFICULTIES[st.selectedDifficulty];
     const orientLabels: Record<OrientationMode, string> = {
       auto: '螢幕:自動',
       portrait: '螢幕:直屏',
@@ -642,6 +669,7 @@ export class ThreeKingdomsApp {
 
     const pinsHtml = PHASE1_STAGES.map((stage) => {
       const stars = st.clearedStages[stage.id] ?? 0;
+      const shuraCleared = Boolean(st.shuraClearedStages[stage.id]);
       const unlocked = this.store.isStageUnlocked(stage);
       const dimmed = this.factionFilter !== 'all' && this.factionFilter !== stage.faction;
       const fInfo = getFactionInfo(stage.faction);
@@ -653,8 +681,9 @@ export class ThreeKingdomsApp {
           data-stage-id="${stage.id}"
           ${unlocked ? '' : 'disabled'}
         >
-          <div class="pin-crest ${stage.faction} ${isNext ? 'pulse' : ''}">
+          <div class="pin-crest ${stage.faction} ${isNext ? 'pulse' : ''}" style="position:relative;">
             ${unlocked ? `${fInfo.shortName}${stage.stageNumber}` : '🔒'}
+            ${shuraCleared ? '<span class="pin-shura-badge">🔥修羅</span>' : ''}
           </div>
           <div class="pin-label">${stage.title}</div>
           ${stars > 0 ? `<div class="pin-stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>` : ''}
@@ -667,6 +696,7 @@ export class ThreeKingdomsApp {
       finalePinsHtml = finaleStages
         .map((stage) => {
           const stars = st.clearedStages[stage.id] ?? 0;
+          const shuraCleared = Boolean(st.shuraClearedStages[stage.id]);
           const unlocked = this.store.isStageUnlocked(stage);
           return `
             <button
@@ -675,7 +705,10 @@ export class ThreeKingdomsApp {
               data-finale-id="${stage.id}"
               ${unlocked ? '' : 'disabled'}
             >
-              <div class="pin-crest finale ${unlocked && stars === 0 ? 'pulse' : ''}">👑</div>
+              <div class="pin-crest finale ${unlocked && stars === 0 ? 'pulse' : ''}" style="position:relative;">
+                👑
+                ${shuraCleared ? '<span class="pin-shura-badge">🔥修羅</span>' : ''}
+              </div>
               <div class="pin-label">${stage.title}</div>
               ${stars > 0 ? `<div class="pin-stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>` : ''}
             </button>
@@ -702,9 +735,10 @@ export class ThreeKingdomsApp {
 
           <header class="world-top-bar">
             <div class="world-title-group">
-              <div class="world-brand">⚔ 三國破陣錄 v3.3 HD${st.unifiedChampion ? `・👑${getFactionInfo(st.unifiedChampion).name}一統天下` : ''}</div>
+              <div class="world-brand">⚔ 三國破陣錄 v4.0${st.unifiedChampion ? `・👑${getFactionInfo(st.unifiedChampion).name}一統天下` : ''}</div>
             </div>
             <div class="world-resources">
+              <div class="wood-plaque" style="border-color:${diffCfg.color};color:${diffCfg.color};" title="當前難度（點選關卡可切換）">🔥 ${diffCfg.badge}</div>
               <div class="wood-plaque" title="軍功">🏅 軍功 ${st.merit}</div>
               <div class="wood-plaque" title="虎符">🐯 虎符 ${st.tallies}</div>
               <div class="wood-plaque" title="總星數">★ ${totalStars}/27</div>
@@ -814,21 +848,61 @@ export class ThreeKingdomsApp {
       const stage = this.selectedStage;
       const fInfo = getFactionInfo(stage.faction);
       const heroes = st.equippedHeroes[stage.faction];
+      const activeBonds = getActiveHeroBonds(heroes);
       const tactics = st.equippedTactics;
       const form = FORMATIONS[st.selectedFormation];
       const bestStars = st.clearedStages[stage.id] ?? 0;
+      const shuraCleared = Boolean(st.shuraClearedStages[stage.id]);
+      const diffCfg = DIFFICULTIES[st.selectedDifficulty];
+      const diffMerit = Math.round(stage.meritReward * diffCfg.meritMult);
+      const diffTally = stage.tallyReward + diffCfg.bonusTally;
+
+      const diffPickerHtml = (['normal', 'hard', 'shura'] as DifficultyId[])
+        .map((did) => {
+          const dc = DIFFICULTIES[did];
+          const active = st.selectedDifficulty === did;
+          const bonusTxt =
+            did === 'normal' ? '標準 1.0× 軍功' : did === 'hard' ? '軍功 +35%｜+1 虎符' : '軍功 +80%｜+2 虎符';
+          return `
+            <button class="diff-btn ${active ? 'active' : ''}" style="--diff-color:${dc.color}" data-pick-diff="${did}">
+              <span class="diff-btn-title" style="color:${dc.color}">${did === 'shura' ? '🔥 ' : did === 'hard' ? '⚔ ' : '🛡 '}${dc.badge}</span>
+              <span class="diff-btn-sub">${bonusTxt}</span>
+            </button>
+          `;
+        })
+        .join('');
+
+      const bondsHtml =
+        activeBonds.length > 0
+          ? `<div class="bond-banner">
+              ${activeBonds
+                .map(
+                  (b) =>
+                    `<span class="bond-pill" style="--bond-color:${b.color}" title="${b.summary}">${b.icon} 羈絆【${b.name}】：${b.summary}</span>`
+                )
+                .join('')}
+            </div>`
+          : '';
 
       this.worldModalCardEl.innerHTML = `
         <div class="modal-header">
           <div>
             <div class="modal-kicker">${stage.subtitle}・${stage.enemyFactionName}</div>
-            <h2 class="modal-title">《${stage.title}》</h2>
+            <h2 class="modal-title">《${stage.title}》${shuraCleared ? ' <span style="font-size:12px;color:#f87171;">🔥修羅已破</span>' : ''}</h2>
           </div>
           <button class="close-x-btn" id="modal-close-x">×</button>
         </div>
 
-        <div class="gimmick-pill">🎯 本關專屬機關：${stage.gimmickLabel}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:4px;">
+          <div class="terrain-pill-tag">🗺 地形：${stage.terrainLabel}</div>
+          <div class="gimmick-pill" style="margin-bottom:6px;">🎯 機關：${stage.gimmickLabel}</div>
+        </div>
         <p class="modal-desc">${stage.briefing}</p>
+
+        <div class="section-title">⚔ 選擇戰場難度（${diffCfg.desc}）</div>
+        <div class="diff-picker-row">${diffPickerHtml}</div>
+
+        ${bondsHtml}
 
         <div class="panel-grid-2">
           <div class="sub-card">
@@ -837,7 +911,7 @@ export class ThreeKingdomsApp {
               ${stage.enemyHeroPool.map((ek) => `<span class="wood-plaque" style="font-size:11.5px;padding:3px 8px;">${UNITS[ek].name}</span>`).join('')}
             </div>
             <div style="font-size:11.5px;color:var(--text-muted);margin-top:4px;">
-              首次通關：<strong style="color:#fde047">+${stage.meritReward} 軍功・+${stage.tallyReward} 虎符</strong>
+              ${diffCfg.badge}首次通關：<strong style="color:#fde047">+${diffMerit} 軍功・+${diffTally} 虎符</strong>
               ${bestStars > 0 ? `<br/>歷史最佳：${'★'.repeat(bestStars)}${'☆'.repeat(3 - bestStars)}` : ''}
             </div>
           </div>
@@ -861,11 +935,17 @@ export class ThreeKingdomsApp {
 
         <div style="display:grid;grid-template-columns:1fr 2fr;gap:8px;">
           <button class="secondary-btn" style="margin-top:0" id="btn-pre-edit-loadout">⚙ 換武將／智將奇謀</button>
-          <button class="primary-btn gold" id="btn-launch-battle">⚔ 擊鼓出征！進入戰場</button>
+          <button class="primary-btn gold" id="btn-launch-battle">⚔ 以【${diffCfg.badge}】難度出征！</button>
         </div>
       `;
 
       this.worldModalCardEl.querySelector('#modal-close-x')?.addEventListener('click', () => this.closeWorldModal());
+      this.worldModalCardEl.querySelectorAll<HTMLButtonElement>('[data-pick-diff]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.store.setDifficulty(b.dataset.pickDiff as DifficultyId);
+          this.sound.playDeploy(false);
+        });
+      });
       this.worldModalCardEl.querySelector('#btn-pre-edit-loadout')?.addEventListener('click', () => this.openWorldModal('loadout'));
       this.worldModalCardEl.querySelector('#btn-launch-battle')?.addEventListener('click', () => this.launchBattle(stage));
       return;
@@ -876,29 +956,59 @@ export class ThreeKingdomsApp {
         .map((kind) => {
           const tech = TROOP_TECH[kind];
           const lv = st.troopLevels[kind];
-          const isElite = st.troopElites[kind];
+          const activeBranch = st.troopBranches[kind];
+          const unlockedList = st.unlockedBranches[kind] ?? [];
           const nextCost = lv < 5 ? tech.levelCosts[lv - 1] : null;
           const bonusPct = (lv - 1) * 11;
+          const displayTitle = activeBranch ? `★ ${tech.branches[activeBranch].name}` : tech.name;
+
+          const branchesHtml = (['a', 'b'] as TroopBranchId[])
+            .map((bid) => {
+              const spec = tech.branches[bid];
+              const isUnlocked = unlockedList.includes(bid);
+              const isActive = activeBranch === bid;
+              const canUnlock = !isUnlocked && lv >= 2 && st.merit >= spec.costMerit;
+              const disabled = !isUnlocked && !canUnlock;
+              const statusTag = isActive
+                ? '✓ 啟用中'
+                : isUnlocked
+                  ? '點擊切換'
+                  : lv < 2
+                    ? 'Lv.2解鎖'
+                    : `${spec.costMerit}功`;
+              return `
+                <button
+                  class="branch-btn ${isActive ? 'active' : ''}"
+                  data-branch-kind="${kind}"
+                  data-branch-id="${bid}"
+                  ${disabled ? 'disabled' : ''}
+                >
+                  <div class="branch-head">
+                    <span>${spec.icon} ${spec.name}</span>
+                    <span style="color:${isActive ? '#86efac' : '#fde047'};font-size:10px;">${statusTag}</span>
+                  </div>
+                  <div class="branch-desc">${spec.desc}</div>
+                </button>
+              `;
+            })
+            .join('');
+
           return `
-            <div class="sub-card ${isElite ? 'active-choice' : ''}">
+            <div class="sub-card ${activeBranch ? 'active-choice' : ''}">
               <div class="sub-card-head">
                 <img class="mini-avatar" src="${SPRITE_DATA_URLS[`portrait_${kind}` as SpriteKey]}" />
-                <div>
+                <div style="flex:1;">
                   <div style="font-weight:900;font-size:14px;color:#fef08a;">
-                    ${isElite ? `★ ${tech.eliteName}` : tech.name} <span style="color:#86efac;font-size:12px;">Lv.${lv}/5</span>
+                    ${displayTitle} <span style="color:#86efac;font-size:12px;">Lv.${lv}/5</span>
                   </div>
-                  <div style="font-size:11px;color:var(--text-muted);">全屬性 +${bonusPct}%</div>
+                  <div style="font-size:11px;color:var(--text-muted);">基礎全屬性 +${bonusPct}%</div>
                 </div>
-              </div>
-              <div style="font-size:11px;color:#e7dec8;line-height:1.4;">${tech.eliteDesc}</div>
-              <div style="display:flex;gap:6px;margin-top:auto;">
-                <button class="wood-btn" style="flex:1" data-upgrade-troop="${kind}" ${nextCost === null || st.merit < nextCost ? 'disabled' : ''}>
+                <button class="wood-btn" style="padding:5px 10px;" data-upgrade-troop="${kind}" ${nextCost === null || st.merit < nextCost ? 'disabled' : ''}>
                   ${nextCost === null ? '已滿級' : `升級 (${nextCost}功)`}
                 </button>
-                <button class="wood-btn ${isElite ? 'active' : ''}" style="flex:1" data-unlock-elite="${kind}" ${isElite || lv < 2 || st.merit < tech.eliteCostMerit ? 'disabled' : ''}>
-                  ${isElite ? '✓ 已轉職' : lv < 2 ? 'Lv.2轉職' : `轉職 (${tech.eliteCostMerit})`}
-                </button>
               </div>
+              <div style="font-size:10.5px;color:#fde047;margin-top:2px;">⚔ 二選一精銳分支（Lv.2 起可轉職，解鎖後隨時免費切換）：</div>
+              <div class="branch-row">${branchesHtml}</div>
             </div>
           `;
         })
@@ -924,15 +1034,15 @@ export class ThreeKingdomsApp {
       this.worldModalCardEl.innerHTML = `
         <div class="modal-header">
           <div>
-            <div class="modal-kicker">軍政強化・全陣營共享科技</div>
-            <h2 class="modal-title">⚒ 兵種技能樹與戰場陣式</h2>
+            <div class="modal-kicker">軍政強化・Kingdom Rush 式雙分支轉職・全陣營共享</div>
+            <h2 class="modal-title">⚒ 兵種雙分支科技與戰場陣式</h2>
           </div>
           <div style="display:flex;align-items:center;gap:8px;">
             <span class="wood-plaque">🏅 軍功 ${st.merit}</span>
             <button class="close-x-btn" id="modal-close-x">×</button>
           </div>
         </div>
-        <div class="section-title">四大兵種進階（Lv.2 解鎖精銳兵種轉職）</div>
+        <div class="section-title">四大兵種進階（先升至 Lv.2，再揀選專屬精銳流派！）</div>
         <div class="panel-grid-2">${troopsHtml}</div>
         <div class="section-title">三大古代戰陣</div>
         <div class="panel-grid-3">${formationsHtml}</div>
@@ -944,9 +1054,11 @@ export class ThreeKingdomsApp {
           if (this.store.upgradeTroop(b.dataset.upgradeTroop as CoreTroopKind)) this.sound.playDeploy(false);
         });
       });
-      this.worldModalCardEl.querySelectorAll<HTMLButtonElement>('[data-unlock-elite]').forEach((b) => {
+      this.worldModalCardEl.querySelectorAll<HTMLButtonElement>('[data-branch-kind]').forEach((b) => {
         b.addEventListener('click', () => {
-          if (this.store.unlockTroopElite(b.dataset.unlockElite as CoreTroopKind)) this.sound.playHorn();
+          const k = b.dataset.branchKind as CoreTroopKind;
+          const bid = b.dataset.branchId as TroopBranchId;
+          if (this.store.unlockOrSelectTroopBranch(k, bid)) this.sound.playHorn();
         });
       });
       this.worldModalCardEl.querySelectorAll<HTMLButtonElement>('[data-pick-formation]').forEach((b) => {
@@ -1064,6 +1176,7 @@ export class ThreeKingdomsApp {
     if (this.activeModal === 'loadout') {
       const f = st.activeFaction;
       const equipped = st.equippedHeroes[f];
+      const activeBonds = getActiveHeroBonds(equipped);
       const eqTactics = st.equippedTactics;
 
       const stratCards = STRATEGIST_LIST.map((tid) => {
@@ -1093,6 +1206,26 @@ export class ThreeKingdomsApp {
       const fTabs = FACTIONS.map(
         (fi) => `<button class="wood-btn ${fi.id === f ? 'active' : ''}" data-loadout-faction="${fi.id}">${fi.name}武將</button>`
       ).join('');
+
+      const activeBondBannerHtml =
+        activeBonds.length > 0
+          ? `<div class="bond-banner">
+              ${activeBonds
+                .map(
+                  (b) =>
+                    `<span class="bond-pill" style="--bond-color:${b.color}">${b.icon} 已激活羈絆【${b.name}】：${b.summary}</span>`
+                )
+                .join('')}
+            </div>`
+          : `<div style="font-size:11px;color:#cbd5e1;margin-bottom:8px;">💡 搭配指定名將可激活強力【三國羈絆】！</div>`;
+
+      const bondLegendHtml = HERO_BONDS.map((b) => {
+        const isActive = activeBonds.some((ab) => ab.id === b.id);
+        const pairNames = b.anySecondHero
+          ? `${UNITS[b.heroes[0]].name}＋任意武將`
+          : b.heroes.map((h) => UNITS[h].name).join('＋');
+        return `<span class="bond-pill" style="--bond-color:${isActive ? b.color : 'rgba(217,164,65,0.35)'};opacity:${isActive ? '1' : '0.72'}" title="${b.summary}">${b.icon} ${b.name}（${pairNames}）</span>`;
+      }).join('');
 
       const heroCards = PLAYABLE_HERO_LIST.map((h) => {
         const def = UNITS[h];
@@ -1128,8 +1261,8 @@ export class ThreeKingdomsApp {
       this.worldModalCardEl.innerHTML = `
         <div class="modal-header">
           <div>
-            <div class="modal-kicker">智將被動光環＋奇謀 Combo（試下 ⛓鐵索連環 ＋ 🔥火計連營！）</div>
-            <h2 class="modal-title">🛡 武將與智將出征編隊</h2>
+            <div class="modal-kicker">智將被動光環＋名將羈絆＋奇謀 Combo（試下 ⛓鐵索連環 ＋ 🔥火計連營！）</div>
+            <h2 class="modal-title">🛡 武將羈絆與智將出征編隊</h2>
           </div>
           <div style="display:flex;align-items:center;gap:8px;">
             <span class="wood-plaque">🏅 軍功 ${st.merit}</span>
@@ -1138,8 +1271,10 @@ export class ThreeKingdomsApp {
         </div>
         <div class="section-title">📜 智將奇謀配置（帶 2 位智將上陣，享雙被動光環！）</div>
         <div class="panel-grid-2">${stratCards}</div>
-        <div class="section-title">⚔ 各國出戰武將配置（每國任選 2 名已招募名將）</div>
+        <div class="section-title">⚔ 各國出戰武將配置與三國名將羈絆</div>
         <div style="display:flex;gap:6px;margin-bottom:8px;">${fTabs}</div>
+        ${activeBondBannerHtml}
+        <div class="bond-banner" style="margin-bottom:8px;">${bondLegendHtml}</div>
         <div class="panel-grid-2">${heroCards}</div>
       `;
 
@@ -1290,14 +1425,16 @@ export class ThreeKingdomsApp {
     for (const kind of stage.availableUnits) {
       const def = UNITS[kind];
       const portraitUrl = SPRITE_DATA_URLS[`portrait_${kind}` as SpriteKey];
-      const isElite = st.troopElites[kind];
-      const displayName = isElite ? TROOP_TECH[kind].eliteName.slice(0, 2) : def.name;
+      const activeBranch = st.troopBranches[kind];
+      const branchSpec = activeBranch ? TROOP_TECH[kind].branches[activeBranch] : null;
+      const displayName = branchSpec ? branchSpec.name.slice(0, 2) : def.name;
       const btn = document.createElement('button');
       btn.className = 'medal-btn';
+      btn.title = branchSpec ? `${branchSpec.icon} ${branchSpec.name}：${branchSpec.desc}` : def.description;
       btn.innerHTML = `
         <div class="portrait-ring" style="background:radial-gradient(circle at 35% 30%, ${def.accentColor}55, ${def.color} 88%)">
           <img class="portrait-img" src="${portraitUrl}" alt="${def.name}" draggable="false" />
-          <span class="corner-badge">×${def.squadSize}</span>
+          <span class="corner-badge">${branchSpec ? branchSpec.icon : `×${def.squadSize}`}</span>
         </div>
         <div class="medal-caption">${displayName} <span class="medal-cost">${def.cost}</span></div>
       `;
@@ -1392,6 +1529,31 @@ export class ThreeKingdomsApp {
     const ePct = Math.max(0, Math.min(100, (snap.enemyCampHp / snap.enemyCampMaxHp) * 100));
     this.enemyCampFillEl.style.width = `${ePct}%`;
     this.enemyCampEl.textContent = `敵營 ${Math.round(ePct)}% (${snap.enemyCampHp})`;
+
+    // v4.0 Difficulty + Terrain Archetype Pill
+    const diffCfg = DIFFICULTIES[snap.difficulty];
+    this.terrainBadgeEl.textContent = `${diffCfg.badge}・${snap.terrainLabel.split('（')[0]}`;
+    this.terrainBadgeEl.className = `hud-terrain-pill ${snap.difficulty}`;
+
+    // v4.0 Active Hero Bonds Pill
+    if (snap.activeBonds.length > 0) {
+      this.bondBadgeEl.textContent = snap.activeBonds.map((b) => `${b.icon}${b.name}`).join('・');
+      this.bondBadgeEl.title = snap.activeBonds.map((b) => `${b.name}：${b.summary}`).join('\n');
+      this.bondBadgeEl.classList.remove('hidden');
+    } else {
+      this.bondBadgeEl.classList.add('hidden');
+    }
+
+    // v4.0 Enemy Beacon Countdown / Fortress Outer Gate Pill
+    if (snap.beaconCountdown !== null) {
+      this.beaconBadgeEl.textContent = `🔥 烽火援軍 ${snap.beaconCountdown}s`;
+      this.beaconBadgeEl.classList.remove('hidden');
+    } else if (snap.outerGateHp > 0) {
+      this.beaconBadgeEl.textContent = `🏯 外城巨門 ${snap.outerGateHp}/${snap.outerGateMaxHp}`;
+      this.beaconBadgeEl.classList.remove('hidden');
+    } else {
+      this.beaconBadgeEl.classList.add('hidden');
+    }
 
     // Capture Point(s) summary pill
     const fShort = getFactionInfo(this.engine.stage.faction).shortName;
@@ -1520,7 +1682,7 @@ export class ThreeKingdomsApp {
       }
     }
 
-    // === v3.0 HERO ACTIVE CONTROL STRIP ===
+    // === v3.0 / v4.0 HERO ACTIVE CONTROL & 一騎討 DUEL STRIP ===
     this.renderHeroControlStrip(snap);
 
     // === v3.0 FORWARD BUILD PAD POPOVER MENU ===
@@ -1544,7 +1706,7 @@ export class ThreeKingdomsApp {
     if (snap.status === 'victory' || snap.status === 'defeat') {
       if (snap.status === 'victory' && !this.battleRewardClaimed) {
         this.battleRewardClaimed = true;
-        this.lastRewardSummary = this.store.recordStageVictory(this.engine.stage, snap.stats.stars);
+        this.lastRewardSummary = this.store.recordStageVictory(this.engine.stage, snap.stats.stars, snap.difficulty);
       }
       this.renderResultModal(snap);
       this.resultOverlayEl.classList.remove('hidden');
@@ -1561,6 +1723,7 @@ export class ThreeKingdomsApp {
       return;
     }
     this.heroControlStripEl.classList.remove('hidden');
+    const inActiveDuel = hc.duelRemaining > 0;
     const key = [
       hc.kind,
       Math.floor(hc.hp / 20),
@@ -1570,12 +1733,43 @@ export class ThreeKingdomsApp {
       hc.ultReady ? 'R' : hc.ultCd,
       hc.stance,
       hc.inDuel ? 'D' : '',
+      hc.canChallengeDuel ? `C:${hc.duelOpponentName ?? ''}` : '',
+      inActiveDuel ? `AD:${Math.ceil(hc.duelRemaining)}:${Math.round(hc.duelMomentum)}:${hc.duelClashWindow ? 1 : 0}` : '',
       snap.armedHeroAction ?? '',
     ].join('|');
     if (key === this.lastHeroStripKey) return;
     this.lastHeroStripKey = key;
 
     const portraitUrl = SPRITE_DATA_URLS[`portrait_${hc.kind}` as SpriteKey];
+
+    // v4.0 Active「一騎討」1v1 Hero Duel Bar!
+    if (inActiveDuel) {
+      const momPct = Math.max(0, Math.min(100, Math.round(hc.duelMomentum)));
+      this.heroControlStripEl.innerHTML = `
+        <div class="duel-strip-wrap">
+          <div class="hero-ctrl-id">
+            <img class="hero-ctrl-avatar" src="${portraitUrl}" alt="${hc.name}" draggable="false" />
+            <div class="duel-gauge-box">
+              <div class="duel-gauge-title">
+                <span>⚔ 一騎討 vs ${hc.duelOpponentName ?? '敵將'}</span>
+                <span>${Math.ceil(hc.duelRemaining)}s・氣勢 ${momPct}%</span>
+              </div>
+              <div class="duel-gauge-track">
+                <div class="duel-gauge-fill" style="width:${momPct}%"></div>
+              </div>
+            </div>
+          </div>
+          <button class="duel-clash-btn ${hc.duelClashWindow ? 'flash' : ''}" id="btn-duel-clash">
+            ${hc.duelClashWindow ? '⚡ 破招斬擊！(空白鍵！)' : '⚔ 連擊壓制 (空白鍵)'}
+          </button>
+        </div>
+      `;
+      this.heroControlStripEl.querySelector('#btn-duel-clash')?.addEventListener('click', () => {
+        this.engine?.triggerDuelClash();
+      });
+      return;
+    }
+
     const dashReady = hc.dashCd <= 0;
     const isDashArmed = snap.armedHeroAction === 'dash';
     const isUltArmed = snap.armedHeroAction === 'ult';
@@ -1595,6 +1789,14 @@ export class ThreeKingdomsApp {
         </div>
       </div>
 
+      ${
+        hc.canChallengeDuel
+          ? `<button class="hero-action-btn duel" id="btn-hero-duel" title="向敵方名將發起 1v1「一騎討」！勝者獲 +120 糧草與震懾全軍">
+              ⚔ 單挑 ${hc.duelOpponentName ?? '敵將'}！
+            </button>`
+          : ''
+      }
+
       <button class="hero-action-btn ${isDashArmed ? 'armed' : ''}" id="btn-hero-dash" ${dashReady ? '' : 'disabled'} title="瞬步突進閃避紅圈並斬擊路徑敵人（快捷鍵 Space）">
         💨 ${dashReady ? (isDashArmed ? '點方向突進!' : '突進閃避') : `突進 ${Math.ceil(hc.dashCd)}s`}
       </button>
@@ -1610,6 +1812,9 @@ export class ThreeKingdomsApp {
       </div>
     `;
 
+    this.heroControlStripEl.querySelector('#btn-hero-duel')?.addEventListener('click', () => {
+      this.engine?.startHeroDuel();
+    });
     this.heroControlStripEl.querySelector('#btn-hero-dash')?.addEventListener('click', () => {
       this.engine?.armHeroAction('dash');
     });
@@ -1748,17 +1953,18 @@ export class ThreeKingdomsApp {
     const isCampFallen = snap.defeatReason === 'camp_fallen';
     const starsStr = isWin ? '★'.repeat(snap.stats.stars) + '☆'.repeat(3 - snap.stats.stars) : '☆☆☆';
     const reward = this.lastRewardSummary;
+    const diffCfg = DIFFICULTIES[snap.difficulty];
     const threeKingdomsJustReady = isWin && this.store.isThreeKingdomsAchieved() && !this.store.state.unificationFaction;
     const unifiedDone = isWin && stage.isFinale && stage.finaleIndex === 2;
 
     this.resultCardEl.innerHTML = `
-      <div class="modal-kicker">${unifiedDone ? '👑 大一統帝業告成！' : isWin ? '原野大捷！凱旋而歸' : isCampFallen ? '我方大營失守' : '戰局超時'}</div>
+      <div class="modal-kicker" style="color:${diffCfg.color}">【${diffCfg.name}】・${unifiedDone ? '👑 大一統帝業告成！' : isWin ? '原野大捷！凱旋而歸' : isCampFallen ? '我方大營失守' : '戰局超時'}</div>
       <h2 class="modal-title">${unifiedDone ? `${getFactionInfo(stage.faction).name}・一統天下！` : isWin ? `攻破《${stage.title}》！` : '勝負乃兵家常事'}</h2>
       <div class="stars-row">${starsStr}</div>
       ${
         reward
           ? `<div class="sub-card active-choice" style="text-align:center;margin-bottom:10px;">
-               <div style="font-weight:900;color:#fde047;">戰利品入庫${reward.firstClear ? '（首次通關獎勵！）' : ''}</div>
+               <div style="font-weight:900;color:#fde047;">戰利品入庫（${diffCfg.badge}${reward.firstClear ? '・首次通關！' : ''}）</div>
                <div style="font-size:15px;font-weight:900;color:#bbf7d0;">🏅 +${reward.meritEarned} 軍功　｜　🐯 +${reward.talliesEarned} 虎符</div>
              </div>`
           : ''
@@ -1771,9 +1977,10 @@ export class ThreeKingdomsApp {
              </div>`
           : ''
       }
-      <div class="result-stats">
+      <div class="result-stats" style="grid-template-columns:repeat(4,minmax(0,1fr));">
         <div class="result-stat"><div class="val">${snap.stats.enemyHeroesDefeated}</div><div class="lbl">斬退敵將</div></div>
-        <div class="result-stat"><div class="val">${snap.stats.combosTriggered}</div><div class="lbl">連環火攻COMBO</div></div>
+        <div class="result-stat"><div class="val">${snap.stats.duelsWon}</div><div class="lbl">一騎討勝場</div></div>
+        <div class="result-stat"><div class="val">${snap.stats.combosTriggered}</div><div class="lbl">奇謀COMBO</div></div>
         <div class="result-stat"><div class="val">${snap.timeRemaining}s</div><div class="lbl">剩餘時間</div></div>
       </div>
       <button class="primary-btn gold" id="btn-res-world">🗺 返回大地圖（升級兵種／點將／智將）</button>

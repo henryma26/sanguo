@@ -1,5 +1,5 @@
 import { OUTPOST_DEFS, SIEGE_LIST } from '../data/outposts';
-import { DECREE_LIST, DECREES, FORMATIONS, TACTICS, UNITS } from '../data/units';
+import { DECREE_LIST, DECREES, DIFFICULTIES, FORMATIONS, getActiveHeroBonds, TACTICS, UNITS } from '../data/units';
 import type {
   ActiveZone,
   BattleLoadoutModifiers,
@@ -10,11 +10,14 @@ import type {
   CoreTroopKind,
   DamageType,
   DecreeId,
+  DifficultyConfig,
   EnemyTacticKind,
   EnemyTacticTelegraph,
   FloatingText,
   GameSnapshot,
+  HeroBondDefinition,
   HeroControlSnapshot,
+  HeroDuelState,
   HeroKind,
   HeroStance,
   OutpostKind,
@@ -24,6 +27,8 @@ import type {
   SupplyWagonEntity,
   TacticId,
   TeamSide,
+  TerrainBarrier,
+  TerrainZone,
   TowerEntity,
   UnitEntity,
   UnitKind,
@@ -62,6 +67,8 @@ export class GameEngine {
   public readonly loadout: BattleLoadoutModifiers;
   public readonly activeHeroes: HeroKind[];
   public readonly activeTactics: TacticId[];
+  public readonly activeBonds: HeroBondDefinition[];
+  public readonly diffConfig: DifficultyConfig;
 
   public status: BattleStatus = 'briefing';
   public defeatReason: 'timeout' | 'camp_fallen' | null = null;
@@ -87,9 +94,15 @@ export class GameEngine {
   public effects: VisualEffect[] = [];
   public capturePoints: CapturePointState[] = [];
   public buildPads: BuildPadState[] = [];
+  public terrainZones: TerrainZone[] = [];
   public supplyWagons: SupplyWagonEntity[] = [];
   public rollingLogs: RollingLogEntity[] = [];
   public enemyTelegraphs: EnemyTacticTelegraph[] = [];
+
+  // v4.0 Hero Duel, Fortress Outer Gate, & Enemy Beacon Threat
+  public activeDuel: HeroDuelState | null = null;
+  public outerGateDestroyed = false;
+  public beaconTimer = 75;
 
   // Tactical Depth Systems
   public morale = 50; // 0..100 (>=80 High Morale!)
@@ -100,7 +113,7 @@ export class GameEngine {
   public activeEventBanner: string | null = null;
   public rollingLogWarningTimer = 0;
 
-  // Smart Enemy Commander AI v2.1
+  // Smart Enemy Commander AI v2.1 / v4.0
   public enemyAiStance = '偵察布陣';
   public enemyDesperationTriggered = false;
   public enemyCampShieldTimer = 0;
@@ -119,6 +132,7 @@ export class GameEngine {
     enemyHeroesDefeated: 0,
     towersDestroyed: 0,
     combosTriggered: 0,
+    duelsWon: 0,
     stars: 0,
   };
 
@@ -135,6 +149,8 @@ export class GameEngine {
   private rollingLogTimer = 18;
   private eventBannerTimer = 0;
   private fieldMedicTimer = 3.0;
+  private branchHealTimer = 2.5;
+  private enemyMedicTimer = 2.4;
   private burnTickTimer = 0.6;
   private nextDecreeTime = 36;
   private decreesOfferedCount = 0;
@@ -156,16 +172,24 @@ export class GameEngine {
         : ['guanyu', 'zhangfei'];
     this.loadout = loadout ?? {
       faction: stage.faction,
+      difficulty: 'normal',
       formation: 'yulin',
       equippedHeroes: defaultHeroes,
       equippedTactics: ['fire', 'chain'],
       troopLevels: { shield: 1, spear: 1, cavalry: 1, archer: 1 },
       troopElites: { shield: false, spear: false, cavalry: false, archer: false },
+      troopBranches: {},
       heroStars: { [defaultHeroes[0]]: 1, [defaultHeroes[1]]: 1 },
     };
+    this.diffConfig = DIFFICULTIES[this.loadout.difficulty ?? 'normal'];
     this.activeHeroes = [...this.loadout.equippedHeroes];
     this.activeTactics = [...this.loadout.equippedTactics];
+    this.activeBonds = getActiveHeroBonds(this.loadout.equippedHeroes);
     this.reset(true);
+  }
+
+  public hasBond(id: string): boolean {
+    return this.activeBonds.some((b) => b.id === id);
   }
 
   /** Backward-compatible getter pointing to primary capture point */
@@ -182,10 +206,11 @@ export class GameEngine {
   }
 
   public reset(stayInBriefing = false): void {
+    const diff = this.diffConfig;
     this.status = stayInBriefing ? 'briefing' : 'playing';
     this.defeatReason = null;
-    this.supply = this.stage.startingSupply;
-    this.enemySupply = 95;
+    this.supply = this.stage.startingSupply + (this.hasBond('wei_dominion') ? 65 : 0);
+    this.enemySupply = Math.round(100 * diff.enemySupplyMult);
     this.timeRemaining = this.stage.timeLimitSeconds;
     this.speedMultiplier = 1;
     this.armedDeployKind = null;
@@ -194,18 +219,21 @@ export class GameEngine {
     this.selectedSquadId = null;
     this.selectedBuildPadId = null;
     this.focusedHeroKind = null;
+    this.activeDuel = null;
+    this.outerGateDestroyed = false;
+    this.beaconTimer = this.loadout.difficulty === 'shura' ? 60 : 75;
     this.elapsedTime = 0;
     this.screenShake = 0;
-    this.enemyDecisionTimer = 2.6;
-    this.enemyHeroCooldown = 34;
+    this.enemyDecisionTimer = 2.4 * diff.enemyCooldownMult;
+    this.enemyHeroCooldown = Math.round(34 * diff.enemyCooldownMult);
     this.enemyHeroIndex = 0;
-    this.enemyTacticCooldown = 15;
-    this.enemyWaveCooldown = 22;
+    this.enemyTacticCooldown = Math.round(15 * diff.enemyCooldownMult);
+    this.enemyWaveCooldown = Math.round(21 * diff.enemyCooldownMult);
     this.enemyAiStance = '偵察布陣';
     this.enemyDesperationTriggered = false;
     this.enemyCampShieldTimer = 0;
 
-    this.morale = 55;
+    this.morale = 55 + (this.hasBond('five_tigers') ? 15 : 0);
     this.eastWindActive = this.stage.gimmick === 'chibi_east_wind';
     this.eastWindTimer = this.eastWindActive ? 14 : 12;
     this.pendingDecrees = null;
@@ -216,6 +244,8 @@ export class GameEngine {
     this.rollingLogTimer = 18;
     this.rollingLogWarningTimer = 0;
     this.fieldMedicTimer = 3.0;
+    this.branchHealTimer = 2.5;
+    this.enemyMedicTimer = 2.4;
     this.burnTickTimer = 0.6;
     this.nextDecreeTime = 34;
     this.decreesOfferedCount = 0;
@@ -229,6 +259,12 @@ export class GameEngine {
     this.supplyWagons = [];
     this.rollingLogs = [];
     this.enemyTelegraphs = [];
+
+    this.terrainZones = (this.stage.terrainZones ?? []).map((z) => ({
+      ...z,
+      pos: { ...z.pos },
+      burningTimer: 0,
+    }));
 
     const cpList = this.stage.capturePoints?.length ? this.stage.capturePoints : [this.stage.capturePoint];
     this.capturePoints = cpList.map((cfg) => ({
@@ -245,27 +281,32 @@ export class GameEngine {
       lockDuration: cfg.lockDurationSeconds,
     }));
 
-    this.towers = this.stage.towers.map((t) => ({
-      id: t.id,
-      kind: t.kind,
-      team: t.team,
-      label: t.label,
-      pos: { ...t.pos },
-      hp: t.maxHp,
-      maxHp: t.maxHp,
-      damage: t.damage,
-      attackRange: t.attackRange,
-      attackInterval: t.attackInterval,
-      attackTimer: 0.4,
-      splashRadius: t.splashRadius ?? 0,
-      rewardSupply: t.rewardSupply,
-      isWood: Boolean(t.isWood),
-      alive: true,
-      hitFlash: 0,
-      stunTimer: 0,
-      burnTimer: 0,
-      fireAnim: 0,
-    }));
+    this.towers = this.stage.towers.map((t) => {
+      const isEnemy = t.team === 'enemy';
+      const scaledHp = isEnemy ? Math.round(t.maxHp * diff.enemyHpMult) : t.maxHp;
+      const scaledDmg = isEnemy ? Math.round(t.damage * diff.enemyDmgMult) : t.damage;
+      return {
+        id: t.id,
+        kind: t.kind,
+        team: t.team,
+        label: t.label,
+        pos: { ...t.pos },
+        hp: scaledHp,
+        maxHp: scaledHp,
+        damage: scaledDmg,
+        attackRange: t.attackRange,
+        attackInterval: t.attackInterval,
+        attackTimer: 0.4,
+        splashRadius: t.splashRadius ?? 0,
+        rewardSupply: t.rewardSupply,
+        isWood: Boolean(t.isWood),
+        alive: true,
+        hitFlash: 0,
+        stunTimer: 0,
+        burnTimer: 0,
+        fireAnim: 0,
+      };
+    });
 
     this.buildPads = (this.stage.buildPads ?? []).map((cfg) => ({
       id: cfg.id,
@@ -295,23 +336,36 @@ export class GameEngine {
       enemyHeroesDefeated: 0,
       towersDestroyed: 0,
       combosTriggered: 0,
+      duelsWon: 0,
       stars: 0,
     };
 
     this.emitSnapshot();
   }
 
+  public isBarrierSolid(b: TerrainBarrier): boolean {
+    if (b.opensWithGate && this.outerGateDestroyed) return false;
+    return true;
+  }
+
   public getDeployMaxU(): number {
     const owned = this.capturePoints.filter((cp) => cp.owner === 'player');
-    if (owned.length === 0) return this.stage.baseDeployMaxU;
-    if (this.capturePoints.length >= 2 && owned.length === this.capturePoints.length) {
-      return 620; // Controlling BOTH granaries pushes deploy line deeply forward!
+    let maxU = this.stage.baseDeployMaxU;
+    if (owned.length > 0) {
+      if (this.capturePoints.length >= 2 && owned.length === this.capturePoints.length) {
+        maxU = 620;
+      } else {
+        maxU = Math.max(...owned.map((cp) => cp.expandedDeployMaxU));
+      }
     }
-    return Math.max(...owned.map((cp) => cp.expandedDeployMaxU));
+    if (this.stage.terrainArchetype === 'fortress_gate' && !this.outerGateDestroyed) {
+      maxU = Math.min(maxU, 545);
+    }
+    return maxU;
   }
 
   public getPlayerSupplyRate(): number {
-    let rate = this.stage.supplyPerSecond;
+    let rate = this.stage.supplyPerSecond * this.diffConfig.playerSupplyMult;
     if (this.hasTacticPassive('thunder')) rate += 1.4; // Zhuge Liang 木牛流馬 passive!
     if (this.hasDecree('supply_surge')) rate += 2.5;
     for (const cp of this.capturePoints) {
@@ -528,7 +582,9 @@ export class GameEngine {
       pos: { ...pad.pos },
       hp: def.maxHp,
       maxHp: def.maxHp,
-      damage: kind === 'arrow_tower' ? 24 : kind === 'catapult' ? 56 : 0,
+      damage: Math.round(
+        (kind === 'arrow_tower' ? 24 : kind === 'catapult' ? 56 : 0) * (this.hasBond('wei_dominion') ? 1.25 : 1)
+      ),
       attackRange: kind === 'arrow_tower' ? 225 : kind === 'catapult' ? 355 : 0,
       attackInterval: kind === 'arrow_tower' ? 0.78 : kind === 'catapult' ? 3.2 : 99,
       attackTimer: 0.4,
@@ -812,7 +868,215 @@ export class GameEngine {
   }
 
   public isHeroInDuel(hero: UnitEntity): boolean {
+    if (this.activeDuel && this.activeDuel.playerHeroId === hero.id) return true;
     return this.units.some((e) => e.isEnemy && e.isHero && e.hp > 0 && dist(hero.pos, e.pos) <= 85);
+  }
+
+  public findDuelOpponent(hero: UnitEntity): UnitEntity | null {
+    if (this.activeDuel) return null;
+    let best: UnitEntity | null = null;
+    let bestD = 170;
+    for (const e of this.units) {
+      if (!e.isEnemy || !e.isHero || e.hp <= 0) continue;
+      const d = dist(hero.pos, e.pos);
+      if (d <= bestD) {
+        bestD = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  /** Initiate dramatic 1v1 三國一騎討 duel between focused Hero and nearby Enemy Boss! */
+  public startHeroDuel(): boolean {
+    if (this.status !== 'playing' || this.activeDuel) return false;
+    const hero = this.getFocusedHero();
+    if (!hero) return false;
+    const enemy = this.findDuelOpponent(hero);
+    if (!enemy) return false;
+
+    const center = this.clampOutOfObstacles(
+      { u: (hero.pos.u + enemy.pos.u) * 0.5, v: (hero.pos.v + enemy.pos.v) * 0.5 },
+      28
+    );
+    hero.pos = this.clampOutOfObstacles({ u: center.u - 24, v: center.v }, 16);
+    enemy.pos = this.clampOutOfObstacles({ u: center.u + 24, v: center.v }, 16);
+    hero.orderPos = null;
+    enemy.orderPos = null;
+    hero.stunTimer = 0;
+    enemy.stunTimer = 0;
+    hero.hp = Math.min(hero.maxHp, hero.hp + Math.round(hero.maxHp * 0.1));
+
+    this.activeDuel = {
+      playerHeroId: hero.id,
+      enemyHeroId: enemy.id,
+      center,
+      radius: 76,
+      remaining: 6.5,
+      duration: 6.5,
+      momentum: 50,
+      clashWindowTimer: 0,
+      nextClashTimer: 1.15,
+      clashCount: 0,
+    };
+
+    // Push non-dueling troops gently outside the Golden Duel Ring!
+    for (const u of this.units) {
+      if (u.id === hero.id || u.id === enemy.id || u.hp <= 0) continue;
+      const d = dist(u.pos, center);
+      if (d < 84) {
+        const ang = d < 1 ? (u.isEnemy ? 0 : Math.PI) : Math.atan2(u.pos.v - center.v, u.pos.u - center.u);
+        u.pos = this.clampOutOfObstacles({ u: center.u + Math.cos(ang) * 92, v: center.v + Math.sin(ang) * 92 }, 14);
+      }
+    }
+
+    this.sound.playHorn();
+    this.screenShake = Math.max(this.screenShake, 8);
+    this.showEventBanner(`⚔ 一騎討開啟！【${UNITS[hero.kind].name}】vs【${UNITS[enemy.kind].name}】！看準金光按【破招斬擊】！`, 4.2);
+    this.effects.push({
+      id: this.nextId++,
+      kind: 'duel_clash',
+      pos: { ...center },
+      radius: 95,
+      color: '#facc15',
+      age: 0,
+      duration: 0.7,
+    });
+    this.emitSnapshot();
+    return true;
+  }
+
+  /** Player QTE strike/parry during active Hero Duel! */
+  public triggerDuelClash(): boolean {
+    const duel = this.activeDuel;
+    if (!duel || this.status !== 'playing') return false;
+    const hero = this.units.find((u) => u.id === duel.playerHeroId && u.hp > 0);
+    const enemy = this.units.find((u) => u.id === duel.enemyHeroId && u.hp > 0);
+    if (!hero || !enemy) return false;
+
+    if (duel.clashWindowTimer > 0) {
+      duel.clashWindowTimer = 0;
+      duel.nextClashTimer = 1.65;
+      duel.clashCount++;
+      duel.momentum = Math.min(100, duel.momentum + 26);
+      hero.heroRage = Math.min(100, (hero.heroRage ?? 0) + 22);
+      hero.attackAnim = 1;
+      const dmg = Math.round(160 + hero.damage * 1.45);
+      this.damageUnit(enemy, dmg, 'skill', true);
+      this.sound.playClash();
+      this.screenShake = Math.max(this.screenShake, 9);
+      this.effects.push({
+        id: this.nextId++,
+        kind: 'duel_clash',
+        pos: { ...duel.center },
+        radius: 88,
+        color: '#fde047',
+        age: 0,
+        duration: 0.55,
+      });
+      this.addFloatingText({ u: enemy.pos.u, v: enemy.pos.v - 34 }, `⚡ 破招重斬！-${dmg}`, '#fde047', 1.38);
+      if (enemy.hp <= 0) {
+        this.finishHeroDuel(true);
+      }
+      this.emitSnapshot();
+      return true;
+    }
+
+    // Mistimed strike slightly reduces momentum
+    duel.momentum = Math.max(15, duel.momentum - 6);
+    this.addFloatingText({ u: hero.pos.u, v: hero.pos.v - 24 }, '時機未至！', '#cbd5e1', 0.95);
+    return false;
+  }
+
+  private updateActiveDuel(dt: number): void {
+    const duel = this.activeDuel;
+    if (!duel) return;
+    const hero = this.units.find((u) => u.id === duel.playerHeroId && u.hp > 0);
+    const enemy = this.units.find((u) => u.id === duel.enemyHeroId && u.hp > 0);
+
+    if (!hero || !enemy) {
+      this.finishHeroDuel(Boolean(hero && !enemy));
+      return;
+    }
+
+    duel.remaining -= dt;
+    if (duel.clashWindowTimer > 0) {
+      duel.clashWindowTimer = Math.max(0, duel.clashWindowTimer - dt);
+      if (duel.clashWindowTimer === 0) {
+        // Missed parry window — enemy boss lands a heavy strike!
+        duel.momentum = Math.max(0, duel.momentum - 16);
+        const bossHit = Math.round(enemy.damage * 1.25);
+        this.damageUnit(hero, bossHit, 'melee', true);
+        this.addFloatingText({ u: hero.pos.u, v: hero.pos.v - 26 }, `敵將反擊 -${bossHit}`, '#f87171', 1.15);
+      }
+    } else {
+      duel.nextClashTimer -= dt;
+      if (duel.nextClashTimer <= 0) {
+        duel.clashWindowTimer = 1.25;
+        duel.nextClashTimer = 1.85;
+        this.sound.playClash();
+        this.addFloatingText({ u: duel.center.u, v: duel.center.v - 38 }, '⚡ 金光破招！(空白鍵／點擊)', '#fef08a', 1.25);
+      }
+    }
+
+    // Keep outsiders outside the duel circle
+    for (const u of this.units) {
+      if (u.id === hero.id || u.id === enemy.id || u.hp <= 0) continue;
+      const d = dist(u.pos, duel.center);
+      if (d < duel.radius + 6) {
+        const ang = d < 1 ? (u.isEnemy ? 0 : Math.PI) : Math.atan2(u.pos.v - duel.center.v, u.pos.u - duel.center.u);
+        u.pos.u = duel.center.u + Math.cos(ang) * (duel.radius + 10);
+        u.pos.v = duel.center.v + Math.sin(ang) * (duel.radius + 10);
+      }
+    }
+
+    if (duel.remaining <= 0) {
+      this.finishHeroDuel(duel.momentum >= 52);
+    }
+  }
+
+  private finishHeroDuel(playerWon: boolean): void {
+    const duel = this.activeDuel;
+    this.activeDuel = null;
+    if (!duel) return;
+    const hero = this.units.find((u) => u.id === duel.playerHeroId && u.hp > 0);
+    const enemy = this.units.find((u) => u.id === duel.enemyHeroId && u.hp > 0);
+
+    if (playerWon) {
+      this.stats.duelsWon++;
+      this.supply = Math.min(this.maxSupply, this.supply + 120);
+      this.adjustMorale(25);
+      if (enemy && enemy.hp > 0) {
+        this.damageUnit(enemy, Math.round(enemy.maxHp * 0.28), 'skill', true);
+        enemy.stunTimer = Math.max(enemy.stunTimer, 2.5);
+      }
+      if (hero) {
+        hero.hasteTimer = Math.max(hero.hasteTimer, 5.5);
+        hero.heroRage = Math.min(100, (hero.heroRage ?? 0) + 35);
+      }
+      for (const e of this.units) {
+        if (e.isEnemy && e.hp > 0 && dist(e.pos, duel.center) <= 220) {
+          e.stunTimer = Math.max(e.stunTimer, 2.2);
+          e.slowTimer = Math.max(e.slowTimer, 4.0);
+        }
+      }
+      this.sound.playVictory();
+      this.screenShake = Math.max(this.screenShake, 12);
+      this.effects.push({
+        id: this.nextId++,
+        kind: 'roar',
+        pos: { ...duel.center },
+        radius: 220,
+        color: '#facc15',
+        age: 0,
+        duration: 0.7,
+      });
+      this.showEventBanner('👑 一騎討大勝！敵軍震懾潰散，+120 軍糧・士氣 +25！', 4.5);
+    } else {
+      this.adjustMorale(-12);
+      this.showEventBanner('⚠ 一騎討受挫！敵將士氣大振，請調兵支援！', 3.4);
+    }
+    this.emitSnapshot();
   }
 
   private clampOutOfObstacles(pos: Vec2, pad = 16): Vec2 {
@@ -829,12 +1093,34 @@ export class GameEngine {
         v = obs.pos.v + Math.sin(angle) * minD;
       }
     }
+    // Enforce solid physical TerrainBarriers (cliffs, rivers, city walls!)
+    for (const b of this.stage.barriers ?? []) {
+      if (!this.isBarrierSolid(b)) continue;
+      const uMin = b.uMin - pad * 0.6;
+      const uMax = b.uMax + pad * 0.6;
+      const vMin = b.vMin - pad * 0.6;
+      const vMax = b.vMax + pad * 0.6;
+      if (u > uMin && u < uMax && v > vMin && v < vMax) {
+        const dLeft = u - uMin;
+        const dRight = uMax - u;
+        const dTop = v - vMin;
+        const dBot = vMax - v;
+        const m = Math.min(dLeft, dRight, dTop, dBot);
+        if (m === dLeft) u = uMin;
+        else if (m === dRight) u = uMax;
+        else if (m === dTop) v = vMin;
+        else v = vMax;
+      }
+    }
+    u = Math.max(110, Math.min(WORLD_LENGTH - 52, u));
+    v = Math.max(38, Math.min(WORLD_WIDTH - 38, v));
     return { u, v };
   }
 
   private computePlayerUnitStats(kind: UnitKind) {
     const def = UNITS[kind];
     const form = FORMATIONS[this.loadout.formation];
+    const branch = isCoreTroop(kind) ? this.loadout.troopBranches?.[kind] : undefined;
 
     let maxHp = def.maxHp * (1 + form.hpBonus + (this.hasTacticPassive('rally') ? 0.08 : 0));
     let damage = def.damage * (1 + form.chargeBonus);
@@ -845,25 +1131,67 @@ export class GameEngine {
     let bldgMult = (def.buildingDamageMultiplier ?? 1) * (this.hasTacticPassive('fire') ? 1.12 : 1);
     let chargeMult = def.chargeBonusMultiplier ?? 1;
 
+    // Hero Bonds affecting all squads
+    if (this.hasBond('five_tigers') || this.hasBond('five_tigers_zf')) {
+      attackInterval *= 0.87;
+    }
+    if (this.hasBond('peerless_lvbu') && (kind === 'cavalry' || def.isSiege)) {
+      damage *= 1.2;
+    }
+
     if (isCoreTroop(kind)) {
       const lv = Math.max(1, this.loadout.troopLevels[kind] ?? 1);
       const lvScale = 1 + (lv - 1) * 0.11;
       maxHp *= lvScale;
       damage *= lvScale;
 
-      const elite = Boolean(this.loadout.troopElites[kind]);
-      if (kind === 'shield' && elite) {
-        maxHp *= 1.25;
-        arrowMult = 0.28;
+      if (kind === 'shield') {
+        if (branch === 'a') {
+          // 🛡 陷陣重盾: Tank + melee reflect
+          maxHp *= 1.28;
+          arrowMult = 0.26;
+        } else if (branch === 'b') {
+          // 💚 白毦衛隊: Healing aura guardian
+          maxHp *= 1.14;
+          arrowMult = 0.34;
+        } else if (this.loadout.troopElites.shield) {
+          maxHp *= 1.25;
+          arrowMult = 0.28;
+        }
       } else if (kind === 'spear') {
-        if (elite) bldgMult *= 1.3;
+        if (branch === 'b') {
+          // ⚔ 大戟破陣士: Cleave + anti-fortification
+          bldgMult *= 1.42;
+        } else if (branch === 'a' || this.loadout.troopElites.spear) {
+          bldgMult *= 1.2;
+        }
         if (this.hasDecree('spear_siege')) bldgMult *= 1.4;
-      } else if (kind === 'cavalry' && elite) {
-        chargeMult = 2.65;
-        moveSpeed *= 1.15;
+      } else if (kind === 'cavalry') {
+        if (branch === 'a') {
+          // 🐎 西涼鐵騎: Heavy stun charge
+          chargeMult = 2.75;
+          moveSpeed *= 1.14;
+        } else if (branch === 'b') {
+          // 🏹 白馬義從: Fast horse archer skirmisher!
+          attackRange = 128;
+          attackInterval *= 0.92;
+          moveSpeed *= 1.1;
+          chargeMult = 1;
+        } else if (this.loadout.troopElites.cavalry) {
+          chargeMult = 2.65;
+          moveSpeed *= 1.15;
+        }
       } else if (kind === 'archer') {
         attackRange *= 1 + form.archerRangeBonus;
-        if (elite) {
+        if (branch === 'a') {
+          // 🎯 諸葛連弩: Rapid armor-piercing fire
+          attackRange += 20;
+          attackInterval *= 0.74;
+        } else if (branch === 'b') {
+          // 🔥 赤壁火箭手: Fire arrows + anti-building
+          attackRange += 12;
+          bldgMult *= 1.32;
+        } else if (this.loadout.troopElites.archer) {
           attackRange += 22;
           attackInterval *= 0.81;
         }
@@ -873,6 +1201,9 @@ export class GameEngine {
       const starMult = 1 + (stars - 1) * 0.14;
       maxHp *= starMult;
       damage *= starMult * (this.hasDecree('hero_frenzy') ? 1.22 : 1);
+      if (this.hasBond('taoyuan') && (kind === 'guanyu' || kind === 'zhangfei')) {
+        maxHp *= 1.18;
+      }
     }
 
     return {
@@ -884,6 +1215,7 @@ export class GameEngine {
       arrowDamageMultiplier: arrowMult,
       buildingDamageMultiplier: bldgMult,
       chargeBonusMultiplier: chargeMult,
+      branch,
     };
   }
 
@@ -901,6 +1233,7 @@ export class GameEngine {
         { u: clampedPos.u + off.u, v: clampedPos.v + off.v },
         def.radius + 4
       );
+      const initialRage = def.isHero ? (kind === 'lvbu' && this.hasBond('peerless_lvbu') ? 55 : 30) : undefined;
       this.units.push({
         id: this.nextId++,
         squadId,
@@ -909,6 +1242,7 @@ export class GameEngine {
         isEnemy: false,
         isHero: Boolean(def.isHero),
         isSiege: Boolean(def.isSiege),
+        branch: computed.branch,
         pos: spawnPos,
         formationOffset: { ...off },
         orderPos: null,
@@ -926,7 +1260,7 @@ export class GameEngine {
         chargeBonusMultiplier: computed.chargeBonusMultiplier,
         attackTimer: 0.1 + i * 0.05,
         skillTimer: 0,
-        chargeReady: Boolean(def.chargeBonusMultiplier),
+        chargeReady: Boolean(computed.chargeBonusMultiplier > 1),
         chargeCooldown: 0,
         hitFlash: 0,
         attackAnim: 0,
@@ -939,7 +1273,7 @@ export class GameEngine {
         tauntTargetId: null,
         tauntTimer: 0,
         heroStance: def.isHero ? 'assault' : undefined,
-        heroRage: def.isHero ? 30 : undefined,
+        heroRage: initialRage,
         dashCooldown: def.isHero ? 0 : undefined,
         dashTrail: def.isHero ? [] : undefined,
         facingAngle: 0,
@@ -1507,10 +1841,12 @@ export class GameEngine {
     const enemyOwnedCp = this.capturePoints.filter((c) => c.owner === 'enemy');
     const allPlayerOwned = this.capturePoints.length >= 2 && this.capturePoints.every((c) => c.owner === 'player');
     let enemyRate =
-      this.stage.enemySupplyRate * (this.enemyDesperationTriggered ? 1.42 : 1.18) +
+      this.stage.enemySupplyRate *
+        this.diffConfig.enemySupplyMult *
+        (this.enemyDesperationTriggered ? 1.42 : 1.18) +
       enemyOwnedCp.reduce((acc, c) => acc + c.supplyBonusPerSecond, 0);
     if (allPlayerOwned) enemyRate *= 0.72; // Guandu Dual Granary Supply Cut!
-    this.enemySupply = Math.min(420, this.enemySupply + enemyRate * dt);
+    this.enemySupply = Math.min(460, this.enemySupply + enemyRate * dt);
 
     if (this.enemyCampShieldTimer > 0) {
       this.enemyCampShieldTimer = Math.max(0, this.enemyCampShieldTimer - dt);
@@ -1550,14 +1886,16 @@ export class GameEngine {
     this.burnTickTimer -= dt;
     if (this.burnTickTimer <= 0) {
       this.burnTickTimer = 0.6;
-      const fireBonus = this.eastWindActive ? 1.35 : 1;
+      const fireBonus = (this.eastWindActive ? 1.35 : 1) * (this.hasBond('jiangdong_twin') ? 1.45 : 1);
       for (const u of this.units) {
         if (u.hp > 0 && u.burnTimer > 0) {
-          this.damageUnit(u, Math.round((u.isEnemy ? 9 : 7) * fireBonus), 'fire');
+          this.damageUnit(u, Math.round((u.isEnemy ? 9 : 7) * (u.isEnemy ? fireBonus : 1)), 'fire');
         }
       }
     }
 
+    this.updateTerrainZonesAndAuras(dt);
+    this.updateActiveDuel(dt);
     this.updateStageGimmicksAndEvents(dt);
     this.updateCapturePoints(dt);
     this.updateBuildPads();
@@ -1796,23 +2134,117 @@ export class GameEngine {
     }
   }
 
+  private updateTerrainZonesAndAuras(dt: number): void {
+    // 1. Forest fire spread & burning forest damage!
+    for (const z of this.terrainZones) {
+      if (z.kind === 'forest') {
+        if (z.burningTimer && z.burningTimer > 0) {
+          z.burningTimer = Math.max(0, z.burningTimer - dt);
+        }
+        // Any active fire zone touching a forest ignites the entire woods!
+        for (const az of this.zones) {
+          if (az.tacticId === 'fire' && dist(az.pos, z.pos) <= az.radius + Math.max(z.rx, z.ry) * 0.75) {
+            if (!z.burningTimer || z.burningTimer <= 0.5) {
+              this.addFloatingText({ u: z.pos.u, v: z.pos.v - 24 }, '🔥 密林起火！伏兵無處藏身！', '#fb923c', 1.25);
+            }
+            z.burningTimer = Math.max(z.burningTimer ?? 0, 8.5);
+          }
+        }
+      }
+    }
+
+    // 2. Branch B Shield (白毦衛隊) friendly heal aura every 2.5s!
+    this.branchHealTimer -= dt;
+    if (this.branchHealTimer <= 0) {
+      this.branchHealTimer = 2.5;
+      const baiErShields = this.units.filter((u) => !u.isEnemy && u.kind === 'shield' && u.branch === 'b' && u.hp > 0);
+      for (const guardian of baiErShields) {
+        let healed = false;
+        for (const ally of this.units) {
+          if (ally.isEnemy || ally.hp <= 0 || ally.hp >= ally.maxHp) continue;
+          if (dist(guardian.pos, ally.pos) <= 95) {
+            ally.hp = Math.min(ally.maxHp, ally.hp + 15);
+            healed = true;
+          }
+        }
+        if (healed) {
+          this.effects.push({
+            id: this.nextId++,
+            kind: 'heal',
+            pos: { ...guardian.pos },
+            radius: 56,
+            color: '#4ade80',
+            age: 0,
+            duration: 0.45,
+          });
+        }
+      }
+    }
+
+    // 3. Enemy Medic (敵軍軍醫) heal aura every 2.4s!
+    this.enemyMedicTimer -= dt;
+    if (this.enemyMedicTimer <= 0) {
+      this.enemyMedicTimer = 2.4;
+      const medics = this.units.filter((u) => u.isEnemy && u.kind === 'enemy_medic' && u.hp > 0);
+      for (const m of medics) {
+        let healedAny = false;
+        const healAmt = Math.round(46 * this.diffConfig.enemyHpMult);
+        for (const ally of this.units) {
+          if (!ally.isEnemy || ally.hp <= 0 || ally.hp >= ally.maxHp) continue;
+          if (dist(m.pos, ally.pos) <= 135) {
+            ally.hp = Math.min(ally.maxHp, ally.hp + healAmt);
+            healedAny = true;
+          }
+        }
+        if (healedAny) {
+          this.effects.push({
+            id: this.nextId++,
+            kind: 'heal',
+            pos: { ...m.pos },
+            radius: 75,
+            color: '#34d399',
+            age: 0,
+            duration: 0.5,
+          });
+          this.addFloatingText({ u: m.pos.u, v: m.pos.v - 20 }, `💚 敵醫治療 +${healAmt}`, '#6ee7b7', 0.92);
+        }
+      }
+    }
+
+    // 4. Enemy Beacon Tower timed double-reinforcement countdown!
+    const beacon = this.towers.find((t) => t.kind === 'enemy_beacon' && t.alive);
+    if (beacon) {
+      this.beaconTimer -= dt;
+      if (this.beaconTimer <= 0) {
+        this.beaconTimer = this.loadout.difficulty === 'shura' ? 58 : 75;
+        this.sound.playHorn();
+        this.screenShake = Math.max(this.screenShake, 8);
+        this.spawnEnemySquad('enemy_shield', { u: beacon.pos.u - 30, v: beacon.pos.v - 18 }, null, 5.0);
+        this.spawnEnemySquad('yellow_cavalry', { u: beacon.pos.u - 25, v: beacon.pos.v + 18 }, { u: 240, v: 430 }, 5.0);
+        this.spawnEnemySquad('enemy_medic', { u: beacon.pos.u - 10, v: beacon.pos.v }, null, 4.0);
+        this.showEventBanner('🔥 敵軍烽火台舉火！南路殺出雙倍精銳援軍！請儘速拆毀烽火台！', 4.6);
+      }
+    }
+  }
+
   private updateEnemyCommanderAI(dt: number): void {
+    const diff = this.diffConfig;
     this.enemyDecisionTimer -= dt;
     this.enemyHeroCooldown = Math.max(0, this.enemyHeroCooldown - dt);
     this.enemyWaveCooldown = Math.max(0, this.enemyWaveCooldown - dt);
 
     const activeEnemies = this.units.filter((u) => u.isEnemy && u.hp > 0).length;
     const activeEnemyHero = this.units.some((u) => u.isEnemy && u.isHero && u.hp > 0);
-    const enemyCap = this.enemyDesperationTriggered ? 28 : 23;
+    const enemyCap = this.enemyDesperationTriggered ? 30 : 25;
 
-    // 1. Enemy Hero Deployment (faster during Desperation Phase)
+    // 1. Enemy Hero Deployment (faster on Hard/Shura & Desperation Phase)
     if (!activeEnemyHero && this.enemyHeroCooldown <= 0 && this.stage.enemyHeroPool.length > 0) {
       const heroKind = this.stage.enemyHeroPool[this.enemyHeroIndex % this.stage.enemyHeroPool.length];
       const heroDef = UNITS[heroKind];
       if (this.enemySupply >= heroDef.cost) {
         this.enemySupply -= heroDef.cost;
         this.enemyHeroIndex++;
-        this.enemyHeroCooldown = this.enemyDesperationTriggered ? 24 : 30;
+        this.enemyHeroCooldown = Math.round((this.enemyDesperationTriggered ? 24 : 30) * diff.enemyCooldownMult);
         const spawnPos = this.clampOutOfObstacles({ u: 830, v: 260 + Math.random() * 80 });
         this.spawnEnemySquad(heroKind, spawnPos);
         this.sound.playHorn();
@@ -1823,7 +2255,6 @@ export class GameEngine {
 
     if (this.enemyDecisionTimer > 0 || activeEnemies >= enemyCap) return;
 
-    // Analyze player army composition & battlefield threats
     const playerUnits = this.units.filter((u) => !u.isEnemy && u.hp > 0);
     const pCavalry = playerUnits.filter((u) => u.kind === 'cavalry');
     const pArchers = playerUnits.filter((u) => u.kind === 'archer');
@@ -1831,44 +2262,69 @@ export class GameEngine {
     const playerNearEnemyCamp = playerUnits.some((u) => u.pos.u > 660);
     const enemyHasCp = this.capturePoints.some((c) => c.owner === 'enemy');
     const contestedOrPlayerCp = this.capturePoints.find((c) => c.owner !== 'enemy' && c.lockTimer <= 0);
+    const hasActiveEnemyMedic = this.units.some((u) => u.isEnemy && u.kind === 'enemy_medic' && u.hp > 0);
 
-    // 2. Coordinated Push Wave (saves supply for a 2-squad combined assault every ~22s!)
+    // 2. Coordinated Push Wave (Iron-Bucket Medic Combo OR Three-Lane Split-Push!)
     if (this.enemyWaveCooldown <= 0 && !playerNearEnemyCamp && activeEnemies <= enemyCap - 5) {
-      if (this.enemySupply >= 102) {
-        this.enemySupply -= 102;
-        this.enemyWaveCooldown = this.enemyDesperationTriggered ? 18 : 24;
-        this.enemyDecisionTimer = 3.2;
-        this.enemyAiStance = this.enemyDesperationTriggered ? '🌋 背水總攻' : '⚔ 集結總攻';
-        const waveV = 220 + Math.random() * 160;
-        const baseU = enemyHasCp ? 660 : 825;
-        const frontKind: UnitKind = pCavalry.length >= 3 ? 'enemy_spear' : pArchers.length >= 3 ? 'enemy_shield' : 'yellow_turban';
-        const supportKind: UnitKind = pArchers.length >= 3 ? 'yellow_cavalry' : 'yellow_archer';
+      if (this.enemySupply >= 104) {
+        this.enemySupply -= 104;
+        this.enemyWaveCooldown = Math.round((this.enemyDesperationTriggered ? 18 : 23) * diff.enemyCooldownMult);
+        this.enemyDecisionTimer = 3.0 * diff.enemyCooldownMult;
+        const baseU =
+          this.stage.terrainArchetype === 'fortress_gate' && !this.outerGateDestroyed
+            ? 680
+            : enemyHasCp
+              ? 660
+              : 825;
+
+        if (this.stage.terrainArchetype === 'three_lanes') {
+          // 🌊 Three-Lane Split-Push! Heavy decoy North + fast flanking cavalry South!
+          this.enemyAiStance = '🌊 聲東擊西';
+          const decoyV = 126;
+          const raidV = 464;
+          const frontKind: UnitKind = pCavalry.length >= 3 ? 'enemy_spear' : 'enemy_shield';
+          this.spawnEnemySquad(frontKind, { u: baseU, v: decoyV }, { u: 455, v: decoyV }, 4.5);
+          this.spawnEnemySquad('yellow_cavalry', { u: baseU + 20, v: raidV }, { u: 225, v: raidV }, 5.0);
+          this.sound.playDrum(78, 0.24, 0.22);
+          this.showEventBanner('🌊 敵帥施展【聲東擊西】！北橋重兵牽制、南橋輕騎偷襲我營！', 4.0);
+          return;
+        }
+
+        // Iron-Bucket Shield + Enemy Medic formation or Double Assault!
+        this.enemyAiStance = this.enemyDesperationTriggered ? '🌋 背水總攻' : '🛡 鐵桶軍醫陣';
+        const waveV = this.stage.terrainArchetype === 'narrow_pass' ? 300 : 220 + Math.random() * 160;
+        const frontKind: UnitKind = pCavalry.length >= 3 ? 'enemy_spear' : 'enemy_shield';
+        const supportKind: UnitKind = !hasActiveEnemyMedic ? 'enemy_medic' : pArchers.length >= 3 ? 'yellow_cavalry' : 'yellow_archer';
         this.spawnEnemySquad(frontKind, { u: baseU, v: waveV }, null, 4.5);
-        const flankV = waveV < 300 ? Math.min(480, waveV + 145) : Math.max(120, waveV - 145);
-        const targetBack = pArchers[0]?.pos ?? (contestedOrPlayerCp ? contestedOrPlayerCp.pos : null);
-        this.spawnEnemySquad(supportKind, { u: baseU + 25, v: flankV }, targetBack, 4.5);
+        const flankV =
+          this.stage.terrainArchetype === 'narrow_pass'
+            ? 300
+            : waveV < 300
+              ? Math.min(460, waveV + 110)
+              : Math.max(140, waveV - 110);
+        const targetBack = supportKind === 'enemy_medic' ? null : pArchers[0]?.pos ?? (contestedOrPlayerCp ? contestedOrPlayerCp.pos : null);
+        this.spawnEnemySquad(supportKind, { u: baseU + 36, v: flankV }, targetBack, 4.5);
         this.sound.playDrum(78, 0.24, 0.22);
-        this.showEventBanner(`⚔ 敵軍集結【${UNITS[frontKind].name} ＋ ${UNITS[supportKind].name}】雙路總攻！`, 3.6);
+        this.showEventBanner(`⚔ 敵軍集結【${UNITS[frontKind].name} ＋ ${UNITS[supportKind].name}】！優先繞後切斷敵醫！`, 3.8);
         return;
       }
-      // Wait briefly to bank supply for the coordinated push
-      this.enemyDecisionTimer = 1.4;
+      this.enemyDecisionTimer = 1.3;
       return;
     }
 
-    this.enemyDecisionTimer = (this.enemyDesperationTriggered ? 2.1 : 2.8) + Math.random() * 1.1;
+    this.enemyDecisionTimer = ((this.enemyDesperationTriggered ? 2.0 : 2.7) + Math.random() * 1.0) * diff.enemyCooldownMult;
 
     // 3. Reactive Counter-Picking Deployment!
     let pick: UnitKind = 'yellow_turban';
     let orderPos: Vec2 | null = null;
     let announceText: string | null = null;
-    let spawnV = 250 + Math.random() * 100;
+    let spawnV = this.stage.terrainArchetype === 'narrow_pass' ? 300 : 250 + Math.random() * 100;
 
     if (playerNearEnemyCamp) {
       this.enemyAiStance = this.enemyDesperationTriggered ? '🌋 背水死守' : '🔥 固守大營';
       pick = pCavalry.length >= 2 ? 'enemy_spear' : Math.random() < 0.45 ? 'enemy_shield' : 'yellow_archer';
       spawnV = 230 + Math.random() * 140;
-    } else if (pSiege.length > 0 && Math.random() < 0.65) {
+    } else if (pSiege.length > 0 && Math.random() < 0.68) {
       this.enemyAiStance = '⚠ 攔截攻城車';
       pick = Math.random() < 0.55 ? 'yellow_cavalry' : 'yellow_turban';
       const targetSiege = pSiege[0];
@@ -1887,7 +2343,7 @@ export class GameEngine {
         this.enemyAiStance = '🐎 繞後切弓手';
         pick = 'yellow_cavalry';
         const arch = pArchers[0];
-        spawnV = arch.pos.v < 300 ? 115 : 485;
+        spawnV = arch.pos.v < 300 ? 126 : 464;
         orderPos = { u: Math.max(160, arch.pos.u - 10), v: arch.pos.v };
         announceText = '⚠ 敵軍輕騎側翼繞後突襲弓手！';
       } else {
@@ -1903,22 +2359,36 @@ export class GameEngine {
       orderPos = { ...contestedOrPlayerCp.pos };
     } else {
       this.enemyAiStance = this.enemyDesperationTriggered ? '🌋 背水一戰' : '⚔ 全線壓進';
-      const pool: UnitKind[] = ['yellow_turban', 'yellow_archer', 'yellow_cavalry', 'enemy_shield'];
+      const pool: UnitKind[] = hasActiveEnemyMedic
+        ? ['yellow_turban', 'yellow_archer', 'yellow_cavalry', 'enemy_shield']
+        : ['yellow_turban', 'yellow_archer', 'yellow_cavalry', 'enemy_shield', 'enemy_medic'];
       pick = pool[Math.floor(Math.random() * pool.length)];
-      const flankRoll = Math.random();
-      spawnV =
-        flankRoll < 0.3
-          ? 135 + Math.random() * 65
-          : flankRoll > 0.7
-            ? 400 + Math.random() * 65
-            : 250 + Math.random() * 100;
+      if (this.stage.terrainArchetype === 'three_lanes') {
+        const lanes = [126, 300, 464];
+        spawnV = lanes[Math.floor(Math.random() * lanes.length)];
+      } else if (this.stage.terrainArchetype === 'narrow_pass') {
+        spawnV = 275 + Math.random() * 50;
+      } else {
+        const flankRoll = Math.random();
+        spawnV =
+          flankRoll < 0.3
+            ? 135 + Math.random() * 65
+            : flankRoll > 0.7
+              ? 400 + Math.random() * 65
+              : 250 + Math.random() * 100;
+      }
     }
 
     const def = UNITS[pick];
     if (this.enemySupply < def.cost) return;
 
     this.enemySupply -= def.cost;
-    const spawnU = enemyHasCp && !playerNearEnemyCamp ? 655 : 825;
+    const spawnU =
+      this.stage.terrainArchetype === 'fortress_gate' && !this.outerGateDestroyed
+        ? 685
+        : enemyHasCp && !playerNearEnemyCamp
+          ? 655
+          : 825;
     this.spawnEnemySquad(pick, { u: spawnU, v: spawnV }, orderPos, this.enemyDesperationTriggered ? 4.0 : 0);
     if (announceText && Math.random() < 0.65) {
       this.addFloatingText({ u: spawnU - 25, v: spawnV - 24 }, announceText, '#fca5a5', 1.08);
@@ -2125,6 +2595,7 @@ export class GameEngine {
 
   private spawnEnemySquad(kind: UnitKind, center: Vec2, orderPos: Vec2 | null = null, hasteTimer = 0): void {
     const def = UNITS[kind];
+    const diff = this.diffConfig;
     const squadId = this.nextSquadId++;
     const offsets = def.formationOffsets.length > 0 ? def.formationOffsets : [{ u: 0, v: 0 }];
     const stageScale = this.stage.isFinale
@@ -2134,8 +2605,8 @@ export class GameEngine {
     for (let i = 0; i < def.squadSize; i++) {
       const off = offsets[i % offsets.length];
       const pos = this.clampOutOfObstacles({ u: center.u + off.u, v: center.v + off.v }, def.radius + 4);
-      const hp = Math.round(def.maxHp * (def.isHero ? 1 : stageScale));
-      const dmg = Math.round(def.damage * (def.isHero ? 1 : stageScale));
+      const hp = Math.round(def.maxHp * (def.isHero ? 1 : stageScale) * diff.enemyHpMult);
+      const dmg = Math.round(def.damage * (def.isHero ? 1 : stageScale) * diff.enemyDmgMult);
       this.units.push({
         id: this.nextId++,
         squadId,
@@ -2143,6 +2614,7 @@ export class GameEngine {
         team: 'enemy',
         isEnemy: true,
         isHero: Boolean(def.isHero),
+        isMedic: Boolean(def.isMedic),
         pos,
         formationOffset: { ...off },
         orderPos: orderPos ? { u: orderPos.u + off.u * 0.6, v: orderPos.v + off.v * 0.6 } : null,
@@ -2159,7 +2631,7 @@ export class GameEngine {
         buildingDamageMultiplier: def.buildingDamageMultiplier ?? 1,
         chargeBonusMultiplier: def.chargeBonusMultiplier ?? 1,
         attackTimer: 0.25 + i * 0.06,
-        skillTimer: def.isHero ? 8.5 : 0,
+        skillTimer: def.isHero ? Math.round(8.5 * diff.enemyCooldownMult) : 0,
         chargeReady: Boolean(def.chargeBonusMultiplier),
         chargeCooldown: 0,
         hitFlash: 0,
@@ -2263,6 +2735,12 @@ export class GameEngine {
     this.zones = this.zones.filter((z) => z.remaining > 0);
   }
 
+  private isInsideZone(pos: Vec2, z: TerrainZone): boolean {
+    const du = (pos.u - z.pos.u) / Math.max(1, z.rx);
+    const dv = (pos.v - z.pos.v) / Math.max(1, z.ry);
+    return du * du + dv * dv <= 1;
+  }
+
   private updateUnits(dt: number): void {
     const highMorale = this.morale >= 80;
     for (const u of this.units) {
@@ -2281,15 +2759,48 @@ export class GameEngine {
         if (u.tauntTimer === 0) u.tauntTargetId = null;
       }
       if (u.dashCooldown && u.dashCooldown > 0) {
-        u.dashCooldown = Math.max(0, u.dashCooldown - dt);
+        const dashRate = this.hasBond('five_tigers_zf') ? 1.33 : 1;
+        u.dashCooldown = Math.max(0, u.dashCooldown - dt * dashRate);
       }
       if (u.dashTrail && u.dashTrail.length > 0) {
         for (const ghost of u.dashTrail) ghost.alpha -= dt * 2.2;
         u.dashTrail = u.dashTrail.filter((g) => g.alpha > 0.04);
       }
 
+      // v4.0 Interactive Micro-Terrain evaluation (Forest Stealth, Highland Range, Shallow Mud!)
+      let inForest = false;
+      let onHighland = false;
+      let inShallow = false;
+      for (const z of this.terrainZones) {
+        if (!this.isInsideZone(u.pos, z)) continue;
+        if (z.kind === 'forest') {
+          if (z.burningTimer && z.burningTimer > 0) {
+            u.burnTimer = Math.max(u.burnTimer, 2.2);
+          } else {
+            inForest = true;
+          }
+        } else if (z.kind === 'highland') {
+          onHighland = true;
+        } else if (z.kind === 'shallow') {
+          inShallow = true;
+        }
+      }
+      const isCavKind = u.kind === 'cavalry' || u.kind === 'yellow_cavalry';
+      u.onHighland = onHighland && (Boolean(UNITS[u.kind].isRanged) || (u.kind === 'cavalry' && u.branch === 'b'));
+      u.inShallow = inShallow && isCavKind;
+      if (u.inShallow && u.chargeReady) {
+        u.chargeReady = false;
+      }
+      if (inForest && !u.isSiege && u.burnTimer <= 0 && u.attackAnim <= 0.1) {
+        const revealedByClose = this.units.some((o) => o.hp > 0 && o.team !== u.team && dist(u.pos, o.pos) <= 64);
+        u.stealthed = !revealedByClose;
+        if (u.stealthed) u.ambushReady = true;
+      } else {
+        u.stealthed = false;
+      }
+
       // Cavalry Charge Recharge Decree!
-      if (!u.isEnemy && u.kind === 'cavalry' && !u.chargeReady && this.hasDecree('cav_recharge')) {
+      if (!u.isEnemy && u.kind === 'cavalry' && !u.chargeReady && !u.inShallow && u.branch !== 'b' && this.hasDecree('cav_recharge')) {
         u.chargeCooldown -= dt;
         if (u.chargeCooldown <= 0) {
           u.chargeReady = true;
@@ -2301,9 +2812,20 @@ export class GameEngine {
 
       const moraleSpeed = !u.isEnemy && highMorale ? 1.12 : 1;
       const moraleAtk = !u.isEnemy && highMorale ? 1.16 : 1;
-      const speedMult = (u.hasteTimer > 0 ? 1.32 : 1) * (u.slowTimer > 0 ? 0.5 : 1) * moraleSpeed;
+      const shallowMult = u.inShallow ? 0.55 : 1;
+      const speedMult = (u.hasteTimer > 0 ? 1.32 : 1) * (u.slowTimer > 0 ? 0.5 : 1) * moraleSpeed * shallowMult;
       const atkRateMult = (u.hasteTimer > 0 ? 1.38 : 1) * moraleAtk;
       u.attackTimer = Math.max(0, u.attackTimer - dt * atkRateMult);
+
+      // Lock active 1v1 Duel participants inside the Golden Duel Ring!
+      if (this.activeDuel && (u.id === this.activeDuel.playerHeroId || u.id === this.activeDuel.enemyHeroId)) {
+        const oppId = u.id === this.activeDuel.playerHeroId ? this.activeDuel.enemyHeroId : this.activeDuel.playerHeroId;
+        const opp = this.units.find((x) => x.id === oppId && x.hp > 0);
+        if (opp) {
+          this.engageUnit(u, opp, u.moveSpeed * speedMult, dt);
+        }
+        continue;
+      }
 
       if (u.isEnemy && u.isHero) {
         u.skillTimer = Math.max(0, u.skillTimer - dt);
@@ -2562,7 +3084,13 @@ export class GameEngine {
     let bestD = maxRange;
     for (const other of this.units) {
       if (other.hp <= 0 || other.team === u.team) continue;
+      // Don't target units locked in a 1v1 Duel!
+      if (this.activeDuel && (other.id === this.activeDuel.playerHeroId || other.id === this.activeDuel.enemyHeroId)) {
+        if (u.id !== this.activeDuel.playerHeroId && u.id !== this.activeDuel.enemyHeroId) continue;
+      }
       const d = dist(u.pos, other.pos);
+      // Forest Stealth hides units from ranged/distant enemies until within 64 units!
+      if (other.stealthed && d > 64) continue;
       if (d < bestD) {
         bestD = d;
         best = other;
@@ -2572,7 +3100,8 @@ export class GameEngine {
   }
 
   private engageUnit(u: UnitEntity, target: UnitEntity, speed: number, dt: number): void {
-    const reach = u.attackRange + UNITS[target.kind].radius;
+    const highlandRangeMult = u.onHighland ? 1.25 : 1;
+    const reach = u.attackRange * highlandRangeMult + UNITS[target.kind].radius;
     if (dist(u.pos, target.pos) <= reach) {
       u.facingAngle = Math.atan2(target.pos.v - u.pos.v, target.pos.u - u.pos.u);
       if (u.attackTimer <= 0) this.performAttackOnUnit(u, target);
@@ -2585,11 +3114,34 @@ export class GameEngine {
     const def = UNITS[u.kind];
     u.attackTimer = u.attackInterval;
     u.attackAnim = 1;
+    u.stealthed = false;
 
-    if (def.isRanged) {
+    const isHorseArcher = !u.isEnemy && u.kind === 'cavalry' && u.branch === 'b';
+    const isRangedAttacker = Boolean(def.isRanged) || isHorseArcher;
+
+    // Forest Ambush First-Strike 2.0× Crit!
+    let ambushMult = 1;
+    if (u.ambushReady) {
+      u.ambushReady = false;
+      ambushMult = 2.0;
+      this.addFloatingText({ u: target.pos.u, v: target.pos.v - 22 }, '🌲 伏兵暴擊 ×2！', '#4ade80', 1.15);
+    }
+
+    if (isRangedAttacker) {
       this.sound.playArrow();
-      const isFireArrow = !u.isEnemy && u.kind === 'archer' && this.hasDecree('fire_arrows');
+      const isFireArrow =
+        !u.isEnemy && u.kind === 'archer' && (this.hasDecree('fire_arrows') || u.branch === 'b');
       const shots = u.kind === 'siege_tower' ? 2 : 1;
+      const highlandMult = u.onHighland ? 1.22 : 1;
+      const finalDmg = Math.round(u.damage * highlandMult * ambushMult);
+      // Fire arrows ignite any forest the target stands in!
+      if (isFireArrow) {
+        for (const z of this.terrainZones) {
+          if (z.kind === 'forest' && this.isInsideZone(target.pos, z)) {
+            z.burningTimer = Math.max(z.burningTimer ?? 0, 7.5);
+          }
+        }
+      }
       for (let s = 0; s < shots; s++) {
         this.projectiles.push({
           id: this.nextId++,
@@ -2601,7 +3153,7 @@ export class GameEngine {
           progress: 0,
           duration: Math.max(0.2, dist(u.pos, target.pos) / 340 + s * 0.05),
           arcHeight: u.kind === 'siege_tower' ? 28 : 18,
-          damage: u.damage,
+          damage: finalDmg,
           damageType: isFireArrow ? 'fire' : 'arrow',
           splashRadius: 0,
           kind: u.team === 'player' ? 'player_arrow' : 'arrow',
@@ -2612,13 +3164,21 @@ export class GameEngine {
     }
 
     if (!u.isEnemy && u.isHero) {
-      u.heroRage = Math.min(100, (u.heroRage ?? 0) + 9);
+      const rageGain = this.hasBond('jiangdong_twin') ? 12 : 9;
+      u.heroRage = Math.min(100, (u.heroRage ?? 0) + rageGain);
     }
 
-    let dmg = u.damage;
+    let dmg = u.damage * ambushMult;
     if (!u.isEnemy && this.morale >= 80) dmg *= 1.16;
+
+    // Hard Counter: Spear vs Cavalry (Branch A 青州破騎槍 = 2.25× + Slow!)
     if (u.kind === 'spear' && (target.kind === 'cavalry' || target.kind === 'yellow_cavalry')) {
-      dmg *= this.loadout.troopElites.spear ? 1.75 : 1.45;
+      const antiCavMult = u.branch === 'a' ? 2.25 : this.loadout.troopElites.spear ? 1.85 : 1.5;
+      dmg *= antiCavMult;
+      if (u.branch === 'a') target.slowTimer = Math.max(target.slowTimer, 1.5);
+      if (Math.random() < 0.45) {
+        this.addFloatingText(target.pos, `🔱 克騎 ×${antiCavMult.toFixed(1)}！`, '#38bdf8', 0.98);
+      }
     }
     if (u.kind === 'enemy_spear' && target.kind === 'cavalry') {
       dmg *= 1.75;
@@ -2630,7 +3190,21 @@ export class GameEngine {
       dmg *= u.chargeBonusMultiplier;
       u.chargeReady = false;
       u.chargeCooldown = 10.0;
-      this.addFloatingText(target.pos, '衝鋒！', '#fde047', 1.0);
+      if (!u.isEnemy && u.kind === 'cavalry' && u.branch === 'a') {
+        target.stunTimer = Math.max(target.stunTimer, 0.85);
+        this.addFloatingText(target.pos, '🐎 鐵騎震暈衝鋒！', '#fde047', 1.08);
+      } else {
+        this.addFloatingText(target.pos, '衝鋒！', '#fde047', 1.0);
+      }
+    }
+
+    // Taoyuan Bond: Guan Yu & Zhang Fei take 20% reduced damage!
+    if (
+      !target.isEnemy &&
+      this.hasBond('taoyuan') &&
+      (target.kind === 'guanyu' || target.kind === 'zhangfei')
+    ) {
+      dmg *= 0.8;
     }
 
     if (u.isHero || Math.random() < 0.35) this.sound.playClash();
@@ -2646,16 +3220,24 @@ export class GameEngine {
     });
 
     this.damageUnit(target, dmg, 'melee');
-    // Shield Thorns Decree reflection!
-    if (!target.isEnemy && target.kind === 'shield' && this.hasDecree('shield_thorns') && u.isEnemy) {
-      this.damageUnit(u, Math.round(dmg * 0.4), 'skill', true);
+
+    // Shield Reflection: Branch A (陷陣重盾 24%) + Shield Thorns Decree (40%)!
+    if (!target.isEnemy && target.kind === 'shield' && u.isEnemy) {
+      let reflectPct = 0;
+      if (target.branch === 'a') reflectPct += 0.24;
+      if (this.hasDecree('shield_thorns')) reflectPct += 0.4;
+      if (reflectPct > 0) {
+        this.damageUnit(u, Math.round(dmg * reflectPct), 'skill', true);
+      }
     }
 
-    if (def.cleaveRadius) {
+    // Cleave Splash: Hero cleave OR Branch B Spear (大戟破陣士 44 radius cleave!)
+    const cleaveR = def.cleaveRadius ?? (!u.isEnemy && u.kind === 'spear' && u.branch === 'b' ? 44 : 0);
+    if (cleaveR > 0) {
       for (const other of this.units) {
         if (other.team === u.team || other.id === target.id || other.hp <= 0) continue;
-        if (dist(target.pos, other.pos) <= def.cleaveRadius) {
-          this.damageUnit(other, dmg * 0.65, 'melee');
+        if (dist(target.pos, other.pos) <= cleaveR) {
+          this.damageUnit(other, dmg * (u.isHero ? 0.65 : 0.55), 'melee');
         }
       }
     }
@@ -2665,12 +3247,20 @@ export class GameEngine {
     const def = UNITS[u.kind];
     u.attackTimer = u.attackInterval;
     u.attackAnim = 1;
+    u.stealthed = false;
 
     let dmg = u.damage * u.buildingDamageMultiplier;
     if (!u.isEnemy && this.morale >= 80) dmg *= 1.14;
-    if (def.isRanged) {
+    // Battering Ram smashes Fortress Outer Gates for massive bonus siege damage!
+    if (u.kind === 'ram' && tower.kind === 'outer_gate') {
+      dmg *= 2.1;
+    }
+
+    const isHorseArcher = !u.isEnemy && u.kind === 'cavalry' && u.branch === 'b';
+    if (def.isRanged || isHorseArcher) {
       this.sound.playArrow();
-      const isFireArrow = !u.isEnemy && u.kind === 'archer' && this.hasDecree('fire_arrows');
+      const isFireArrow =
+        !u.isEnemy && u.kind === 'archer' && (this.hasDecree('fire_arrows') || u.branch === 'b');
       this.projectiles.push({
         id: this.nextId++,
         team: u.team,
@@ -3118,6 +3708,25 @@ export class GameEngine {
           this.supply = Math.min(this.maxSupply, this.supply + tower.rewardSupply);
           this.addFloatingText(tower.pos, `破毀！+${tower.rewardSupply}軍糧`, '#fde047', 1.15);
         }
+
+        // Phase 2 Fortress Breach when Outer City Gate falls!
+        if (tower.kind === 'outer_gate' && !this.outerGateDestroyed) {
+          this.outerGateDestroyed = true;
+          this.screenShake = Math.max(this.screenShake, 16);
+          this.sound.playHorn();
+          this.showEventBanner('💥 外城巨門轟然倒塌！內城通道開啟，敵將率親衛總反攻！', 5.0);
+          // Spawn Phase 2 Inner City Guard Counter-Attack!
+          const bossKind = this.stage.enemyHeroPool[this.stage.enemyHeroPool.length - 1] ?? 'dengmao';
+          const hasBoss = this.units.some((u) => u.isEnemy && u.isHero && u.hp > 0);
+          if (!hasBoss) {
+            this.spawnEnemySquad(bossKind, { u: 760, v: 300 }, null, 5.5);
+          }
+          this.spawnEnemySquad('enemy_shield', { u: 720, v: 260 }, null, 5.0);
+          this.spawnEnemySquad('enemy_medic', { u: 775, v: 335 }, null, 5.0);
+        } else if (tower.kind === 'enemy_beacon') {
+          this.showEventBanner('🔥 敵軍烽火台已摧毀！敵軍援軍倒數永久終止！', 4.2);
+        }
+
         if (this.stats.towersDestroyed === 1 && this.decreesOfferedCount < 3) {
           this.offerDecreeChoices('破毀首座敵塔！軍師獻策三選一');
         }
@@ -3153,13 +3762,53 @@ export class GameEngine {
   }
 
   private moveTowards(u: UnitEntity, target: Vec2, speed: number, dt: number): void {
-    const du = target.u - u.pos.u;
-    const dv = target.v - u.pos.v;
+    let dest = target;
+
+    // v4.0 Smart Physical Terrain Routing (steers smoothly through narrow passes, bridges, and city gates!)
+    const crossings = this.stage.crossings ?? [];
+    if (crossings.length > 0 && (this.stage.barriers?.length ?? 0) > 0) {
+      const crossingU = crossings[0].u;
+      const uSide = u.pos.u < crossingU - 24 ? -1 : u.pos.u > crossingU + 24 ? 1 : 0;
+      const tSide = target.u < crossingU - 24 ? -1 : target.u > crossingU + 24 ? 1 : 0;
+
+      if (uSide !== 0 && tSide !== 0 && uSide !== tSide) {
+        // Need to cross the barrier belt -> steer toward the nearest crossing mouth!
+        let bestCrossing = crossings[0];
+        let bestScore = Infinity;
+        for (const c of crossings) {
+          const sc = Math.abs(u.pos.v - c.v) * 0.65 + Math.abs(target.v - c.v) * 0.35;
+          if (sc < bestScore) {
+            bestScore = sc;
+            bestCrossing = c;
+          }
+        }
+        const halfW = bestCrossing.width * 0.38;
+        if (Math.abs(u.pos.v - bestCrossing.v) > halfW) {
+          // Approach the crossing entrance cleanly before entering!
+          const entryU = uSide < 0 ? bestCrossing.u - 36 : bestCrossing.u + 36;
+          dest = { u: entryU, v: bestCrossing.v };
+        } else {
+          // If outer gate is still intact, halt just outside gate and let combat hit it
+          if (this.stage.terrainArchetype === 'fortress_gate' && !this.outerGateDestroyed && uSide < 0) {
+            dest = { u: bestCrossing.u - 32, v: bestCrossing.v };
+          } else {
+            dest = { u: bestCrossing.u + (uSide < 0 ? 38 : -38), v: bestCrossing.v };
+          }
+        }
+      }
+    }
+
+    const du = dest.u - u.pos.u;
+    const dv = dest.v - u.pos.v;
     const d = Math.hypot(du, dv);
     if (d < 0.001) return;
     const step = Math.min(d, speed * dt);
-    u.pos.u += (du / d) * step;
-    u.pos.v += (dv / d) * step;
+    const nextPos = this.clampOutOfObstacles(
+      { u: u.pos.u + (du / d) * step, v: u.pos.v + (dv / d) * step },
+      Math.max(10, UNITS[u.kind].radius * 0.85)
+    );
+    u.pos.u = nextPos.u;
+    u.pos.v = nextPos.v;
     u.facingAngle = Math.atan2(dv, du);
   }
 
@@ -3178,6 +3827,8 @@ export class GameEngine {
   public getSnapshot(): GameSnapshot {
     const playerCamp = this.towers.find((t) => t.kind === 'player_camp');
     const enemyCamp = this.towers.find((t) => t.kind === 'enemy_camp');
+    const outerGate = this.towers.find((t) => t.kind === 'outer_gate');
+    const enemyBeacon = this.towers.find((t) => t.kind === 'enemy_beacon' && t.alive);
     const activeEnemyHero = this.units.find((u) => u.isEnemy && u.isHero && u.hp > 0);
     const selectedMember =
       this.selectedSquadId !== null
@@ -3194,6 +3845,11 @@ export class GameEngine {
     let heroControl: HeroControlSnapshot | null = null;
     if (focusedHero && isPlayableHero(focusedHero.kind)) {
       const hDef = UNITS[focusedHero.kind];
+      const duelOpp = this.findDuelOpponent(focusedHero);
+      const inActiveDuel = Boolean(this.activeDuel && this.activeDuel.playerHeroId === focusedHero.id);
+      const activeDuelEnemy = inActiveDuel
+        ? this.units.find((u) => u.id === this.activeDuel!.enemyHeroId)
+        : null;
       heroControl = {
         kind: focusedHero.kind,
         name: hDef.name,
@@ -3206,13 +3862,31 @@ export class GameEngine {
         ultReady: this.isHeroUltReady(focusedHero),
         stance: focusedHero.heroStance ?? 'assault',
         ultName: hDef.ultimateName ?? '無雙',
-        inDuel: this.isHeroInDuel(focusedHero),
+        inDuel: inActiveDuel || this.isHeroInDuel(focusedHero),
+        canChallengeDuel: Boolean(!this.activeDuel && duelOpp),
+        duelOpponentName: inActiveDuel
+          ? activeDuelEnemy
+            ? UNITS[activeDuelEnemy.kind].name
+            : null
+          : duelOpp
+            ? UNITS[duelOpp.kind].name
+            : null,
+        duelRemaining: inActiveDuel && this.activeDuel ? Math.ceil(this.activeDuel.remaining * 10) / 10 : 0,
+        duelMomentum: inActiveDuel && this.activeDuel ? Math.round(this.activeDuel.momentum) : 50,
+        duelClashWindow: Boolean(inActiveDuel && this.activeDuel && this.activeDuel.clashWindowTimer > 0),
       };
     }
 
     return {
       status: this.status,
       defeatReason: this.defeatReason,
+      difficulty: this.loadout.difficulty ?? 'normal',
+      terrainArchetype: this.stage.terrainArchetype,
+      terrainLabel: this.stage.terrainLabel,
+      activeBonds: this.activeBonds,
+      outerGateHp: outerGate && outerGate.alive ? Math.ceil(outerGate.hp) : 0,
+      outerGateMaxHp: outerGate ? outerGate.maxHp : 0,
+      beaconCountdown: enemyBeacon ? Math.ceil(this.beaconTimer) : null,
       supply: Math.floor(this.supply),
       maxSupply: this.maxSupply,
       supplyRate: this.getPlayerSupplyRate(),

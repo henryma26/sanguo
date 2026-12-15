@@ -1,25 +1,31 @@
 import { buildUnificationFinaleStages, PHASE1_STAGES } from '../data/campaign';
-import { FORMATIONS, PLAYABLE_HERO_LIST, TACTICS, TROOP_TECH, UNITS } from '../data/units';
+import { DIFFICULTIES, FORMATIONS, PLAYABLE_HERO_LIST, TACTICS, TROOP_TECH, UNITS } from '../data/units';
 import type {
   BattleLoadoutModifiers,
   CoreTroopKind,
+  DifficultyId,
   FactionId,
   FormationId,
   HeroKind,
   StageDefinition,
   TacticId,
+  TroopBranchId,
 } from '../types';
 
 export interface SaveState {
   merit: number;
   tallies: number;
   activeFaction: FactionId;
+  selectedDifficulty: DifficultyId;
   unificationFaction: FactionId | null;
   unifiedChampion: FactionId | null;
   clearedStages: Record<string, number>;
+  shuraClearedStages: Record<string, boolean>;
   claimedChestMilestones: number[];
   troopLevels: Record<CoreTroopKind, number>;
   troopElites: Record<CoreTroopKind, boolean>;
+  troopBranches: Partial<Record<CoreTroopKind, TroopBranchId>>;
+  unlockedBranches: Record<CoreTroopKind, TroopBranchId[]>;
   unlockedFormations: FormationId[];
   selectedFormation: FormationId;
   unlockedTactics: TacticId[];
@@ -36,22 +42,25 @@ export interface GachaPullResult {
   bonusMerit: number;
 }
 
-const STORAGE_KEY = 'three_kingdoms_offense_save_v2';
+const STORAGE_KEY = 'three_kingdoms_offense_save_v4';
 
 function createInitialSave(): SaveState {
   return {
-    merit: 220, // Starter merit to immediately try Troop Upgrades, Formations, or Zhuge Liang / Guo Jia!
+    merit: 260, // Starter merit to try Troop Upgrades, Dual Branches, Formations, or Strategists!
     tallies: 3,
     activeFaction: 'shu',
+    selectedDifficulty: 'normal',
     unificationFaction: null,
     unifiedChampion: null,
     clearedStages: {},
+    shuraClearedStages: {},
     claimedChestMilestones: [],
     troopLevels: { shield: 1, spear: 1, cavalry: 1, archer: 1 },
     troopElites: { shield: false, spear: false, cavalry: false, archer: false },
+    troopBranches: {},
+    unlockedBranches: { shield: [], spear: [], cavalry: [], archer: [] },
     unlockedFormations: ['yulin'],
     selectedFormation: 'yulin',
-    // Unlock Liu Bei (rally), Fire Attack (fire), and Pang Tong (chain) right from start so players can test Chain+Fire Combo immediately!
     unlockedTactics: ['rally', 'fire', 'chain'],
     equippedTactics: ['fire', 'chain'],
     ownedHeroes: {
@@ -82,14 +91,35 @@ export class PlayerProgressStore {
   private load(): SaveState {
     const base = createInitialSave();
     try {
-      const raw = window.localStorage?.getItem(STORAGE_KEY);
+      const raw =
+        window.localStorage?.getItem(STORAGE_KEY) ??
+        window.localStorage?.getItem('three_kingdoms_offense_save_v2');
       if (!raw) return base;
       const parsed = JSON.parse(raw) as Partial<SaveState>;
+      const mergedElites = { ...base.troopElites, ...(parsed.troopElites ?? {}) };
+      const mergedBranches: Partial<Record<CoreTroopKind, TroopBranchId>> = { ...(parsed.troopBranches ?? {}) };
+      const mergedUnlocked: Record<CoreTroopKind, TroopBranchId[]> = {
+        shield: [...(parsed.unlockedBranches?.shield ?? [])],
+        spear: [...(parsed.unlockedBranches?.spear ?? [])],
+        cavalry: [...(parsed.unlockedBranches?.cavalry ?? [])],
+        archer: [...(parsed.unlockedBranches?.archer ?? [])],
+      };
+      // Migrate legacy v2/v3 troopElites into Branch A cleanly
+      for (const k of ['shield', 'spear', 'cavalry', 'archer'] as CoreTroopKind[]) {
+        if (mergedElites[k] && !mergedUnlocked[k].includes('a')) {
+          mergedUnlocked[k].push('a');
+          if (!mergedBranches[k]) mergedBranches[k] = 'a';
+        }
+      }
       return {
         ...base,
         ...parsed,
+        selectedDifficulty: parsed.selectedDifficulty ?? 'normal',
+        shuraClearedStages: { ...(parsed.shuraClearedStages ?? {}) },
         troopLevels: { ...base.troopLevels, ...(parsed.troopLevels ?? {}) },
-        troopElites: { ...base.troopElites, ...(parsed.troopElites ?? {}) },
+        troopElites: mergedElites,
+        troopBranches: mergedBranches,
+        unlockedBranches: mergedUnlocked,
         ownedHeroes: { ...base.ownedHeroes, ...(parsed.ownedHeroes ?? {}) },
         equippedHeroes: { ...base.equippedHeroes, ...(parsed.equippedHeroes ?? {}) },
       };
@@ -114,6 +144,11 @@ export class PlayerProgressStore {
 
   public setActiveFaction(faction: FactionId): void {
     this.state.activeFaction = faction;
+    this.save();
+  }
+
+  public setDifficulty(diff: DifficultyId): void {
+    this.state.selectedDifficulty = diff;
     this.save();
   }
 
@@ -152,15 +187,23 @@ export class PlayerProgressStore {
     return true;
   }
 
-  public recordStageVictory(stage: StageDefinition, stars: number): { meritEarned: number; talliesEarned: number; firstClear: boolean } {
+  public recordStageVictory(
+    stage: StageDefinition,
+    stars: number,
+    difficulty: DifficultyId = this.state.selectedDifficulty
+  ): { meritEarned: number; talliesEarned: number; firstClear: boolean } {
     const prevStars = this.state.clearedStages[stage.id] ?? 0;
     const firstClear = prevStars === 0;
     const bestStars = Math.max(prevStars, stars);
     this.state.clearedStages[stage.id] = bestStars;
+    if (difficulty === 'shura') {
+      this.state.shuraClearedStages[stage.id] = true;
+    }
 
-    // Full reward on first clear, generous replay farming (55% merit + 1 tally on 3-star replay)
-    const meritEarned = firstClear ? stage.meritReward : Math.round(stage.meritReward * 0.55);
-    const talliesEarned = firstClear ? stage.tallyReward : stars >= 3 ? 1 : 0;
+    const diffCfg = DIFFICULTIES[difficulty];
+    const baseMerit = firstClear ? stage.meritReward : Math.round(stage.meritReward * 0.55);
+    const meritEarned = Math.round(baseMerit * diffCfg.meritMult);
+    const talliesEarned = (firstClear ? stage.tallyReward : stars >= 3 ? 1 : 0) + diffCfg.bonusTally;
     this.state.merit += meritEarned;
     this.state.tallies += talliesEarned;
 
@@ -184,14 +227,32 @@ export class PlayerProgressStore {
   }
 
   public unlockTroopElite(kind: CoreTroopKind): boolean {
-    if (this.state.troopElites[kind]) return false;
+    return this.unlockOrSelectTroopBranch(kind, 'a');
+  }
+
+  public unlockOrSelectTroopBranch(kind: CoreTroopKind, branch: TroopBranchId): boolean {
+    const unlocked = this.state.unlockedBranches[kind] ?? [];
+    if (unlocked.includes(branch)) {
+      this.state.troopBranches[kind] = branch;
+      this.state.troopElites[kind] = true;
+      this.save();
+      return true;
+    }
     if (this.state.troopLevels[kind] < 2) return false;
-    const cost = TROOP_TECH[kind].eliteCostMerit;
+    const cost = TROOP_TECH[kind].branches[branch].costMerit;
     if (this.state.merit < cost) return false;
     this.state.merit -= cost;
+    this.state.unlockedBranches[kind] = [...unlocked, branch];
+    this.state.troopBranches[kind] = branch;
     this.state.troopElites[kind] = true;
     this.save();
     return true;
+  }
+
+  public getTroopDisplayName(kind: CoreTroopKind): string {
+    const b = this.state.troopBranches[kind];
+    if (b) return TROOP_TECH[kind].branches[b].name;
+    return TROOP_TECH[kind].name;
   }
 
   public unlockOrSelectFormation(id: FormationId): boolean {
@@ -214,7 +275,6 @@ export class PlayerProgressStore {
     const pair: [HeroKind, HeroKind] = [...this.state.equippedHeroes[faction]] as [HeroKind, HeroKind];
     const otherSlot = slot === 0 ? 1 : 0;
     if (pair[otherSlot] === hero) {
-      // Swap positions if already equipped in the other slot
       pair[otherSlot] = pair[slot];
     }
     pair[slot] = hero;
@@ -233,7 +293,6 @@ export class PlayerProgressStore {
       this.state.pityCounter++;
       let picked: HeroKind;
 
-      // Guaranteed SSR/UR (or unowned Zhao Yun / Lu Bu) on every 5th pull!
       const unowned = PLAYABLE_HERO_LIST.filter((h) => (this.state.ownedHeroes[h] ?? 0) === 0);
       if (this.state.pityCounter >= 5) {
         this.state.pityCounter = 0;
@@ -310,11 +369,13 @@ export class PlayerProgressStore {
   public computeLoadoutModifiers(faction: FactionId): BattleLoadoutModifiers {
     return {
       faction,
+      difficulty: this.state.selectedDifficulty,
       formation: this.state.selectedFormation,
       equippedHeroes: [...this.state.equippedHeroes[faction]] as [HeroKind, HeroKind],
       equippedTactics: [...this.state.equippedTactics] as [TacticId, TacticId],
       troopLevels: { ...this.state.troopLevels },
       troopElites: { ...this.state.troopElites },
+      troopBranches: { ...this.state.troopBranches },
       heroStars: { ...this.state.ownedHeroes },
     };
   }

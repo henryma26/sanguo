@@ -20,6 +20,7 @@ export type EnemyUnitKind =
   | 'yellow_cavalry'
   | 'enemy_spear'
   | 'enemy_shield'
+  | 'enemy_medic'
   | 'dengmao'
   | 'chengyuanzhi'
   | 'enemy_lvbu'
@@ -38,10 +39,74 @@ export type TowerKind =
   | 'player_camp'
   | 'enemy_camp'
   | 'barricade'
+  | 'outer_gate'
+  | 'enemy_beacon'
   | 'outpost_barracks'
   | 'outpost_medic';
 
 export type HeroStance = 'assault' | 'escort' | 'hold';
+
+export type DifficultyId = 'normal' | 'hard' | 'shura';
+
+export type TroopBranchId = 'a' | 'b';
+
+export type TerrainArchetype = 'open_tactics' | 'narrow_pass' | 'three_lanes' | 'fortress_gate';
+
+export type TerrainZoneKind = 'forest' | 'highland' | 'shallow';
+
+export interface TerrainBarrier {
+  id: string;
+  kind: 'cliff' | 'river' | 'city_wall';
+  uMin: number;
+  uMax: number;
+  vMin: number;
+  vMax: number;
+  /** If true, ground units can cross once the stage's outer_gate is destroyed */
+  opensWithGate?: boolean;
+}
+
+export interface TerrainCrossing {
+  u: number;
+  v: number;
+  width: number;
+  label?: string;
+}
+
+export interface TerrainZone {
+  id: string;
+  kind: TerrainZoneKind;
+  pos: Vec2;
+  rx: number;
+  ry: number;
+  label: string;
+  /** Forests can be set ablaze by Fire tactics or fire arrows! */
+  burningTimer?: number;
+}
+
+export interface DifficultyConfig {
+  id: DifficultyId;
+  name: string;
+  badge: string;
+  color: string;
+  desc: string;
+  enemyHpMult: number;
+  enemyDmgMult: number;
+  enemySupplyMult: number;
+  enemyCooldownMult: number;
+  playerSupplyMult: number;
+  meritMult: number;
+  bonusTally: number;
+}
+
+export interface HeroBondDefinition {
+  id: string;
+  name: string;
+  icon: string;
+  heroes: HeroKind[];
+  anySecondHero?: boolean;
+  summary: string;
+  color: string;
+}
 
 export type TacticId = 'rally' | 'fire' | 'chain' | 'thunder' | 'frost';
 
@@ -104,6 +169,7 @@ export interface UnitDefinition {
   isEnemy?: boolean;
   isRanged?: boolean;
   isSiege?: boolean;
+  isMedic?: boolean;
   arrowDamageMultiplier?: number;
   buildingDamageMultiplier?: number;
   chargeBonusMultiplier?: number;
@@ -152,22 +218,33 @@ export interface FormationDefinition {
   captureRateBonus: number;
 }
 
+export interface TroopBranchSpec {
+  id: TroopBranchId;
+  name: string;
+  icon: string;
+  desc: string;
+  costMerit: number;
+}
+
 export interface TroopTechDefinition {
   kind: CoreTroopKind;
   name: string;
   eliteName: string;
   eliteDesc: string;
   eliteCostMerit: number;
+  branches: Record<TroopBranchId, TroopBranchSpec>;
   levelCosts: number[];
 }
 
 export interface BattleLoadoutModifiers {
   faction: FactionId;
+  difficulty: DifficultyId;
   formation: FormationId;
   equippedHeroes: [HeroKind, HeroKind];
   equippedTactics: [TacticId, TacticId];
   troopLevels: Record<CoreTroopKind, number>;
   troopElites: Record<CoreTroopKind, boolean>;
+  troopBranches: Partial<Record<CoreTroopKind, TroopBranchId>>;
   heroStars: Partial<Record<HeroKind, number>>;
 }
 
@@ -247,6 +324,8 @@ export interface StageDefinition {
   subtitle: string;
   briefing: string;
   biome: MapBiome;
+  terrainArchetype: TerrainArchetype;
+  terrainLabel: string;
   gimmick: StageGimmick;
   gimmickLabel: string;
   mapCoord: { xPct: number; yPct: number };
@@ -266,12 +345,30 @@ export interface StageDefinition {
   capturePoint: CapturePointConfig;
   capturePoints: CapturePointConfig[];
   buildPads: BuildPadConfig[];
+  barriers: TerrainBarrier[];
+  crossings: TerrainCrossing[];
+  terrainZones: TerrainZone[];
   obstacles: ObstacleCircle[];
   towers: TowerPlacement[];
   props: ScenicProp[];
   availableUnits: CoreTroopKind[];
   availableHeroes: HeroKind[];
   availableTactics: TacticId[];
+}
+
+export interface HeroDuelState {
+  playerHeroId: number;
+  enemyHeroId: number;
+  center: Vec2;
+  radius: number;
+  remaining: number;
+  duration: number;
+  /** 0..100 player momentum inside duel */
+  momentum: number;
+  /** >0 when golden parry/strike QTE window is active! */
+  clashWindowTimer: number;
+  nextClashTimer: number;
+  clashCount: number;
 }
 
 export interface UnitEntity {
@@ -282,6 +379,8 @@ export interface UnitEntity {
   isEnemy: boolean;
   isHero: boolean;
   isSiege?: boolean;
+  isMedic?: boolean;
+  branch?: TroopBranchId;
   pos: Vec2;
   formationOffset: Vec2;
   orderPos: Vec2 | null;
@@ -309,6 +408,10 @@ export interface UnitEntity {
   stunTimer: number;
   chainedTimer: number;
   invulnTimer: number;
+  stealthed?: boolean;
+  ambushReady?: boolean;
+  onHighland?: boolean;
+  inShallow?: boolean;
   tauntTargetId: number | null;
   tauntTimer: number;
   heroStance?: HeroStance;
@@ -466,6 +569,7 @@ export interface BattleStats {
   enemyHeroesDefeated: number;
   towersDestroyed: number;
   combosTriggered: number;
+  duelsWon: number;
   stars: number;
 }
 
@@ -482,11 +586,23 @@ export interface HeroControlSnapshot {
   stance: HeroStance;
   ultName: string;
   inDuel: boolean;
+  canChallengeDuel: boolean;
+  duelOpponentName: string | null;
+  duelRemaining: number;
+  duelMomentum: number;
+  duelClashWindow: boolean;
 }
 
 export interface GameSnapshot {
   status: BattleStatus;
   defeatReason: 'timeout' | 'camp_fallen' | null;
+  difficulty: DifficultyId;
+  terrainArchetype: TerrainArchetype;
+  terrainLabel: string;
+  activeBonds: HeroBondDefinition[];
+  outerGateHp: number;
+  outerGateMaxHp: number;
+  beaconCountdown: number | null;
   supply: number;
   maxSupply: number;
   supplyRate: number;

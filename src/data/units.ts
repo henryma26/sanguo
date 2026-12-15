@@ -1,7 +1,10 @@
 import type {
   CoreTroopKind,
+  DifficultyConfig,
+  DifficultyId,
   FormationDefinition,
   FormationId,
+  HeroBondDefinition,
   HeroKind,
   TroopTechDefinition,
   UnitDefinition,
@@ -18,6 +21,113 @@ export const PLAYABLE_HERO_LIST: HeroKind[] = [
   'zhouyu',
   'lvbu',
 ];
+
+export const DIFFICULTIES: Record<DifficultyId, DifficultyConfig> = {
+  normal: {
+    id: 'normal',
+    name: '普通・沙場練兵',
+    badge: '普通',
+    color: '#4ade80',
+    desc: '標準戰術難度，考驗兵種相剋與地形利用。',
+    enemyHpMult: 1.0,
+    enemyDmgMult: 1.0,
+    enemySupplyMult: 1.0,
+    enemyCooldownMult: 1.0,
+    playerSupplyMult: 1.0,
+    meritMult: 1.0,
+    bonusTally: 0,
+  },
+  hard: {
+    id: 'hard',
+    name: '困難・群雄逐鹿',
+    badge: '困難',
+    color: '#fbbf24',
+    desc: '敵軍血攻 +18%、敵帥出兵與計策更兇猛！獎勵軍功 +35%、額外 +1 虎符！',
+    enemyHpMult: 1.18,
+    enemyDmgMult: 1.16,
+    enemySupplyMult: 1.24,
+    enemyCooldownMult: 0.85,
+    playerSupplyMult: 0.94,
+    meritMult: 1.35,
+    bonusTally: 1,
+  },
+  shura: {
+    id: 'shura',
+    name: '修羅・絕境破陣',
+    badge: '修羅',
+    color: '#f87171',
+    desc: '極限戰略試煉！敵軍血量 +36%、攻擊 +30%、敵帥狂攻且軍糧緊絀！獎勵軍功 +80%、額外 +2 虎符！',
+    enemyHpMult: 1.36,
+    enemyDmgMult: 1.3,
+    enemySupplyMult: 1.42,
+    enemyCooldownMult: 0.72,
+    playerSupplyMult: 0.86,
+    meritMult: 1.8,
+    bonusTally: 2,
+  },
+};
+
+export const HERO_BONDS: HeroBondDefinition[] = [
+  {
+    id: 'taoyuan',
+    name: '桃園結義',
+    icon: '🍑',
+    heroes: ['guanyu', 'zhangfei'],
+    summary: '關羽與張飛同時出陣：雙方生命 +18%、受創減傷 20%，絕境同生共死！',
+    color: '#4ade80',
+  },
+  {
+    id: 'five_tigers',
+    name: '蜀漢五虎',
+    icon: '🐉',
+    heroes: ['guanyu', 'zhaoyun'],
+    summary: '五虎名將聯袂：全軍攻速 +15%、開局士氣 +15，勢如破竹！',
+    color: '#34d399',
+  },
+  {
+    id: 'five_tigers_zf',
+    name: '長坂雙雄',
+    icon: '⚡',
+    heroes: ['zhangfei', 'zhaoyun'],
+    summary: '張飛配趙雲：全軍攻速 +15%、武將突進閃避冷卻 -25%！',
+    color: '#38bdf8',
+  },
+  {
+    id: 'wei_dominion',
+    name: '曹魏霸業',
+    icon: '👑',
+    heroes: ['caocao', 'xiahou'],
+    summary: '曹操配夏侯惇：開局軍糧 +65、所有前線營地與箭樓威力 +25%！',
+    color: '#60a5fa',
+  },
+  {
+    id: 'jiangdong_twin',
+    name: '江東雙璧',
+    icon: '🔥',
+    heroes: ['sunce', 'zhouyu'],
+    summary: '孫策配周瑜：所有火焰傷害 +45%、武將怒氣累積速度 +35%！',
+    color: '#fb923c',
+  },
+  {
+    id: 'peerless_lvbu',
+    name: '飛將無雙',
+    icon: '🔱',
+    heroes: ['lvbu'],
+    anySecondHero: true,
+    summary: '神將呂布壓陣：呂布登場即帶 50% 怒氣，全軍騎兵與攻城器械攻擊 +20%！',
+    color: '#facc15',
+  },
+];
+
+export function getActiveHeroBonds(equipped: [HeroKind, HeroKind]): HeroBondDefinition[] {
+  const set = new Set<HeroKind>(equipped);
+  return HERO_BONDS.filter((b) => {
+    if (b.anySecondHero) {
+      return b.heroes.every((h) => set.has(h));
+    }
+    return b.heroes.every((h) => set.has(h));
+  });
+}
 
 export const FORMATIONS: Record<FormationId, FormationDefinition> = {
   yulin: {
@@ -63,32 +173,96 @@ export const TROOP_TECH: Record<CoreTroopKind, TroopTechDefinition> = {
     kind: 'shield',
     name: '盾兵',
     eliteName: '陷陣重盾',
-    eliteDesc: '生命再 +25%，受箭雨傷害降至 28%，中場銅牆鐵壁！',
+    eliteDesc: 'Lv.2 可二選一分支轉職：【陷陣重盾】反傷抗箭 vs 【白毦衛隊】群體回血光環！',
     eliteCostMerit: 160,
+    branches: {
+      a: {
+        id: 'a',
+        name: '陷陣重盾',
+        icon: '🛡',
+        desc: '生命 +28%、受箭傷降至 26%，並反彈 24% 近戰傷害！',
+        costMerit: 150,
+      },
+      b: {
+        id: 'b',
+        name: '白毦衛隊',
+        icon: '💚',
+        desc: '生命 +14%，每 2.5 秒治癒周圍友軍 +15 血量，耐戰護航之王！',
+        costMerit: 150,
+      },
+    },
     levelCosts: [70, 120, 190, 280],
   },
   spear: {
     kind: 'spear',
     name: '槍兵',
-    eliteName: '白毦長槍',
-    eliteDesc: '對騎兵額外 +75% 傷害，拆箭樓與敵營威力 +30%！',
+    eliteName: '青州破騎槍',
+    eliteDesc: 'Lv.2 可二選一分支轉職：【青州破騎槍】極致克騎 vs 【大戟破陣士】橫掃破城！',
     eliteCostMerit: 160,
+    branches: {
+      a: {
+        id: 'a',
+        name: '青州破騎槍',
+        icon: '🔱',
+        desc: '對騎兵暴增 2.25× 致命克制傷害，命中減速敵軍 1.5 秒！',
+        costMerit: 150,
+      },
+      b: {
+        id: 'b',
+        name: '大戟破陣士',
+        icon: '⚔',
+        desc: '近戰附帶 44 範圍橫掃濺射，拆毀城門與箭樓威力 +42%！',
+        costMerit: 150,
+      },
+    },
     levelCosts: [75, 130, 200, 290],
   },
   cavalry: {
     kind: 'cavalry',
     name: '騎兵',
-    eliteName: '虎豹鐵騎',
-    eliteDesc: '首擊衝鋒升至 2.65 倍，行軍移速再 +15%，瞬切後排！',
+    eliteName: '西涼鐵騎',
+    eliteDesc: 'Lv.2 可二選一分支轉職：【西涼鐵騎】震暈破盾衝鋒 vs 【白馬義從】高速騎射風箏！',
     eliteCostMerit: 180,
+    branches: {
+      a: {
+        id: 'a',
+        name: '西涼鐵騎',
+        icon: '🐎',
+        desc: '首擊衝鋒升至 2.75× 並震暈目標 0.85 秒，移速 +14%！',
+        costMerit: 165,
+      },
+      b: {
+        id: 'b',
+        name: '白馬義從',
+        icon: '🏹',
+        desc: '化身高速騎射手（射程 128）！邊馳騁邊連射切後排軍醫與弓手！',
+        costMerit: 165,
+      },
+    },
     levelCosts: [85, 145, 220, 320],
   },
   archer: {
     kind: 'archer',
     name: '弓兵',
-    eliteName: '元戎連弩',
-    eliteDesc: '連弩齊射攻速 +22%、射程 +22，空中壓制敵將！',
+    eliteName: '諸葛連弩',
+    eliteDesc: 'Lv.2 可二選一分支轉職：【諸葛連弩】極速破甲點殺 vs 【赤壁火箭手】焚敵燒林！',
     eliteCostMerit: 170,
+    branches: {
+      a: {
+        id: 'a',
+        name: '諸葛連弩',
+        icon: '🎯',
+        desc: '攻速 +32%、射程 +20，專破重盾與壓制敵將！',
+        costMerit: 160,
+      },
+      b: {
+        id: 'b',
+        name: '赤壁火箭手',
+        icon: '🔥',
+        desc: '必發烈焰火箭點燃敵人與建築（持續灼燒＋直接點燃敵軍埋伏密林）！',
+        costMerit: 160,
+      },
+    },
     levelCosts: [80, 135, 210, 300],
   },
 };
@@ -593,6 +767,32 @@ export const UNITS: Record<UnitKind, UnitDefinition> = {
     arrowDamageMultiplier: 0.42,
     color: '#7c2d12',
     accentColor: '#fcd34d',
+  },
+  enemy_medic: {
+    kind: 'enemy_medic',
+    name: '敵軍軍醫',
+    shortLabel: '醫',
+    spriteKey: 'yellow_archer',
+    roleTag: '敵方後排治療師',
+    description: '躲在重盾背後持續治療周圍敵軍（每 2.4 秒全體回血 +46）！必須派騎兵繞後或以火計優先斬殺！',
+    cost: 56,
+    cooldown: 0,
+    squadSize: 2,
+    formationOffsets: [
+      { u: 0, v: -14 },
+      { u: 0, v: 14 },
+    ],
+    maxHp: 96,
+    damage: 7,
+    attackRange: 135,
+    attackInterval: 1.45,
+    moveSpeed: 40,
+    radius: 10,
+    isEnemy: true,
+    isRanged: true,
+    isMedic: true,
+    color: '#065f46',
+    accentColor: '#6ee7b7',
   },
   dengmao: {
     kind: 'dengmao',

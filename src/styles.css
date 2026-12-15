@@ -1609,5 +1609,268 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* === v4.0 DIFFICULTY PICKER, DUAL BRANCHES, HERO BONDS, TERRAIN & DUEL BAR === */
+.diff-picker-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.diff-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 6px;
+  border-radius: 10px;
+  border: 1.8px solid rgba(217, 164, 65, 0.45);
+  background: rgba(18, 11, 7, 0.72);
+  color: #f3e8d2;
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.12s, background 0.12s;
+}
+
+.diff-btn:hover {
+  border-color: #fde047;
+  transform: translateY(-1px);
+}
+
+.diff-btn.active {
+  border-color: var(--diff-color, #fde047);
+  background: linear-gradient(180deg, rgba(84, 52, 24, 0.92), rgba(34, 20, 10, 0.95));
+  box-shadow: 0 0 14px rgba(250, 204, 21, 0.35);
+}
+
+.diff-btn-title {
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.diff-btn-sub {
+  font-size: 10px;
+  color: #dfd0b6;
+  text-align: center;
+}
+
+.branch-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.branch-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 7px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(217, 164, 65, 0.42);
+  background: rgba(16, 10, 6, 0.7);
+  color: #f3e8d2;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.12s, background 0.12s;
+}
+
+.branch-btn:hover:not(:disabled) {
+  border-color: #fde047;
+  background: rgba(68, 43, 21, 0.85);
+}
+
+.branch-btn.active {
+  border-color: #4ade80;
+  background: linear-gradient(180deg, rgba(20, 83, 45, 0.88), rgba(14, 52, 29, 0.92));
+  box-shadow: 0 0 10px rgba(74, 222, 128, 0.35);
+}
+
+.branch-btn:disabled {
+  opacity: 0.46;
+  cursor: not-allowed;
+}
+
+.branch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #fef08a;
+}
+
+.branch-desc {
+  font-size: 10px;
+  color: #dfd0b6;
+  line-height: 1.3;
+}
+
+.bond-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.bond-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1.5px solid var(--bond-color, #facc15);
+  background: rgba(24, 15, 8, 0.86);
+  color: #fef9c3;
+  font-size: 11px;
+  font-weight: 800;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+.terrain-pill-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #1e3a5f, #0f172a);
+  border: 1.5px solid #38bdf8;
+  color: #e0f2fe;
+  font-size: 11.5px;
+  font-weight: 900;
+  margin-bottom: 6px;
+}
+
+.hud-terrain-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 900;
+  background: rgba(15, 23, 42, 0.86);
+  border: 1.3px solid #38bdf8;
+  color: #e0f2fe;
+  white-space: nowrap;
+}
+
+.hud-terrain-pill.hard {
+  border-color: #fbbf24;
+  color: #fef08a;
+}
+
+.hud-terrain-pill.shura {
+  border-color: #f87171;
+  background: rgba(127, 29, 29, 0.9);
+  color: #fecaca;
+}
+
+.hud-bond-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 900;
+  background: rgba(34, 19, 8, 0.88);
+  border: 1.3px solid #facc15;
+  color: #fef08a;
+  white-space: nowrap;
+}
+
+.beacon-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 900;
+  background: linear-gradient(180deg, #991b1b, #450a0a);
+  border: 1.4px solid #fbbf24;
+  color: #fef08a;
+  white-space: nowrap;
+  animation: pulseBeacon 1s ease-in-out infinite;
+}
+
+@keyframes pulseBeacon {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.26); }
+}
+
+.pin-shura-badge {
+  position: absolute;
+  top: -8px;
+  right: -10px;
+  background: linear-gradient(180deg, #dc2626, #7f1d1d);
+  border: 1.5px solid #fde047;
+  color: #fef08a;
+  font-size: 9px;
+  font-weight: 900;
+  padding: 1px 4px;
+  border-radius: 6px;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.75);
+}
+
+.hero-action-btn.duel {
+  border-color: #facc15;
+  background: linear-gradient(180deg, #b91c1c, #7f1d1d);
+  color: #fef08a;
+  animation: pulseBeacon 1.1s ease-in-out infinite;
+}
+
+.duel-strip-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.duel-gauge-box {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 175px;
+}
+
+.duel-gauge-title {
+  font-size: 11.5px;
+  font-weight: 900;
+  color: #fde047;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.duel-gauge-track {
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #dc2626 0%, #7f1d1d 100%);
+  border: 1.5px solid #facc15;
+  overflow: hidden;
+  position: relative;
+}
+
+.duel-gauge-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #22c55e, #facc15);
+  transition: width 0.08s linear;
+}
+
+.duel-clash-btn {
+  border: 2px solid #fde047;
+  border-radius: 10px;
+  padding: 6px 13px;
+  background: linear-gradient(180deg, #ea580c, #9a3412);
+  color: #fffbeb;
+  font-size: 12.5px;
+  font-weight: 900;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 3px 12px rgba(234, 88, 12, 0.55);
+}
+
+.duel-clash-btn.flash {
+  background: linear-gradient(180deg, #facc15, #ca8a04);
+  color: #1c1008;
+  border-color: #ffffff;
+  box-shadow: 0 0 22px rgba(250, 204, 21, 0.98);
+  transform: scale(1.06);
+}
+
 
 

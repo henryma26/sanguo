@@ -365,6 +365,9 @@ export class BattlefieldRenderer {
     // 1b. Living Battlefield Depth: Drifting Cloud Shadows across the valley
     this.drawDriftingCloudShadows(engine.stage.biome, nowSec);
 
+    // 1c. v4.0 Physical Terrain Barriers (Cliffs, Rivers, Bridges, City Walls) & Micro-Terrain Zones!
+    this.drawTerrainBarriersAndZones(engine, nowSec);
+
     // 2. Subtle front-line deployment boundary (highlights bright when deploying!)
     this.drawDeploymentZone(engine, nowSec);
 
@@ -398,7 +401,7 @@ export class BattlefieldRenderer {
       const sy = this.worldToScreen(tower.pos).y;
       drawList.push({
         sortY: sy,
-        draw: () => this.drawSpriteTower(tower, helper, nowSec, engine.enemyCampShieldTimer),
+        draw: () => this.drawSpriteTower(tower, helper, nowSec, engine.enemyCampShieldTimer, engine.beaconTimer),
       });
     }
 
@@ -457,7 +460,10 @@ export class BattlefieldRenderer {
       this.drawProjectile(p, nowSec);
     }
 
-    // 7. Multi-layered Combat VFX, East Wind Streaks, Living Ambient Particles & HD Atmospheric Lighting
+    // 7. Multi-layered Combat VFX, Active Hero Duel Ring, East Wind Streaks, Particles & Lighting
+    if (engine.activeDuel) {
+      this.drawActiveDuel(engine, nowSec);
+    }
     this.drawEffects(engine);
     this.drawEnemyTelegraphLabels(engine);
     if (engine.eastWindActive) {
@@ -649,13 +655,27 @@ export class BattlefieldRenderer {
     ctx.restore();
   }
 
-  private drawSpriteTower(t: TowerEntity, h: PaintHelper, nowSec: number, enemyCampShieldTimer = 0): void {
+  private drawSpriteTower(
+    t: TowerEntity,
+    h: PaintHelper,
+    nowSec: number,
+    enemyCampShieldTimer = 0,
+    beaconTimer = 75
+  ): void {
     if (t.kind === 'barricade') {
       this.drawBarricade(t, h, nowSec);
       return;
     }
     if (t.kind === 'outpost_medic') {
       this.drawMedicTent(t, h, nowSec);
+      return;
+    }
+    if (t.kind === 'outer_gate') {
+      this.drawOuterGate(t, h, nowSec);
+      return;
+    }
+    if (t.kind === 'enemy_beacon') {
+      this.drawEnemyBeacon(t, h, nowSec, beaconTimer);
       return;
     }
     const spriteKey: SpriteKey =
@@ -1003,6 +1023,9 @@ export class BattlefieldRenderer {
 
     // 2. Draw Kingdom Rush Hand-Painted Character Sprite!
     ctx.save();
+    if (u.stealthed) {
+      ctx.globalAlpha = u.isEnemy ? 0.35 : 0.56;
+    }
     ctx.translate(x, y - walkBob);
     const attackTilt = (wantsFaceLeft ? -1 : 1) * attackPunch * 0.14;
     ctx.rotate(walkRock + attackTilt);
@@ -1011,6 +1034,38 @@ export class BattlefieldRenderer {
     ctx.scale(flipX * squashX, squashY);
     ctx.drawImage(img, -dw / 2, -dh * ay, dw, dh);
     ctx.restore();
+
+    // v4.0 Micro-terrain & Enemy Medic visual cues!
+    if (u.inShallow) {
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+      ctx.lineWidth = Math.max(1.4, 1.8 * s);
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y + 4 * s, r * 1.3, r * 0.55, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    const headTopY = y - walkBob - dh * ay;
+    if (u.kind === 'enemy_medic') {
+      ctx.fillStyle = '#065f46';
+      ctx.strokeStyle = '#6ee7b7';
+      ctx.lineWidth = Math.max(1.2, 1.6 * s);
+      ctx.beginPath();
+      ctx.arc(x, headTopY - 12 * s, 7.5 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ecfdf5';
+      ctx.fillRect(x - 1.5 * s, headTopY - 16 * s, 3 * s, 8 * s);
+      ctx.fillRect(x - 4 * s, headTopY - 13.5 * s, 8 * s, 3 * s);
+    } else if (u.stealthed && !u.isEnemy) {
+      ctx.font = `800 ${Math.max(8, Math.round(9 * s))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#86efac';
+      ctx.fillText('🌲伏', x, headTopY - 10 * s);
+    } else if (u.onHighland && !u.isEnemy) {
+      ctx.font = `800 ${Math.max(8, Math.round(9 * s))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fde047';
+      ctx.fillText('⛰射+', x, headTopY - 10 * s);
+    }
 
     // Crisp hit spark flash
     if (u.hitFlash > 0.35) {
@@ -1021,7 +1076,6 @@ export class BattlefieldRenderer {
     }
 
     // 3. Stun stars above head
-    const headTopY = y - walkBob - dh * ay;
     if (u.stunTimer > 0) {
       ctx.fillStyle = '#fef08a';
       ctx.strokeStyle = INK;
@@ -2597,6 +2651,536 @@ export class BattlefieldRenderer {
       ctx.fill();
       ctx.stroke();
     }
+    ctx.restore();
+  }
+
+  private drawTerrainBarriersAndZones(engine: GameEngine, nowSec: number): void {
+    const ctx = this.ctx;
+    const { scale } = this.transform;
+
+    // 1. Interactive Micro-Terrain Zones (Forest Stealth / Highland Range / Shallow Mud)
+    for (const z of engine.terrainZones) {
+      const sp = this.worldToScreen(z.pos);
+      const rx = z.rx * scale;
+      const ry = z.ry * scale;
+      ctx.save();
+
+      if (z.kind === 'forest') {
+        const burning = Boolean(z.burningTimer && z.burningTimer > 0);
+        // Deep lush woodland floor wash + leafy canopy border
+        const grad = ctx.createRadialGradient(sp.x, sp.y, rx * 0.1, sp.x, sp.y, rx);
+        if (burning) {
+          grad.addColorStop(0, 'rgba(249, 115, 22, 0.42)');
+          grad.addColorStop(0.7, 'rgba(220, 38, 38, 0.25)');
+          grad.addColorStop(1, 'rgba(220, 38, 38, 0)');
+        } else {
+          grad.addColorStop(0, 'rgba(20, 83, 45, 0.34)');
+          grad.addColorStop(0.75, 'rgba(22, 101, 52, 0.22)');
+          grad.addColorStop(1, 'rgba(22, 101, 52, 0)');
+        }
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(sp.x, sp.y, rx * 1.12, ry * 1.12, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = burning ? 'rgba(251, 146, 60, 0.85)' : 'rgba(74, 222, 128, 0.52)';
+        ctx.lineWidth = Math.max(1.4, 2 * scale);
+        ctx.setLineDash([5 * scale, 4 * scale]);
+        ctx.beginPath();
+        ctx.ellipse(sp.x, sp.y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Perimeter hand-inked bush/pine tufts (leaving center clear for units!)
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2 + 0.3;
+          const bx = sp.x + Math.cos(a) * rx * 0.86;
+          const by = sp.y + Math.sin(a) * ry * 0.82;
+          ctx.fillStyle = burning ? '#b91c1c' : i % 2 === 0 ? '#166534' : '#15803d';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = Math.max(1, 1.5 * scale);
+          ctx.beginPath();
+          ctx.arc(bx, by, 8.5 * scale, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else if (z.kind === 'highland') {
+        // Raised sunlit stone/earth plateau with crisp rim shadow
+        ctx.fillStyle = 'rgba(28, 19, 10, 0.36)';
+        ctx.beginPath();
+        ctx.ellipse(sp.x, sp.y + 6 * scale, rx * 1.03, ry * 1.02, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const grad = ctx.createRadialGradient(sp.x - rx * 0.2, sp.y - ry * 0.2, 4, sp.x, sp.y, rx);
+        grad.addColorStop(0, 'rgba(234, 179, 8, 0.28)');
+        grad.addColorStop(0.75, 'rgba(161, 98, 7, 0.22)');
+        grad.addColorStop(1, 'rgba(120, 53, 15, 0.32)');
+        ctx.fillStyle = grad;
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.72)';
+        ctx.lineWidth = Math.max(1.6, 2.2 * scale);
+        ctx.beginPath();
+        ctx.ellipse(sp.x, sp.y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      } else if (z.kind === 'shallow') {
+        // Muddy turquoise shallow bog with soft animated ripples
+        ctx.fillStyle = 'rgba(14, 116, 144, 0.28)';
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.56)';
+        ctx.lineWidth = Math.max(1.3, 1.8 * scale);
+        ctx.beginPath();
+        ctx.ellipse(sp.x, sp.y, rx, ry, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        const rip = (nowSec * 0.7) % 1;
+        ctx.strokeStyle = `rgba(224, 242, 254, ${(1 - rip) * 0.45})`;
+        ctx.beginPath();
+        ctx.ellipse(sp.x, sp.y, rx * (0.35 + rip * 0.55), ry * (0.35 + rip * 0.55), 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Clean micro-terrain label pill
+      const lbl = z.kind === 'forest' && z.burningTimer && z.burningTimer > 0 ? '🔥 密林起火!' : z.label;
+      ctx.font = `800 ${Math.max(8.5, Math.round(9.5 * scale))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.6;
+      ctx.strokeText(lbl, sp.x, sp.y + ry + 9 * scale);
+      ctx.fillStyle = z.kind === 'highland' ? '#fde047' : z.kind === 'shallow' ? '#bae6fd' : '#bbf7d0';
+      ctx.fillText(lbl, sp.x, sp.y + ry + 9 * scale);
+      ctx.restore();
+    }
+
+    // 2. Physical Impassable Barriers (Cliffs / Rivers / Stone City Walls!)
+    const barriers = engine.stage.barriers ?? [];
+    for (const b of barriers) {
+      const p1 = this.worldToScreen({ u: b.uMin, v: b.vMin });
+      const p2 = this.worldToScreen({ u: b.uMax, v: b.vMax });
+      const x = Math.min(p1.x, p2.x);
+      const y = Math.min(p1.y, p2.y);
+      const w = Math.abs(p2.x - p1.x);
+      const h = Math.abs(p2.y - p1.y);
+      const solid = engine.isBarrierSolid(b);
+
+      ctx.save();
+      if (b.kind === 'cliff') {
+        // Layered Kingdom Rush hand-inked craggy canyon mountain ridge!
+        const isTop = b.vMin <= 10;
+        const seed = b.id.charCodeAt(b.id.length - 1) || 7;
+        const jaggedPoly = (padX: number, padY: number, jitterAmp: number) => {
+          const left = x + padX;
+          const right = x + w - padX;
+          const top = y + padY;
+          const bot = y + h - padY;
+          const stepsX = 7;
+          const stepsY = 4;
+          ctx.beginPath();
+          // Top edge
+          for (let i = 0; i <= stepsX; i++) {
+            const t = i / stepsX;
+            const px = left + (right - left) * t;
+            const edgeFactor = i === 0 || i === stepsX ? 0 : 1;
+            const py = top + (isTop ? 0 : Math.sin(seed + i * 2.3) * jitterAmp * edgeFactor);
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          // Right edge
+          for (let i = 1; i <= stepsY; i++) {
+            const t = i / stepsY;
+            const py = top + (bot - top) * t;
+            const edgeFactor = i === stepsY ? 0 : 1;
+            const px = right + Math.cos(seed + i * 2.7) * jitterAmp * edgeFactor;
+            ctx.lineTo(px, py);
+          }
+          // Bottom edge
+          for (let i = stepsX - 1; i >= 0; i--) {
+            const t = i / stepsX;
+            const px = left + (right - left) * t;
+            const edgeFactor = i === 0 ? 0 : 1;
+            const py = bot + (!isTop ? 0 : Math.sin(seed * 1.4 + i * 2.1) * jitterAmp * edgeFactor);
+            ctx.lineTo(px, py);
+          }
+          // Left edge
+          for (let i = stepsY - 1; i >= 1; i--) {
+            const t = i / stepsY;
+            const py = top + (bot - top) * t;
+            const px = left + Math.sin(seed * 2.1 + i * 2.5) * jitterAmp;
+            ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+        };
+
+        // 1) Cast drop shadow onto canyon road
+        ctx.fillStyle = 'rgba(18, 13, 8, 0.42)';
+        ctx.save();
+        ctx.translate(4 * scale, (isTop ? 9 : -4) * scale);
+        jaggedPoly(2 * scale, 2 * scale, 8 * scale);
+        ctx.fill();
+        ctx.restore();
+
+        // 2) Stratified granite & warm ochre cliff wall body
+        const cliffGrad = ctx.createLinearGradient(x, y, x, y + h);
+        cliffGrad.addColorStop(0, '#78716c');
+        cliffGrad.addColorStop(0.55, '#57534e');
+        cliffGrad.addColorStop(1, '#3b332d');
+        ctx.fillStyle = cliffGrad;
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = Math.max(2, 2.8 * scale);
+        jaggedPoly(2 * scale, 2 * scale, 8 * scale);
+        ctx.fill();
+        ctx.stroke();
+
+        // 3) Vertical rock fracture lines along exposed cliff face
+        ctx.strokeStyle = 'rgba(28, 22, 18, 0.52)';
+        ctx.lineWidth = Math.max(1.2, 1.8 * scale);
+        for (let i = 1; i <= 6; i++) {
+          const fx = x + (w * i) / 7 + Math.sin(seed + i * 3) * 6 * scale;
+          const fy1 = isTop ? y + h - 38 * scale : y + 8 * scale;
+          const fy2 = isTop ? y + h - 6 * scale : y + 38 * scale;
+          ctx.beginPath();
+          ctx.moveTo(fx, fy1);
+          ctx.lineTo(fx + Math.sin(i * 4) * 5 * scale, (fy1 + fy2) * 0.5);
+          ctx.lineTo(fx - 2 * scale, fy2);
+          ctx.stroke();
+        }
+
+        // 4) Sunlit mossy plateau cap
+        const capGrad = ctx.createLinearGradient(x, y, x, y + h);
+        capGrad.addColorStop(0, '#4d7c3f');
+        capGrad.addColorStop(0.6, '#365e2d');
+        capGrad.addColorStop(1, '#264421');
+        ctx.fillStyle = capGrad;
+        ctx.strokeStyle = 'rgba(20, 32, 16, 0.72)';
+        ctx.lineWidth = Math.max(1.4, 2 * scale);
+        jaggedPoly(12 * scale, isTop ? 4 * scale : 24 * scale, 6 * scale);
+        ctx.fill();
+        ctx.stroke();
+
+        // 5) Hand-inked pine trees & highland boulders perched on top of the cliff
+        const treeCount = Math.max(4, Math.floor(w / (62 * scale)));
+        for (let i = 0; i < treeCount; i++) {
+          const tx = x + 28 * scale + ((w - 56 * scale) * i) / Math.max(1, treeCount - 1);
+          const ty = y + h * (isTop ? 0.36 : 0.64) + Math.sin(seed + i * 2.9) * (h * 0.16);
+          const tr = (11 + (i % 3) * 2.5) * scale;
+          // Tree shadow
+          ctx.fillStyle = 'rgba(12, 18, 10, 0.38)';
+          ctx.beginPath();
+          ctx.ellipse(tx + 3 * scale, ty + 6 * scale, tr * 0.9, tr * 0.45, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Layered pine canopy
+          ctx.fillStyle = i % 2 === 0 ? '#15803d' : '#166534';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = Math.max(1.2, 1.6 * scale);
+          ctx.beginPath();
+          ctx.moveTo(tx, ty - tr * 1.45);
+          ctx.lineTo(tx + tr * 0.95, ty + tr * 0.45);
+          ctx.lineTo(tx - tr * 0.95, ty + tr * 0.45);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          // Sunlit crown highlight
+          ctx.fillStyle = '#4ade80';
+          ctx.globalAlpha = 0.38;
+          ctx.beginPath();
+          ctx.moveTo(tx, ty - tr * 1.35);
+          ctx.lineTo(tx + tr * 0.45, ty - tr * 0.1);
+          ctx.lineTo(tx - tr * 0.15, ty - tr * 0.1);
+          ctx.closePath();
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+
+        // Crisp readable canyon rim badge
+        ctx.font = `900 ${Math.max(10, Math.round(11.5 * scale))}px system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = 3.2;
+        const lblY = isTop ? y + h - 18 * scale : y + 18 * scale;
+        ctx.strokeText('⛰ 險峻懸崖 (無法通行)', x + w * 0.5, lblY);
+        ctx.fillStyle = '#fef3c7';
+        ctx.fillText('⛰ 險峻懸崖 (無法通行)', x + w * 0.5, lblY);
+      } else if (b.kind === 'river') {
+        // Flowing cerulean-jade river channel for Three-Lane stages!
+        const rGrad = ctx.createLinearGradient(x, y, x + w, y);
+        rGrad.addColorStop(0, '#0c4a6e');
+        rGrad.addColorStop(0.3, '#0284c7');
+        rGrad.addColorStop(0.7, '#0369a1');
+        rGrad.addColorStop(1, '#0c4a6e');
+        ctx.fillStyle = rGrad;
+        ctx.strokeStyle = '#78350f';
+        ctx.lineWidth = Math.max(2, 3 * scale);
+        ctx.fillRect(x, y, w, h);
+        ctx.strokeRect(x, y, w, h);
+
+        // Animated water current streaks
+        ctx.strokeStyle = 'rgba(224, 242, 254, 0.42)';
+        ctx.lineWidth = Math.max(1.2, 1.8 * scale);
+        for (let i = 0; i < 4; i++) {
+          const rx = x + w * (0.24 + i * 0.18);
+          const ry = y + ((nowSec * 36 + i * 28) % Math.max(20, h));
+          ctx.beginPath();
+          ctx.moveTo(rx, ry);
+          ctx.lineTo(rx, Math.min(y + h - 4, ry + 16 * scale));
+          ctx.stroke();
+        }
+      } else if (b.kind === 'city_wall') {
+        if (!solid) {
+          // Breached rubble archway!
+          ctx.fillStyle = 'rgba(68, 64, 60, 0.35)';
+          ctx.fillRect(x, y, w, h);
+        } else {
+          // Ancient Han stone battlement wall!
+          const wGrad = ctx.createLinearGradient(x, y, x + w, y);
+          wGrad.addColorStop(0, '#57534e');
+          wGrad.addColorStop(0.45, '#a8a29e');
+          wGrad.addColorStop(1, '#44403c');
+          ctx.fillStyle = wGrad;
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = Math.max(2, 2.6 * scale);
+          ctx.fillRect(x, y, w, h);
+          ctx.strokeRect(x, y, w, h);
+
+          // Stone crenellation blocks along wall height
+          ctx.fillStyle = '#78716c';
+          const step = Math.max(14, 18 * scale);
+          for (let cy = y + 4; cy < y + h - 8; cy += step) {
+            ctx.fillRect(x + 2, cy, Math.max(4, w * 0.28), step * 0.55);
+            ctx.strokeRect(x + 2, cy, Math.max(4, w * 0.28), step * 0.55);
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    // 3. Timber Bridges & Pass Signs at Crossings!
+    if (engine.stage.terrainArchetype === 'three_lanes') {
+      for (const c of engine.stage.crossings ?? []) {
+        const sp = this.worldToScreen({ u: c.u, v: c.v });
+        const bw = 74 * scale;
+        const bh = c.width * 0.92 * scale;
+        ctx.save();
+        ctx.fillStyle = '#92400e';
+        ctx.strokeStyle = INK;
+        ctx.lineWidth = Math.max(1.8, 2.4 * scale);
+        ctx.beginPath();
+        ctx.roundRect(sp.x - bw / 2, sp.y - bh / 2, bw, bh, 5 * scale);
+        ctx.fill();
+        ctx.stroke();
+
+        // Wooden plank lines
+        ctx.strokeStyle = 'rgba(45, 22, 8, 0.55)';
+        ctx.lineWidth = Math.max(1, 1.4 * scale);
+        for (let px = sp.x - bw / 2 + 8 * scale; px < sp.x + bw / 2 - 4; px += 10 * scale) {
+          ctx.beginPath();
+          ctx.moveTo(px, sp.y - bh / 2 + 3);
+          ctx.lineTo(px, sp.y + bh / 2 - 3);
+          ctx.stroke();
+        }
+        // Top & bottom bridge guardrails
+        ctx.fillStyle = '#d97706';
+        ctx.fillRect(sp.x - bw / 2, sp.y - bh / 2 - 2 * scale, bw, 4.5 * scale);
+        ctx.fillRect(sp.x - bw / 2, sp.y + bh / 2 - 2.5 * scale, bw, 4.5 * scale);
+
+        if (c.label) {
+          ctx.font = `800 ${Math.max(8, Math.round(9 * scale))}px system-ui, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = 2.4;
+          ctx.strokeText(c.label, sp.x, sp.y);
+          ctx.fillStyle = '#fef3c7';
+          ctx.fillText(c.label, sp.x, sp.y);
+        }
+        ctx.restore();
+      }
+    }
+  }
+
+  private drawOuterGate(t: TowerEntity, h: PaintHelper, nowSec: number): void {
+    const ctx = this.ctx;
+    const sp = this.worldToScreen(t.pos);
+    const s = h.scale;
+    ctx.save();
+    if (!t.alive) {
+      // Shattered gate archway rubble
+      ctx.fillStyle = 'rgba(42, 34, 26, 0.65)';
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y, 26 * s, 46 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      return;
+    }
+
+    const shake = t.hitFlash > 0.2 ? (Math.random() - 0.5) * 5 * s : 0;
+    const x = sp.x + shake;
+    const y = sp.y;
+
+    // Massive iron-studded fortress gatehouse spanning the city wall gap
+    ctx.fillStyle = 'rgba(12, 9, 6, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(x + 4 * s, y + 8 * s, 32 * s, 54 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#5c2d16';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(2, 2.8 * s);
+    ctx.beginPath();
+    ctx.roundRect(x - 22 * s, y - 54 * s, 44 * s, 108 * s, 6 * s);
+    ctx.fill();
+    ctx.stroke();
+
+    // Heavy iron horizontal bands & bronze studs
+    ctx.fillStyle = '#334155';
+    for (const dy of [-34, -10, 14, 36]) {
+      ctx.fillRect(x - 20 * s, y + dy * s, 40 * s, 6 * s);
+    }
+    ctx.fillStyle = '#facc15';
+    for (const dy of [-31, -7, 17, 39]) {
+      ctx.beginPath();
+      ctx.arc(x - 11 * s, y + dy * s, 2.4 * s, 0, Math.PI * 2);
+      ctx.arc(x + 11 * s, y + dy * s, 2.4 * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Twin red gatehouse banners fluttering
+    const wave = Math.sin(nowSec * 6) * 3 * s;
+    ctx.fillStyle = '#dc2626';
+    ctx.beginPath();
+    ctx.moveTo(x - 14 * s, y - 54 * s);
+    ctx.lineTo(x - 14 * s, y - 74 * s);
+    ctx.lineTo(x + 4 * s, y - 66 * s + wave);
+    ctx.lineTo(x - 14 * s, y - 58 * s);
+    ctx.fill();
+    ctx.stroke();
+
+    // Prominent HP bar & Gate Label
+    const bw = 68 * s;
+    const bh = 7 * s;
+    const by = y - 68 * s;
+    ctx.fillStyle = 'rgba(15, 12, 8, 0.9)';
+    ctx.fillRect(x - bw / 2 - 1.5, by - 1.5, bw + 3, bh + 3);
+    ctx.fillStyle = '#f97316';
+    ctx.fillRect(x - bw / 2, by, bw * Math.max(0, t.hp / t.maxHp), bh);
+
+    ctx.font = `900 ${Math.max(10, Math.round(11.5 * s))}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3;
+    ctx.strokeText(`🏯 外城巨門 ${Math.ceil(t.hp)}`, x, by - 7 * s);
+    ctx.fillStyle = '#fde047';
+    ctx.fillText(`🏯 外城巨門 ${Math.ceil(t.hp)}`, x, by - 7 * s);
+    ctx.restore();
+  }
+
+  private drawEnemyBeacon(t: TowerEntity, h: PaintHelper, nowSec: number, beaconTimer: number): void {
+    const ctx = this.ctx;
+    const sp = this.worldToScreen(t.pos);
+    const s = h.scale;
+    ctx.save();
+    if (!t.alive) {
+      ctx.restore();
+      return;
+    }
+    const x = sp.x;
+    const y = sp.y;
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(12, 9, 6, 0.36)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + 6 * s, 24 * s, 12 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Stone Beacon Tower body
+    ctx.fillStyle = '#57534e';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = Math.max(1.8, 2.4 * s);
+    ctx.beginPath();
+    ctx.moveTo(x - 18 * s, y + 6 * s);
+    ctx.lineTo(x - 12 * s, y - 34 * s);
+    ctx.lineTo(x + 12 * s, y - 34 * s);
+    ctx.lineTo(x + 18 * s, y + 6 * s);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Blazing signal brazier on top!
+    const flick = 0.85 + Math.sin(nowSec * 14) * 0.2;
+    const fg = ctx.createRadialGradient(x, y - 40 * s, 2 * s, x, y - 40 * s, 22 * s * flick);
+    fg.addColorStop(0, '#fef08a');
+    fg.addColorStop(0.5, 'rgba(249, 115, 22, 0.85)');
+    fg.addColorStop(1, 'rgba(220, 38, 38, 0)');
+    ctx.fillStyle = fg;
+    ctx.beginPath();
+    ctx.arc(x, y - 40 * s, 22 * s * flick, 0, Math.PI * 2);
+    ctx.fill();
+
+    // HP Bar + Urgent Countdown Pill
+    const bw = 48 * s;
+    const bh = 5.5 * s;
+    const by = y - 58 * s;
+    ctx.fillStyle = 'rgba(15, 12, 8, 0.88)';
+    ctx.fillRect(x - bw / 2 - 1, by - 1, bw + 2, bh + 2);
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(x - bw / 2, by, bw * Math.max(0, t.hp / t.maxHp), bh);
+
+    ctx.font = `900 ${Math.max(9.5, Math.round(10.5 * s))}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.8;
+    const txt = `🔥 烽火援軍 ${Math.ceil(beaconTimer)}s`;
+    ctx.strokeText(txt, x, y + 20 * s);
+    ctx.fillStyle = beaconTimer <= 15 ? '#fca5a5' : '#fde047';
+    ctx.fillText(txt, x, y + 20 * s);
+    ctx.restore();
+  }
+
+  private drawActiveDuel(engine: GameEngine, nowSec: number): void {
+    const duel = engine.activeDuel;
+    if (!duel) return;
+    const ctx = this.ctx;
+    const { scale } = this.transform;
+    const sp = this.worldToScreen(duel.center);
+    const r = duel.radius * scale;
+    const isWindow = duel.clashWindowTimer > 0;
+
+    ctx.save();
+    // Radiant Golden 1v1 Duel Arena Circle
+    const grad = ctx.createRadialGradient(sp.x, sp.y, r * 0.2, sp.x, sp.y, r);
+    grad.addColorStop(0, isWindow ? 'rgba(250, 204, 21, 0.28)' : 'rgba(250, 204, 21, 0.12)');
+    grad.addColorStop(1, isWindow ? 'rgba(234, 88, 12, 0.42)' : 'rgba(217, 119, 6, 0.22)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rotating golden double border
+    ctx.strokeStyle = isWindow ? '#ffffff' : '#fde047';
+    ctx.lineWidth = Math.max(2.6, (isWindow ? 4.8 : 3.2) * scale);
+    ctx.beginPath();
+    ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(sp.x, sp.y);
+    ctx.rotate(nowSec * (isWindow ? 3.5 : 1.4));
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
+    ctx.lineWidth = Math.max(1.8, 2.2 * scale);
+    ctx.setLineDash([12 * scale, 10 * scale]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.88, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Dramatic top callout during QTE clash window!
+    ctx.font = `900 ${Math.max(12, Math.round(14 * scale))}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 3.5;
+    const callout = isWindow ? '⚡ 金光一閃！立即按【破招斬擊】！' : `⚔ 一騎討對決中 (${duel.remaining.toFixed(1)}s)`;
+    ctx.strokeText(callout, sp.x, sp.y - r - 12 * scale);
+    ctx.fillStyle = isWindow ? '#fef08a' : '#fde68a';
+    ctx.fillText(callout, sp.x, sp.y - r - 12 * scale);
     ctx.restore();
   }
 
