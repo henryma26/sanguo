@@ -163,15 +163,14 @@ html, body, #app {
 /* === DEDICATED BOSS HEALTH BAR === */
 .boss-bar-wrap {
   position: absolute;
-  top: 52px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(440px, calc(100% - 28px));
-  padding: 6px 12px 8px;
-  border-radius: 8px;
+  top: 46px;
+  left: 14px;
+  width: min(350px, calc(100% - 28px));
+  padding: 4px 10px 5px;
+  border-radius: 7px;
   background: linear-gradient(180deg, rgba(36, 12, 14, 0.94), rgba(14, 9, 12, 0.96));
-  border: 1.8px solid #f59e0b;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.85), 0 0 18px rgba(239, 68, 68, 0.35);
+  border: 1.5px solid #f59e0b;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.85), 0 0 14px rgba(239, 68, 68, 0.35);
   pointer-events: none;
   z-index: 16;
 }
@@ -179,15 +178,15 @@ html, body, #app {
 .boss-bar-head {
   display: flex;
   justify-content: space-between;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 900;
   color: #fde68a;
-  margin-bottom: 4px;
+  margin-bottom: 3px;
 }
 
 .boss-bar-track {
   width: 100%;
-  height: 10px;
+  height: 7px;
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.72);
   border: 1px solid rgba(250, 204, 21, 0.5);
@@ -405,14 +404,14 @@ html, body, #app {
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
+  gap: 6px;
+  padding: 5px 8px;
   border-radius: 10px;
   background: var(--glass-dark);
   backdrop-filter: blur(10px);
   border: 1.6px solid var(--gold-line);
   box-shadow: 0 12px 38px rgba(0, 0, 0, 0.86);
-  max-width: calc(100% - 16px);
+  max-width: calc(100% - 14px);
   overflow-x: auto;
   z-index: 18;
 }
@@ -420,10 +419,10 @@ html, body, #app {
 .dock-wave-btn {
   border: 1.6px solid #facc15;
   border-radius: 7px;
-  padding: 8px 14px;
+  padding: 7px 10px;
   background: linear-gradient(135deg, #b91c1c, #7f1d1d);
   color: #fffbeb;
-  font-size: 12.5px;
+  font-size: 11.5px;
   font-weight: 900;
   cursor: pointer;
   white-space: nowrap;
@@ -442,10 +441,10 @@ html, body, #app {
   gap: 5px;
   border: 1.6px solid rgba(52, 211, 153, 0.8);
   border-radius: 7px;
-  padding: 8px 12px;
+  padding: 7px 10px;
   background: linear-gradient(135deg, #065f46, #064e3b);
   color: #d1fae5;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 900;
   cursor: pointer;
   white-space: nowrap;
@@ -463,7 +462,7 @@ html, body, #app {
 
 .dock-sep {
   width: 1.5px;
-  height: 36px;
+  height: 32px;
   background: rgba(212, 168, 75, 0.35);
   flex-shrink: 0;
 }
@@ -471,14 +470,14 @@ html, body, #app {
 .hero-dock-list {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 5px;
 }
 
 .hero-skill-card {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 4px 8px;
+  gap: 5px;
+  padding: 4px 6px;
   border-radius: 8px;
   background: rgba(22, 19, 27, 0.92);
   border: 1.5px solid rgba(212, 168, 75, 0.45);

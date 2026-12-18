@@ -11,6 +11,7 @@ import {
   TD_WORLD_W,
 } from './data';
 import { EnemyRigRenderer } from './EnemyRigRenderer';
+import { HeroRigRenderer } from './HeroRigRenderer';
 import type { StylishAtlas } from './StylishAtlas';
 import type { StylishSpriteKey } from './stylishSprites';
 import type { TdEngine } from './TdEngine';
@@ -493,7 +494,6 @@ export class TdRenderer {
     const sp = this.worldToScreen(h.pos);
     const def = TD_HEROES[h.kind];
     const isSelected = engine.selectedPedestalId === h.pedestalId;
-    const facingDir = h.facingLeft ? -1 : 1;
 
     // Exact stone top dais elevation per pedestal tier so boots sit flush on the carved terrace!
     const footY = sp.y - (h.level === 3 ? 5 : h.level === 2 ? 3.5 : 2) * s;
@@ -601,102 +601,14 @@ export class TdRenderer {
     // 6) Behind-Hero Tier Auras (Zhuge Liang evolving Bagua Halo + Lv.3 Hero Spirit Mantles!)
     this.drawHeroBackAura(h, sp.x, footY, s, nowSec);
 
-    // 7) Silky Fluid 5-Stage Foot-Anchored Rigging (Shear + Cubic Easing + Cross-Fade + Ghost Motion Smear!)
-    // Fixed uniform Lv.2 physical stature for ALL levels (NO growing bigger on upgrade!)
-    const heroWorldScale = (78.5 / 218) * s;
-
-    let scaleX = 1;
-    let scaleY = 1;
-    let leanX = 0;
-    let skewX = 0; // Horizontal shear anchored at boots -> fluid upper-body lean!
-    let rot = 0;
-    let atkAlpha = 0; // 0 = pure idle, 1 = pure attack pose (smooth cross-fade!)
-    let smearAlpha = 0;
-
-    if (h.attackAnim > 0.84) {
-      // Stage 1: Smooth cubic wind-up anticipation coil (boots planted!)
-      const raw = (1 - h.attackAnim) / 0.16;
-      const ease = 1 - Math.pow(1 - raw, 3);
-      scaleX = 1 + ease * 0.035;
-      scaleY = 1 - ease * 0.045;
-      leanX = -ease * 3.4 * s * facingDir;
-      skewX = -ease * 0.14 * facingDir;
-      rot = -ease * 0.03 * facingDir;
-    } else if (h.attackAnim > 0.2) {
-      // Stage 2: Explosive kinetic forward swing + smooth cross-fade + motion-smear afterimage!
-      const p = (0.84 - h.attackAnim) / 0.64; // 0 -> 1
-      const surge = Math.sin(Math.min(1, p * 2.8) * Math.PI * 0.5);
-      const decay = Math.pow(1 - p, 1.3);
-      scaleX = 1 + 0.075 * decay;
-      scaleY = 1 - 0.042 * decay;
-      leanX = surge * 6.8 * decay * s * facingDir;
-      skewX = 0.19 * decay * facingDir;
-      rot = 0.032 * decay * facingDir;
-
-      // Silky 0.05s entry/exit cross-fade between Idle and Attack poses (ZERO harsh pop!)
-      if (p < 0.12) atkAlpha = p / 0.12;
-      else if (p > 0.86) atkAlpha = (1 - p) / 0.14;
-      else atkAlpha = 1;
-
-      if (p < 0.42) smearAlpha = (1 - p / 0.42) * 0.34;
-    } else if (h.attackAnim > 0) {
-      // Stage 3: Damped elastic spring recovery back into breathing stance
-      const p = h.attackAnim / 0.2;
-      const spring = Math.sin(p * Math.PI) * p;
-      scaleX = 1 - spring * 0.024;
-      scaleY = 1 + spring * 0.026;
-      skewX = -spring * 0.045 * facingDir;
-    } else {
-      // Organic Dual-Harmonic Idle Breathing + gentle upper-body combat sway (boots 100% locked!)
-      const t = nowSec * 3.1 + h.pos.x * 0.03 + h.pos.y * 0.02;
-      const breath = Math.sin(t) + 0.3 * Math.sin(t * 2 + 0.5);
-      scaleX = 1 - breath * 0.014;
-      scaleY = 1 + breath * 0.02;
-      skewX = Math.sin(nowSec * 1.65 + h.pos.x * 0.05) * 0.028;
-      rot = Math.sin(nowSec * 1.65 + h.pos.x * 0.05) * 0.012;
-    }
-
-    // Select REAL painted character skin per level (Lv.1 base -> Lv.2 enchanted weapon/fan -> Lv.3 Awakened God-of-War!)
-    // ZERO cheap glowing orbs — genuine painted armor, cloak, helm & weapon evolution at identical Lv.2 body scale!
-    const idleKey = h.level === 3 ? def.lv3SpriteKey : h.level === 2 ? def.lv2SpriteKey : def.spriteKey;
-    const atkKey = h.level === 3 ? def.lv3AttackSpriteKey : h.level === 2 ? def.lv2AttackSpriteKey : def.attackSpriteKey;
-    const idlePivot = h.level === 3 ? def.lv3IdlePivot : def.idlePivot;
-    const atkPivot = h.level === 3 ? def.lv3AtkPivot : def.atkPivot;
-    const idleImg = this.atlas.get(idleKey) ?? this.atlas.get(def.spriteKey);
-    const atkImg = this.atlas.get(atkKey) ?? idleImg;
-
-    // Smooth 3D horizontal turn scale (facingBlend glides across -1..+1!)
-    const rawFlip = def.naturalFacingLeft ? -h.facingBlend : h.facingBlend;
-    const smoothFlip = Math.abs(rawFlip) < 0.1 ? (rawFlip < 0 ? -0.1 : 0.1) : rawFlip;
-
-    const drawPose = (img: HTMLImageElement, pivot: { ax: number; ay: number }, alpha: number, xShift = 0) => {
-      if (alpha <= 0.01) return;
-      const dw = img.naturalWidth * heroWorldScale;
-      const dh = img.naturalHeight * heroWorldScale;
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.translate(sp.x + leanX + xShift, footY);
-      ctx.transform(1, 0, -skewX, 1, 0, 0);
-      ctx.rotate(rot);
-      ctx.scale(smoothFlip * scaleX, scaleY);
-      ctx.drawImage(img, -dw * pivot.ax, -dh * pivot.ay, dw, dh);
-      ctx.restore();
-    };
-
-    // Motion-smear trailing afterimage during explosive attack swing!
-    if (smearAlpha > 0.02 && atkImg) {
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      drawPose(atkImg, atkPivot, smearAlpha, -5.5 * s * facingDir);
-      ctx.restore();
-    }
-
-    if (idleImg && atkAlpha < 0.99) {
-      drawPose(idleImg, idlePivot, 1 - atkAlpha);
-    }
-    if (atkImg && atkAlpha > 0.01) {
-      drawPose(atkImg, atkPivot, atkAlpha);
-    }
+    // 7) Live 60 FPS Articulated 2.5D Skeletal Hero Rig — 100% unified lighting, ink contours & 3D volume!
+    // Fixed Lv.2 physical stature across ALL levels; real 3-tier armor/crown/plume/weapon craftsmanship!
+    const smoothFlip = Math.abs(h.facingBlend) < 0.12 ? (h.facingBlend < 0 ? -0.12 : 0.12) : h.facingBlend;
+    ctx.save();
+    ctx.translate(sp.x, footY);
+    ctx.scale(smoothFlip, 1);
+    HeroRigRenderer.drawHero(ctx, h, s * 1.05, nowSec);
+    ctx.restore();
 
     // 8) Crisp Golden Ascension Ceremony Pillar when player promotes a Hero (fades cleanly in 0.75s)
     if (h.upgradeAnim > 0.01) {
@@ -724,7 +636,7 @@ export class TdRenderer {
     // 9) Subtle Pedestal Up-Lighting Bounce Glow softly illuminating the Hero's boots & lower greaves!
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const upAlpha = h.castAnim > 0 ? 0.38 : atkAlpha > 0.3 ? 0.26 : h.level === 3 ? 0.22 : 0.16;
+    const upAlpha = h.castAnim > 0 ? 0.36 : h.attackAnim > 0.2 ? 0.24 : h.level === 3 ? 0.2 : 0.14;
     const ug = ctx.createRadialGradient(sp.x, footY, 1, sp.x, footY - 10 * s, 23 * s);
     ug.addColorStop(0, `rgba(255, 224, 150, ${upAlpha})`);
     ug.addColorStop(0.55, `${auraColor}${Math.round(upAlpha * 130).toString(16).padStart(2, '0')}`);
