@@ -6,7 +6,6 @@ export interface Vec2 {
 }
 
 export type TdHeroKind = 'guanyu' | 'zhangfei' | 'huangzhong' | 'zhuge' | 'zhaoyun' | 'machao';
-export type HeroCombatStyle = 'melee' | 'ranged_phys' | 'ranged_magic';
 
 export type TdEnemyKind =
   | 'yt_foot'
@@ -24,19 +23,17 @@ export interface TdHeroDef {
   name: string;
   title: string;
   roleTag: string;
-  style: HeroCombatStyle;
+  styleTag: string;
   spriteKey: StylishSpriteKey;
   portraitKey: StylishSpriteKey;
   naturalFacingLeft?: boolean;
   deployCost: number;
-  upgradeCosts: [number, number]; // Lv1->2, Lv2->3
-  maxHp: number;
+  upgradeCosts: [number, number];
   damage: number;
   attackInterval: number;
-  attackRange: number; // guardRadius for melee, firing range for ranged!
-  moveSpeed: number;
-  blockCount: number;
+  attackRange: number;
   color: string;
+  glowColor: string;
   autoSkillName: string;
   autoSkillDesc: string;
   specialName: string;
@@ -52,14 +49,10 @@ export interface TdEnemyDef {
   naturalFacingLeft?: boolean;
   maxHp: number;
   speed: number;
-  damage: number;
-  attackInterval: number;
-  armor: number; // physical damage reduction 0..0.75
+  armor: number; // physical damage reduction 0..0.65
   reward: number;
   radius: number;
   isBoss?: boolean;
-  isRanged?: boolean;
-  rangedRange?: number;
   scale?: number;
   tag?: string;
 }
@@ -84,7 +77,6 @@ export interface HeroPedestalConfig {
   name: string;
   hint: string;
   pos: Vec2;
-  guardAnchor: Vec2;
 }
 
 export interface HeroInstance {
@@ -92,41 +84,13 @@ export interface HeroInstance {
   kind: TdHeroKind;
   level: 1 | 2 | 3;
   pos: Vec2;
-  pedestalPos: Vec2;
-  anchorPos: Vec2;
-  hp: number;
-  maxHp: number;
-  alive: boolean;
-  respawnTimer: number;
   attackTimer: number;
   attackAnim: number;
   attackCounter: number;
   specialCd: number;
-  invulnTimer: number;
   facingLeft: boolean;
-  blockedEnemyIds: number[];
   totalSpent: number;
-  hitFlash: number;
-}
-
-export interface FriendlySoldier {
-  id: number;
-  source: 'reinforce' | 'garrison';
-  kind: 'shu_shield' | 'shu_spear';
-  pos: Vec2;
-  rallyPos: Vec2;
-  pathIdx?: number;
-  hp: number;
-  maxHp: number;
-  damage: number;
-  armor: number;
-  speed: number;
-  attackTimer: number;
-  attackAnim: number;
-  facingLeft: boolean;
-  blockedEnemyId: number | null;
-  lifetime: number;
-  hitFlash: number;
+  kills: number;
 }
 
 export interface EnemyEntity {
@@ -138,15 +102,10 @@ export interface EnemyEntity {
   hp: number;
   maxHp: number;
   speed: number;
-  damage: number;
   armor: number;
   reward: number;
   radius: number;
-  attackTimer: number;
-  attackAnim: number;
   facingLeft: boolean;
-  engagedByType: 'soldier' | 'hero' | null;
-  engagedById: number | string | null;
   burnTimer: number;
   burnDps: number;
   slowTimer: number;
@@ -157,12 +116,12 @@ export interface EnemyEntity {
 
 export interface TdProjectile {
   id: number;
-  kind: 'gold_arrow' | 'fire_arrow' | 'bagua_orb' | 'enemy_arrow' | 'dragon_wave' | 'gold_lance';
+  kind: 'jade_wave' | 'crimson_shock' | 'gold_arrow' | 'fire_arrow' | 'bagua_orb' | 'silver_spear' | 'thunder_lance';
   from: Vec2;
   pos: Vec2;
+  prevPos: Vec2;
   targetPos: Vec2;
   targetEnemyId?: number;
-  targetSoldierId?: number;
   progress: number;
   duration: number;
   arcHeight: number;
@@ -171,6 +130,10 @@ export interface TdProjectile {
   armorPierce: boolean;
   burnDps: number;
   slowSec?: number;
+  stunSec?: number;
+  armorBreakSec?: number;
+  color: string;
+  ownerKind: TdHeroKind;
 }
 
 export interface TdEffect {
@@ -181,18 +144,31 @@ export interface TdEffect {
     | 'slash'
     | 'roar'
     | 'lightning'
-    | 'heal'
     | 'spawn'
     | 'leak'
     | 'dragon_slash'
     | 'bagua_storm'
     | 'arrow_rain'
-    | 'lance_charge';
+    | 'lance_charge'
+    | 'chain_beam';
   pos: Vec2;
+  endPos?: Vec2;
   radius: number;
   color: string;
   age: number;
   duration: number;
+}
+
+export interface TdParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  color: string;
+  age: number;
+  duration: number;
+  gravity?: number;
 }
 
 export interface TdFloatingText {
@@ -203,6 +179,16 @@ export interface TdFloatingText {
   age: number;
   duration: number;
   big?: boolean;
+}
+
+export interface UltimateCutIn {
+  heroKind: TdHeroKind;
+  heroName: string;
+  skillName: string;
+  color: string;
+  portraitKey: StylishSpriteKey;
+  age: number;
+  duration: number;
 }
 
 export interface TdSnapshot {
@@ -216,24 +202,18 @@ export interface TdSnapshot {
   waveInProgress: boolean;
   nextWaveCountdown: number;
   nextWaveTitle: string;
-  nextWaveWarning: string;
   canCallWaveEarly: boolean;
   earlyCallBonus: number;
   speedMultiplier: 1 | 2;
-  reinforceCd: number;
-  reinforceMaxCd: number;
-  armedMode: null | 'reinforce';
   selectedPedestalId: string | null;
+  activeBoss: { name: string; hp: number; maxHp: number } | null;
   heroes: Array<{
     kind: TdHeroKind;
     pedestalId: string;
     name: string;
     roleTag: string;
     level: 1 | 2 | 3;
-    hp: number;
-    maxHp: number;
-    alive: boolean;
-    respawnTimer: number;
+    kills: number;
     specialCd: number;
     specialMaxCd: number;
     specialName: string;

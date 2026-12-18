@@ -1,5 +1,6 @@
 import {
   ENEMY_SPAWN_POS,
+  MAP_BRAZIERS,
   SHU_GATE_POS,
   STAGE1_HERO_PEDESTALS,
   STAGE1_PATH,
@@ -10,10 +11,11 @@ import {
   TD_WORLD_W,
 } from './data';
 import type { StylishAtlas } from './StylishAtlas';
+import type { StylishSpriteKey } from './stylishSprites';
 import type { TdEngine } from './TdEngine';
-import type { EnemyEntity, FriendlySoldier, HeroInstance, Vec2 } from './types';
+import type { EnemyEntity, HeroInstance, Vec2 } from './types';
 
-const INK = '#0c0908';
+const INK = '#0a080c';
 
 interface Transform {
   scale: number;
@@ -44,13 +46,13 @@ export class TdRenderer {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d')!;
     this.atlas = atlas;
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 36; i++) {
       this.embers.push({
         x: Math.random() * TD_WORLD_W,
         y: Math.random() * TD_WORLD_H,
-        vy: 14 + Math.random() * 20,
-        vx: -8 + Math.random() * 16,
-        size: 1.4 + Math.random() * 2.2,
+        vy: 12 + Math.random() * 20,
+        vx: -6 + Math.random() * 14,
+        size: 1.2 + Math.random() * 2.1,
         phase: Math.random() * Math.PI * 2,
       });
     }
@@ -67,6 +69,7 @@ export class TdRenderer {
     this.canvas.height = Math.max(1, Math.round(cssH * dpr));
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+    // Fill viewport cleanly (cover-safe letterbox or crisp 16:9 fit)
     const scale = Math.min(cssW / TD_WORLD_W, cssH / TD_WORLD_H);
     const ox = (cssW - TD_WORLD_W * scale) * 0.5;
     const oy = (cssH - TD_WORLD_H * scale) * 0.5;
@@ -95,437 +98,370 @@ export class TdRenderer {
     const { scale, ox, oy, width, height } = this.transform;
 
     ctx.save();
-    ctx.fillStyle = '#0a090c';
+    ctx.fillStyle = '#09090d';
     ctx.fillRect(0, 0, width, height);
 
     const shakeX = engine.screenShake > 0.2 ? (Math.random() - 0.5) * engine.screenShake : 0;
     const shakeY = engine.screenShake > 0.2 ? (Math.random() - 0.5) * engine.screenShake : 0;
     ctx.translate(shakeX, shakeY);
 
-    // 1. Dramatic Twilight Ink-Wash Canyon Background
+    // 1. True Top-Down AAA Painted Han Canyon Cobblestone Map (NO flat vector road slapped on top!)
     const mapImg = this.atlas.get('map_twilight');
     const mapW = TD_WORLD_W * scale;
     const mapH = TD_WORLD_H * scale;
     if (mapImg) {
       ctx.drawImage(mapImg, ox, oy, mapW, mapH);
-      // Subtle atmospheric ink vignette around edges for ultra-sharp hero contrast
-      const vig = ctx.createRadialGradient(
-        ox + mapW * 0.5,
-        oy + mapH * 0.5,
-        mapW * 0.28,
-        ox + mapW * 0.5,
-        oy + mapH * 0.5,
-        mapW * 0.65
-      );
-      vig.addColorStop(0, 'rgba(10, 9, 12, 0.04)');
-      vig.addColorStop(1, 'rgba(6, 5, 8, 0.42)');
-      ctx.fillStyle = vig;
-      ctx.fillRect(ox, oy, mapW, mapH);
     } else {
-      ctx.fillStyle = '#1e1b22';
+      ctx.fillStyle = '#1b1d24';
       ctx.fillRect(ox, oy, mapW, mapH);
     }
 
-    // 2. Weathered Han Slate Stone War Road
-    this.drawWarRoad(engine, nowSec);
+    // 2. Subtle Glowing Directional Runes on the Painted Cobblestones (only gentle golden wisps before wave starts!)
+    this.drawSubtleRoadGuidance(engine, nowSec);
 
-    // 3. 6 Ornate Obsidian-Gold Bagua Hero Pedestals (八卦點將台)
-    this.drawHeroPedestals(engine, nowSec);
+    // 3. Real Flickering Amber Firelight Halos over the 6 Painted Bronze Braziers!
+    this.drawBrazierLighting(nowSec);
 
-    // 4. Yellow Turban War Gate & Shu Imperial Twilight Fortress
-    this.drawGates(engine, nowSec);
+    // 4. Entry & Exit Gate Portals / Defense Marker
+    this.drawEntranceAndExitMarkers(engine, nowSec);
 
-    // 5. Depth-sorted Heroic Units (Heroes, Shu Garrison Soldiers, Yellow Turban Enemies)
+    // 5. Selected Pedestal Range Ring (under units for crisp clarity!)
+    this.drawSelectedRangeRing(engine, nowSec);
+
+    // 6. Empty Pedestal Subtle Golden Seal Rings
+    this.drawEmptyPedestals(engine, nowSec);
+
+    // 7. Depth-Sorted Entities (3D Carved Pedestals + Heroes, and Marching Yellow Turban Enemies)
     type DrawItem = { y: number; draw: () => void };
     const items: DrawItem[] = [];
     for (const h of engine.heroes.values()) {
-      items.push({ y: h.pos.y + 4, draw: () => this.drawHero(h, nowSec) });
-    }
-    for (const s of engine.soldiers) {
-      items.push({ y: s.pos.y + 2, draw: () => this.drawSoldier(s, nowSec) });
+      items.push({ y: h.pos.y, draw: () => this.drawStationedHero(h, engine, nowSec) });
     }
     for (const e of engine.enemies) {
-      items.push({ y: e.pos.y + 3, draw: () => this.drawEnemy(e, nowSec) });
+      items.push({ y: e.pos.y + 4, draw: () => this.drawEnemy(e, nowSec) });
     }
     items.sort((a, b) => a.y - b.y);
     for (const item of items) item.draw();
 
-    // 6. Projectiles, VFX, Floating Combat Text & Drifting Twilight Fire Embers
+    // 8. Additive Bloom Projectiles, VFX & Sparks!
     this.drawProjectiles(engine);
     this.drawEffects(engine);
-    this.drawEmbers(nowSec);
+    this.drawParticles(engine);
+    this.drawAmbientEmbers(nowSec);
+
+    // 9. Crisp Floating Combat Callouts
     this.drawFloatingTexts(engine);
-    this.drawArmedPreview(engine, nowSec);
+
+    // 10. Screen Flash + Cinematic Anime Hero Ultimate Cut-In Banner!
+    if (engine.screenFlash > 0.01) {
+      ctx.fillStyle = `rgba(255, 244, 214, ${engine.screenFlash * 0.25})`;
+      ctx.fillRect(ox, oy, mapW, mapH);
+    }
+    if (engine.activeCutIn) {
+      this.drawUltimateCutIn(engine.activeCutIn);
+    }
 
     ctx.restore();
   }
 
-  private drawWarRoad(engine: TdEngine, nowSec: number): void {
+  /** Ultra-subtle golden light trail flowing along the real painted flagstones before Wave 1 or between waves */
+  private drawSubtleRoadGuidance(engine: TdEngine, nowSec: number): void {
     const ctx = this.ctx;
     const s = this.transform.scale;
     const pts = STAGE1_PATH.map((p) => this.worldToScreen(p));
 
-    const tracePath = () => {
-      ctx.beginPath();
-      ctx.moveTo(pts[0].x, pts[0].y);
-      for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
-    };
-
     ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
 
-    // Outer recessed canyon trench shadow
-    tracePath();
-    ctx.strokeStyle = 'rgba(8, 7, 10, 0.86)';
-    ctx.lineWidth = 48 * s;
-    ctx.stroke();
-
-    // Rim gilded bronze-stone kerb
-    tracePath();
-    ctx.strokeStyle = 'rgba(130, 102, 68, 0.55)';
-    ctx.lineWidth = 42 * s;
-    ctx.stroke();
-
-    // Weathered dark slate-sandstone battle road
-    tracePath();
-    ctx.strokeStyle = 'rgba(54, 46, 40, 0.92)';
-    ctx.lineWidth = 37 * s;
-    ctx.stroke();
-
-    // Inner worn warm dust center track
-    tracePath();
-    ctx.strokeStyle = 'rgba(88, 73, 58, 0.72)';
-    ctx.lineWidth = 22 * s;
-    ctx.stroke();
-
-    // Glowing ember flow line showing enemy march direction cleanly
-    ctx.strokeStyle = engine.waveInProgress ? 'rgba(248, 113, 113, 0.58)' : 'rgba(250, 204, 21, 0.65)';
-    ctx.lineWidth = Math.max(1.8, 2.4 * s);
-    ctx.setLineDash([9 * s, 20 * s]);
-    ctx.lineDashOffset = -nowSec * 30 * s;
-    tracePath();
+    // Whisper-soft glowing ember guideline — preserves 100% of the painted stone texture!
+    ctx.strokeStyle = engine.waveInProgress ? 'rgba(248, 113, 113, 0.16)' : 'rgba(253, 224, 71, 0.34)';
+    ctx.lineWidth = Math.max(1.8, 2.6 * s);
+    ctx.setLineDash([7 * s, 26 * s]);
+    ctx.lineDashOffset = -nowSec * 36 * s;
     ctx.stroke();
     ctx.setLineDash([]);
-
     ctx.restore();
   }
 
-  private drawHeroPedestals(engine: TdEngine, nowSec: number): void {
+  private drawBrazierLighting(nowSec: number): void {
     const ctx = this.ctx;
     const s = this.transform.scale;
-
-    for (const ped of STAGE1_HERO_PEDESTALS) {
-      const sp = this.worldToScreen(ped.pos);
-      const hero = engine.heroes.get(ped.id);
-      const isSelected = engine.selectedPedestalId === ped.id;
-      const def = hero ? TD_HEROES[hero.kind] : null;
-      const accent = def ? def.color : '#e2b857';
-
-      ctx.save();
-      // Range ring when selected!
-      if (isSelected) {
-        const rangeOrigin = def && def.style === 'melee' ? this.worldToScreen(ped.guardAnchor) : sp;
-        const rad = def ? def.attackRange : 145;
-        ctx.fillStyle = def ? `${accent}1e` : 'rgba(226, 184, 87, 0.12)';
-        ctx.strokeStyle = accent;
-        ctx.lineWidth = Math.max(1.8, 2.4 * s);
-        ctx.setLineDash([7 * s, 5 * s]);
-        ctx.beginPath();
-        ctx.arc(rangeOrigin.x, rangeOrigin.y, rad * s, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-
-      // Connector line to road anchor for melee deployment clarity
-      if (!hero || (def && def.style === 'melee')) {
-        const anchorS = this.worldToScreen(ped.guardAnchor);
-        ctx.strokeStyle = hero ? `${accent}77` : 'rgba(226, 184, 87, 0.36)';
-        ctx.lineWidth = Math.max(1.2, 1.6 * s);
-        ctx.setLineDash([4 * s, 4 * s]);
-        ctx.beginPath();
-        ctx.moveTo(sp.x, sp.y);
-        ctx.lineTo(anchorS.x, anchorS.y);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-
-      // Deep ambient shadow
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.56)';
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < MAP_BRAZIERS.length; i++) {
+      const bp = this.worldToScreen(MAP_BRAZIERS[i]);
+      const flick = 0.85 + Math.sin(nowSec * 11 + i * 2.1) * 0.12 + Math.cos(nowSec * 17 + i) * 0.06;
+      const rad = 52 * flick * s;
+      const g = ctx.createRadialGradient(bp.x, bp.y - 4 * s, 2, bp.x, bp.y - 4 * s, rad);
+      g.addColorStop(0, 'rgba(255, 220, 130, 0.36)');
+      g.addColorStop(0.45, 'rgba(249, 115, 22, 0.18)');
+      g.addColorStop(1, 'rgba(249, 115, 22, 0)');
+      ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.ellipse(sp.x, sp.y + 6 * s, 32 * s, 20 * s, 0, 0, Math.PI * 2);
+      ctx.arc(bp.x, bp.y - 4 * s, rad, 0, Math.PI * 2);
       ctx.fill();
-
-      // Obsidian stone platform with glowing gold-rune bevel
-      const pulse = 0.65 + Math.sin(nowSec * 3.6 + ped.pos.x * 0.02) * 0.25;
-      const grad = ctx.createRadialGradient(sp.x, sp.y - 3 * s, 3 * s, sp.x, sp.y, 29 * s);
-      grad.addColorStop(0, hero ? '#27232c' : '#32261c');
-      grad.addColorStop(0.7, '#161318');
-      grad.addColorStop(1, '#0c0a0d');
-      ctx.fillStyle = grad;
-      ctx.strokeStyle = isSelected ? '#ffffff' : accent;
-      ctx.globalAlpha = isSelected ? 1 : hero ? 0.96 : pulse + 0.15;
-      ctx.lineWidth = Math.max(2, (isSelected ? 3.2 : 2.3) * s);
-      ctx.beginPath();
-      ctx.ellipse(sp.x, sp.y, 28 * s, 17 * s, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      // Rotating inner Bagua-inspired 8-tick arcane circle
-      ctx.save();
-      ctx.translate(sp.x, sp.y);
-      ctx.scale(1, 0.61);
-      ctx.rotate(nowSec * (hero ? 0.55 : 0.28));
-      ctx.strokeStyle = hero ? `${accent}aa` : 'rgba(250, 204, 21, 0.52)';
-      ctx.lineWidth = Math.max(1.1, 1.5 * s);
-      ctx.beginPath();
-      ctx.arc(0, 0, 19 * s, 0, Math.PI * 2);
-      ctx.stroke();
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(a) * 15 * s, Math.sin(a) * 15 * s);
-        ctx.lineTo(Math.cos(a) * 21 * s, Math.sin(a) * 21 * s);
-        ctx.stroke();
-      }
-      ctx.restore();
-      ctx.globalAlpha = 1;
-
-      if (!hero) {
-        // Center imperial seal glyph for empty pedestal
-        ctx.fillStyle = '#fde047';
-        ctx.font = `900 ${Math.max(11, Math.round(13 * s))}px system-ui, sans-serif`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('將', sp.x, sp.y);
-      }
-
-      // Label pill below pedestal
-      ctx.font = `900 ${Math.max(9, Math.round(10 * s))}px system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 3.2;
-      const lbl = hero ? `${def!.name} Lv.${hero.level}` : `${ped.name}`;
-      ctx.strokeText(lbl, sp.x, sp.y + 23 * s);
-      ctx.fillStyle = hero ? accent : '#f6d68a';
-      ctx.fillText(lbl, sp.x, sp.y + 23 * s);
-      ctx.restore();
     }
+    ctx.restore();
   }
 
-  private drawGates(engine: TdEngine, nowSec: number): void {
+  private drawEntranceAndExitMarkers(engine: TdEngine, nowSec: number): void {
     const ctx = this.ctx;
     const s = this.transform.scale;
 
-    // Yellow Turban War Gate (Top-Left)
+    // Left Enemy Invasion Portal Glow + Call-Wave Indicator
     const ep = this.worldToScreen(ENEMY_SPAWN_POS);
-    const eImg = this.atlas.get('fort_enemy');
     ctx.save();
-    if (eImg) {
-      const dh = 96 * s;
-      const dw = dh * (eImg.naturalWidth / eImg.naturalHeight);
-      ctx.drawImage(eImg, ep.x - dw * 0.45, ep.y - dh * 0.72, dw, dh);
-    }
-    ctx.font = `900 ${Math.max(9.5, Math.round(10.5 * s))}px system-ui, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 3.2;
-    ctx.strokeText('黃巾妖營', ep.x + 12 * s, ep.y + 26 * s);
-    ctx.fillStyle = '#fca5a5';
-    ctx.fillText('黃巾妖營', ep.x + 12 * s, ep.y + 26 * s);
+    const eg = ctx.createRadialGradient(ep.x, ep.y, 4, ep.x, ep.y, 46 * s);
+    eg.addColorStop(0, 'rgba(239, 68, 68, 0.38)');
+    eg.addColorStop(1, 'rgba(239, 68, 68, 0)');
+    ctx.fillStyle = eg;
+    ctx.beginPath();
+    ctx.arc(ep.x, ep.y, 46 * s, 0, Math.PI * 2);
+    ctx.fill();
 
-    // Pulsing Call-Wave badge on enemy gate
     if (
       engine.status !== 'victory' &&
       engine.status !== 'defeat' &&
       engine.waveIndex < 7 &&
       (!engine.waveInProgress || engine.nextWaveCountdown > 0)
     ) {
-      const pulse = 1 + Math.sin(nowSec * 6) * 0.08;
+      const pulse = 1 + Math.sin(nowSec * 5.5) * 0.07;
       ctx.save();
-      ctx.translate(ep.x + 28 * s, ep.y - 48 * s);
+      ctx.translate(ep.x + 42 * s, ep.y - 36 * s);
       ctx.scale(pulse, pulse);
-      ctx.fillStyle = 'rgba(153, 27, 27, 0.94)';
+      ctx.fillStyle = 'rgba(153, 27, 27, 0.92)';
       ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 1.8 * s;
+      ctx.lineWidth = 1.6 * s;
       ctx.beginPath();
       ctx.roundRect(-42 * s, -12 * s, 84 * s, 24 * s, 6 * s);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#fef08a';
-      ctx.font = `900 ${Math.max(9, Math.round(10 * s))}px system-ui, sans-serif`;
+      ctx.font = `900 ${Math.max(9.5, Math.round(10.5 * s))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(`⚔ 第 ${engine.waveIndex + 2} 波`, 0, 0.5);
       ctx.restore();
     }
     ctx.restore();
 
-    // Shu Imperial Twilight Fortress Gate (Bottom-Right — 10 Lives!)
+    // Right Shu Fortress Defense Gate Glow & Sleek Life Crest
     const gp = this.worldToScreen(SHU_GATE_POS);
-    const sImg = this.atlas.get('fort_shu');
     ctx.save();
-    if (engine.gateFlashTimer > 0) {
-      ctx.fillStyle = `rgba(239, 68, 68, ${engine.gateFlashTimer * 0.55})`;
-      ctx.beginPath();
-      ctx.arc(gp.x, gp.y, 72 * s, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    if (sImg) {
-      const dh = 114 * s;
-      const dw = dh * (sImg.naturalWidth / sImg.naturalHeight);
-      ctx.drawImage(sImg, gp.x - dw * 0.52, gp.y - dh * 0.72, dw, dh);
-    }
-
-    // Sleek dark-gold Defense Line Badge
     const low = engine.lives <= 3;
-    const bw = 104 * s;
-    const bh = 22 * s;
-    const bx = gp.x - 10 * s;
-    const by = gp.y + 30 * s;
-    ctx.fillStyle = low ? 'rgba(127, 29, 29, 0.95)' : 'rgba(14, 24, 20, 0.92)';
-    ctx.strokeStyle = low ? '#f87171' : '#34d399';
-    ctx.lineWidth = 1.8 * s;
+    const gg = ctx.createRadialGradient(gp.x, gp.y, 4, gp.x, gp.y, 58 * s);
+    if (engine.gateFlashTimer > 0) {
+      gg.addColorStop(0, `rgba(239, 68, 68, ${0.4 + engine.gateFlashTimer * 0.45})`);
+      gg.addColorStop(1, 'rgba(239, 68, 68, 0)');
+    } else {
+      gg.addColorStop(0, low ? 'rgba(239, 68, 68, 0.35)' : 'rgba(52, 211, 153, 0.32)');
+      gg.addColorStop(1, 'rgba(52, 211, 153, 0)');
+    }
+    ctx.fillStyle = gg;
     ctx.beginPath();
-    ctx.roundRect(bx - bw * 0.5, by - bh * 0.5, bw, bh, 6 * s);
+    ctx.arc(gp.x, gp.y, 58 * s, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp compact Shu Gate Shield Badge right on the right road exit
+    const bx = gp.x - 38 * s;
+    const by = gp.y - 40 * s;
+    ctx.fillStyle = low ? 'rgba(127, 29, 29, 0.92)' : 'rgba(11, 24, 20, 0.9)';
+    ctx.strokeStyle = low ? '#f87171' : '#34d399';
+    ctx.lineWidth = 1.6 * s;
+    ctx.beginPath();
+    ctx.roundRect(bx - 46 * s, by - 11 * s, 92 * s, 22 * s, 6 * s);
     ctx.fill();
     ctx.stroke();
-
     ctx.fillStyle = low ? '#fecaca' : '#d1fae5';
     ctx.font = `900 ${Math.max(9.5, Math.round(10.5 * s))}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`🏯 據點 ${engine.lives} / ${TD_MAX_LIVES}`, bx, by + 0.5);
+    ctx.fillText(`🏯 防線 ${engine.lives}/${TD_MAX_LIVES}`, bx, by + 0.5);
     ctx.restore();
   }
 
-  private drawHero(h: HeroInstance, nowSec: number): void {
+  private drawSelectedRangeRing(engine: TdEngine, nowSec: number): void {
+    const pedId = engine.selectedPedestalId;
+    if (!pedId) return;
+    const ped = STAGE1_HERO_PEDESTALS.find((p) => p.id === pedId);
+    if (!ped) return;
+    const ctx = this.ctx;
+    const hero = engine.heroes.get(pedId);
+    const sp = this.worldToScreen(ped.pos);
+    const s = this.transform.scale;
+    const range = hero ? engine.getHeroEffectiveRange(hero) : 185;
+    const accent = hero ? TD_HEROES[hero.kind].glowColor : '#fde047';
+
+    ctx.save();
+    const rg = ctx.createRadialGradient(sp.x, sp.y, range * 0.45 * s, sp.x, sp.y, range * s);
+    rg.addColorStop(0, `${accent}08`);
+    rg.addColorStop(1, `${accent}26`);
+    ctx.fillStyle = rg;
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = Math.max(1.6, 2.2 * s);
+    ctx.setLineDash([8 * s, 6 * s]);
+    ctx.lineDashOffset = -nowSec * 22 * s;
+    ctx.beginPath();
+    ctx.arc(sp.x, sp.y, range * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  /** Empty stone circles on the map show a refined glowing gold Bagua seal — NO cheap sticker boxes! */
+  private drawEmptyPedestals(engine: TdEngine, nowSec: number): void {
+    const ctx = this.ctx;
+    const s = this.transform.scale;
+
+    for (const ped of STAGE1_HERO_PEDESTALS) {
+      if (engine.heroes.has(ped.id)) continue;
+      const sp = this.worldToScreen(ped.pos);
+      const isSelected = engine.selectedPedestalId === ped.id;
+      const isHovered = this.pointerWorld && Math.hypot(this.pointerWorld.x - ped.pos.x, this.pointerWorld.y - ped.pos.y) <= 36;
+      const pulse = 0.55 + Math.sin(nowSec * 3.2 + ped.pos.x * 0.02) * 0.25;
+
+      ctx.save();
+      // Subtle translucent golden arcane seal integrated right onto the painted stone terrace!
+      ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(sp.x, sp.y, 4 * s, sp.x, sp.y, 34 * s);
+      g.addColorStop(0, isSelected || isHovered ? 'rgba(253, 224, 71, 0.36)' : `rgba(234, 179, 8, ${pulse * 0.26})`);
+      g.addColorStop(1, 'rgba(234, 179, 8, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y, 34 * s, 22 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rotating fine antique gold double-ring
+      ctx.save();
+      ctx.translate(sp.x, sp.y);
+      ctx.scale(1, 0.66);
+      ctx.rotate(nowSec * 0.38);
+      ctx.strokeStyle = isSelected ? '#ffffff' : `rgba(253, 224, 71, ${isHovered ? 0.95 : pulse + 0.15})`;
+      ctx.lineWidth = Math.max(1.4, (isSelected || isHovered ? 2.4 : 1.7) * s);
+      ctx.beginPath();
+      ctx.arc(0, 0, 27 * s, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.setLineDash([6 * s, 6 * s]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 20 * s, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+      ctx.globalCompositeOperation = 'source-over';
+
+      // Clean gold Seal Glyph + whisper-crisp pedestal name
+      ctx.font = `900 ${Math.max(10.5, Math.round(12 * s))}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 3.2;
+      ctx.strokeText('將', sp.x, sp.y);
+      ctx.fillStyle = isSelected || isHovered ? '#ffffff' : '#fef08a';
+      ctx.fillText('將', sp.x, sp.y);
+
+      if (isHovered || isSelected || engine.waveIndex < 0) {
+        ctx.font = `800 ${Math.max(8.5, Math.round(9.5 * s))}px system-ui, sans-serif`;
+        ctx.strokeText(ped.name, sp.x, sp.y + 24 * s);
+        ctx.fillStyle = '#f6d68a';
+        ctx.fillText(ped.name, sp.x, sp.y + 24 * s);
+      }
+      ctx.restore();
+    }
+  }
+
+  /** Renders the hand-painted 3D carved Stone/Jade/Imperial Dragon Pedestal + Hero standing proudly on top! */
+  private drawStationedHero(h: HeroInstance, engine: TdEngine, nowSec: number): void {
     const ctx = this.ctx;
     const s = this.transform.scale;
     const sp = this.worldToScreen(h.pos);
     const def = TD_HEROES[h.kind];
+    const isSelected = engine.selectedPedestalId === h.pedestalId;
 
     ctx.save();
-    if (!h.alive) {
-      const ap = this.worldToScreen(h.anchorPos);
-      ctx.fillStyle = 'rgba(12, 10, 14, 0.82)';
-      ctx.strokeStyle = '#f87171';
-      ctx.lineWidth = 2 * s;
-      ctx.beginPath();
-      ctx.arc(ap.x, ap.y, 19 * s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#fecaca';
-      ctx.font = `900 ${Math.max(9.5, Math.round(10.5 * s))}px system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(`${Math.ceil(h.respawnTimer)}s`, ap.x, ap.y);
-      ctx.restore();
-      return;
-    }
 
-    // Glowing hero elemental aura ring beneath feet
-    const pulse = 0.65 + Math.sin(nowSec * 5.2 + h.pos.x) * 0.25;
-    const aura = ctx.createRadialGradient(sp.x, sp.y + 4 * s, 2 * s, sp.x, sp.y + 4 * s, 26 * s);
-    aura.addColorStop(0, `${def.color}55`);
-    aura.addColorStop(1, `${def.color}00`);
-    ctx.fillStyle = aura;
-    ctx.beginPath();
-    ctx.ellipse(sp.x, sp.y + 4 * s, 26 * s, 13 * s, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = h.invulnTimer > 0 ? '#7dd3fc' : def.color;
-    ctx.globalAlpha = pulse;
-    ctx.lineWidth = Math.max(1.8, 2.4 * s);
-    ctx.beginPath();
-    ctx.ellipse(sp.x, sp.y + 4 * s, 20 * s, 9 * s, 0, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
-
-    // Ground contact shadow
+    // 1) Soft ground ambient occlusion shadow beneath carved monument
     ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
     ctx.beginPath();
-    ctx.ellipse(sp.x, sp.y + 5 * s, 18 * s, 7.5 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(sp.x, sp.y + 8 * s, 36 * s, 21 * s, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Tall stylish GuoChao Hero Sprite!
-    const img = this.atlas.get(def.spriteKey);
-    const bob = Math.sin(nowSec * 4.5 + h.pos.y) * 1.4 * s;
-    const lunge = h.attackAnim > 0 ? Math.sin(h.attackAnim * Math.PI) * 8 * s * (h.facingLeft ? -1 : 1) : 0;
-    const lvScale = 1 + (h.level - 1) * 0.06;
-    const dh = 80 * lvScale * s;
+    // 2) Hand-painted 3-tier carved 3D Stone / Jade / Imperial Dragon Pedestal!
+    const pedKey: StylishSpriteKey = h.level === 3 ? 'pedestal_lv3' : h.level === 2 ? 'pedestal_lv2' : 'pedestal_lv1';
+    const pedImg = this.atlas.get(pedKey);
+    if (pedImg) {
+      const pdh = (h.level === 3 ? 66 : h.level === 2 ? 62 : 56) * s;
+      const pdw = pdh * (pedImg.naturalWidth / pedImg.naturalHeight);
+      ctx.drawImage(pedImg, sp.x - pdw * 0.5, sp.y - pdh * 0.56, pdw, pdh);
+    }
 
+    // 3) Subtle Additive Bloom Hero Elemental Aura on the dais surface
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const pulse = 0.6 + Math.sin(nowSec * 4.5 + h.pos.x) * 0.22;
+    const ag = ctx.createRadialGradient(sp.x, sp.y - 4 * s, 2, sp.x, sp.y - 4 * s, 28 * s);
+    ag.addColorStop(0, `${def.glowColor}55`);
+    ag.addColorStop(1, `${def.glowColor}00`);
+    ctx.fillStyle = ag;
+    ctx.beginPath();
+    ctx.ellipse(sp.x, sp.y - 4 * s, 28 * s, 16 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (isSelected) {
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.2 * s;
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y + 2 * s, 36 * s, 21 * s, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (h.specialCd <= 0 && engine.status === 'playing') {
+      // Subtle pulsing ring when Hero's Ultimate is READY!
+      ctx.strokeStyle = def.glowColor;
+      ctx.globalAlpha = pulse * 0.72;
+      ctx.lineWidth = 1.6 * s;
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y - 2 * s, 26 * s, 15 * s, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    // 4) Hero Standing Proudly on top of the carved Pedestal!
+    const img = this.atlas.get(def.spriteKey);
+    const bob = Math.sin(nowSec * 4.2 + h.pos.y) * 1.4 * s;
+    const recoil = h.attackAnim > 0 ? Math.sin(h.attackAnim * Math.PI) * 5.5 * s * (h.facingLeft ? -1 : 1) : 0;
+    const dh = (78 + (h.level - 1) * 5) * s;
     if (img) {
       const dw = dh * (img.naturalWidth / img.naturalHeight);
       const flip = def.naturalFacingLeft ? !h.facingLeft : h.facingLeft;
       ctx.save();
-      ctx.translate(sp.x + lunge, sp.y + 6 * s + bob);
+      ctx.translate(sp.x + recoil, sp.y - 2 * s + bob);
       if (flip) ctx.scale(-1, 1);
       ctx.drawImage(img, -dw * 0.5, -dh * 0.9, dw, dh);
       ctx.restore();
     }
 
-    // Crisp sleek HP Bar + Hero Nameplate
-    const bw = 46 * s;
-    const bh = 4.6 * s;
-    const by = sp.y - dh * 0.9 - 6 * s;
-    ctx.fillStyle = 'rgba(8, 7, 10, 0.9)';
-    ctx.fillRect(sp.x - bw * 0.5 - 1, by - 1, bw + 2, bh + 2);
-    ctx.fillStyle = h.invulnTimer > 0 ? '#38bdf8' : def.color;
-    ctx.fillRect(sp.x - bw * 0.5, by, bw * Math.max(0, h.hp / h.maxHp), bh);
-
+    // 5) Single ultra-clean gilded base nameplate (NO duplicate labels, NO HP bar clutter!)
     const stars = '★'.repeat(h.level);
-    ctx.font = `900 ${Math.max(10, Math.round(11 * s))}px system-ui, sans-serif`;
+    const tag = `${def.name} ${stars}`;
+    ctx.font = `900 ${Math.max(9.5, Math.round(10.5 * s))}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 3.2;
-    ctx.strokeText(`${def.name} ${stars}`, sp.x, by - 8 * s);
-    ctx.fillStyle = '#fef3c7';
-    ctx.fillText(`${def.name} ${stars}`, sp.x, by - 8 * s);
-    ctx.restore();
-  }
-
-  private drawSoldier(sol: FriendlySoldier, nowSec: number): void {
-    const ctx = this.ctx;
-    const s = this.transform.scale;
-    const sp = this.worldToScreen(sol.pos);
-    const img = this.atlas.get(sol.kind);
-
-    ctx.save();
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.textBaseline = 'middle';
+    const tw = Math.max(54 * s, ctx.measureText(tag).width + 14 * s);
+    const ty = sp.y + 23 * s;
+    ctx.fillStyle = 'rgba(10, 9, 14, 0.84)';
+    ctx.strokeStyle = `${def.glowColor}aa`;
+    ctx.lineWidth = 1.2 * s;
     ctx.beginPath();
-    ctx.ellipse(sp.x, sp.y + 4 * s, 13 * s, 5.5 * s, 0, 0, Math.PI * 2);
+    ctx.roundRect(sp.x - tw * 0.5, ty - 8.5 * s, tw, 17 * s, 8 * s);
     ctx.fill();
-
-    ctx.strokeStyle = 'rgba(52, 211, 153, 0.72)';
-    ctx.lineWidth = 1.4 * s;
-    ctx.beginPath();
-    ctx.ellipse(sp.x, sp.y + 4 * s, 14 * s, 6 * s, 0, 0, Math.PI * 2);
     ctx.stroke();
 
-    const lunge = sol.attackAnim > 0 ? Math.sin(sol.attackAnim * Math.PI) * 5 * s * (sol.facingLeft ? -1 : 1) : 0;
-    const bob = Math.abs(Math.sin(nowSec * 9 + sol.id)) * 1.8 * s;
-    const dh = 54 * s;
-    if (img) {
-      const dw = dh * (img.naturalWidth / img.naturalHeight);
-      ctx.save();
-      ctx.translate(sp.x + lunge, sp.y + 5 * s - bob);
-      // Both Shu garrison sprites naturally face left!
-      if (!sol.facingLeft) ctx.scale(-1, 1);
-      ctx.drawImage(img, -dw * 0.5, -dh * 0.9, dw, dh);
-      ctx.restore();
-    }
-
-    if (sol.hp < sol.maxHp) {
-      const bw = 28 * s;
-      const bh = 3.5 * s;
-      const by = sp.y - dh * 0.9 - 4 * s;
-      ctx.fillStyle = 'rgba(8, 7, 10, 0.85)';
-      ctx.fillRect(sp.x - bw * 0.5, by, bw, bh);
-      ctx.fillStyle = '#34d399';
-      ctx.fillRect(sp.x - bw * 0.5, by, bw * Math.max(0, sol.hp / sol.maxHp), bh);
-    }
+    ctx.fillStyle = '#fef3c7';
+    ctx.fillText(tag, sp.x, ty + 0.5);
     ctx.restore();
   }
 
@@ -538,29 +474,37 @@ export class TdRenderer {
     const sc = def.scale ?? 1;
 
     ctx.save();
+
     if (def.isBoss) {
-      const glow = ctx.createRadialGradient(sp.x, sp.y + 4 * s, 4, sp.x, sp.y + 4 * s, 36 * s);
-      glow.addColorStop(0, 'rgba(239, 68, 68, 0.45)');
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const glow = ctx.createRadialGradient(sp.x, sp.y + 4 * s, 4, sp.x, sp.y + 4 * s, 42 * s);
+      glow.addColorStop(0, 'rgba(245, 158, 11, 0.45)');
       glow.addColorStop(1, 'rgba(239, 68, 68, 0)');
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.ellipse(sp.x, sp.y + 4 * s, 36 * s, 17 * s, 0, 0, Math.PI * 2);
+      ctx.ellipse(sp.x, sp.y + 4 * s, 42 * s, 20 * s, 0, 0, Math.PI * 2);
       ctx.fill();
-
-      ctx.strokeStyle = '#f59e0b';
-      ctx.lineWidth = 2.4 * s;
-      ctx.beginPath();
-      ctx.ellipse(sp.x, sp.y + 5 * s, 26 * s, 11 * s, 0, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.restore();
     }
 
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.48)';
+    // Soft grounded shadow directly on the flagstones
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
     ctx.beginPath();
     ctx.ellipse(sp.x, sp.y + 4 * s, 15 * sc * s, 6.5 * sc * s, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    const bob = e.stunTimer > 0 ? 0 : Math.abs(Math.sin(nowSec * 9 + e.id)) * 2.1 * s;
-    const dh = (def.isBoss ? 76 : 56) * sc * s;
+    // Slowed icy-violet ring under feet
+    if (e.slowTimer > 0) {
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.8)';
+      ctx.lineWidth = 1.6 * s;
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y + 4 * s, 17 * sc * s, 8 * sc * s, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    const bob = e.stunTimer > 0 ? 0 : Math.abs(Math.sin(nowSec * 9.5 + e.id)) * 2.2 * s;
+    const dh = (def.isBoss ? 78 : 56) * sc * s;
     if (img) {
       const dw = dh * (img.naturalWidth / img.naturalHeight);
       const flip = def.naturalFacingLeft ? !e.facingLeft : e.facingLeft;
@@ -568,173 +512,188 @@ export class TdRenderer {
       ctx.translate(sp.x, sp.y + 6 * s - bob);
       if (flip) ctx.scale(-1, 1);
       ctx.drawImage(img, -dw * 0.5, -dh * 0.9, dw, dh);
-      if (e.hitFlash > 0.3) {
-        ctx.globalAlpha = 0.32;
-        ctx.fillStyle = '#ffffff';
+      if (e.hitFlash > 0.32) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.35;
+        ctx.fillStyle = '#fffbeb';
         ctx.beginPath();
-        ctx.arc(0, -dh * 0.48, 14 * sc * s, 0, Math.PI * 2);
+        ctx.arc(0, -dh * 0.48, 13 * sc * s, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
     }
 
-    const headY = sp.y - dh * 0.9 - 5 * s;
-    if (e.burnTimer > 0) {
-      ctx.font = `900 ${Math.max(10, Math.round(11 * s))}px system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.fillText('🔥', sp.x + 14 * s, headY);
-    }
+    const headY = sp.y - dh * 0.9 - 4 * s;
     if (e.stunTimer > 0) {
       ctx.fillStyle = '#fde047';
       ctx.font = `900 ${Math.max(10, Math.round(11 * s))}px system-ui, sans-serif`;
       ctx.textAlign = 'center';
-      ctx.fillText('💫暈', sp.x, headY - 12 * s);
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2.6;
+      ctx.strokeText('💫 暈眩', sp.x, headY - 9 * s);
+      ctx.fillText('💫 暈眩', sp.x, headY - 9 * s);
     }
 
-    // Crisp HP bar
-    const bw = (def.isBoss ? 62 : 30) * s;
-    const bh = (def.isBoss ? 5.8 : 3.8) * s;
-    ctx.fillStyle = 'rgba(8, 7, 10, 0.92)';
-    ctx.fillRect(sp.x - bw * 0.5 - 1, headY - 1, bw + 2, bh + 2);
-    ctx.fillStyle = def.isBoss ? '#f59e0b' : e.armor >= 0.45 ? '#eab308' : '#ef4444';
-    ctx.fillRect(sp.x - bw * 0.5, headY, bw * Math.max(0, e.hp / e.maxHp), bh);
-
-    if (def.isBoss) {
-      ctx.font = `900 ${Math.max(10.5, Math.round(11.5 * s))}px system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 3.2;
-      ctx.strokeText(`👹 ${def.name}`, sp.x, headY - 9 * s);
-      ctx.fillStyle = '#fde047';
-      ctx.fillText(`👹 ${def.name}`, sp.x, headY - 9 * s);
+    // Sleek minimal HP micro-bar (only show when damaged or Boss!)
+    if (e.hp < e.maxHp || def.isBoss) {
+      const bw = (def.isBoss ? 64 : 28) * s;
+      const bh = (def.isBoss ? 5.5 : 3.5) * s;
+      ctx.fillStyle = 'rgba(8, 7, 12, 0.88)';
+      ctx.fillRect(sp.x - bw * 0.5 - 1, headY - 1, bw + 2, bh + 2);
+      ctx.fillStyle = def.isBoss ? '#f59e0b' : e.armorBreakTimer > 0 ? '#fb7185' : '#ef4444';
+      ctx.fillRect(sp.x - bw * 0.5, headY, bw * Math.max(0, e.hp / e.maxHp), bh);
     }
     ctx.restore();
   }
 
+  /** High-Craft Additive-Bloom Glowing Projectiles (Crescent Blade Waves, Shockwaves, Arrows, Bagua Orbs, Lightning Spears!) */
   private drawProjectiles(engine: TdEngine): void {
     const ctx = this.ctx;
     const s = this.transform.scale;
 
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
     for (const p of engine.projectiles) {
       if (p.progress < 0) continue;
       const t = Math.min(1, p.progress);
       const lift = Math.sin(t * Math.PI) * p.arcHeight;
       const sp = this.worldToScreen({ x: p.pos.x, y: p.pos.y - lift });
-      const ang = Math.atan2(p.targetPos.y - p.from.y, p.targetPos.x - p.from.x);
+      const prevLift = Math.sin(Math.max(0, t - 0.12) * Math.PI) * p.arcHeight;
+      const pp = this.worldToScreen({ x: p.prevPos.x, y: p.prevPos.y - prevLift });
+      const ang = Math.atan2(sp.y - pp.y, sp.x - pp.x);
 
       ctx.save();
-      if (p.kind === 'gold_arrow' || p.kind === 'fire_arrow' || p.kind === 'enemy_arrow') {
-        ctx.translate(sp.x, sp.y);
-        ctx.rotate(ang);
-        ctx.strokeStyle = p.kind === 'fire_arrow' ? '#fb923c' : p.kind === 'enemy_arrow' ? '#f87171' : '#fde047';
-        ctx.lineWidth = Math.max(2, (p.kind === 'fire_arrow' ? 3.4 : 2.3) * s);
+      ctx.translate(sp.x, sp.y);
+      ctx.rotate(ang);
+
+      if (p.kind === 'jade_wave' || p.kind === 'crimson_shock') {
+        // Glowing Crescent Blade Wave / War Shockwave!
+        const rad = (p.splashRadius > 70 ? 22 : 16) * s;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = (p.splashRadius > 70 ? 5.5 : 4) * s;
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(-10 * s, 0);
-        ctx.lineTo(10 * s, 0);
+        ctx.arc(-4 * s, 0, rad, -Math.PI * 0.42, Math.PI * 0.42);
         ctx.stroke();
-        if (p.kind === 'fire_arrow') {
-          ctx.fillStyle = '#fef08a';
-          ctx.beginPath();
-          ctx.arc(8 * s, 0, 4 * s, 0, Math.PI * 2);
-          ctx.fill();
-        }
+
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2 * s;
+        ctx.beginPath();
+        ctx.arc(-2 * s, 0, rad * 0.92, -Math.PI * 0.34, Math.PI * 0.34);
+        ctx.stroke();
+      } else if (p.kind === 'gold_arrow' || p.kind === 'fire_arrow' || p.kind === 'silver_spear' || p.kind === 'thunder_lance') {
+        const len = (p.kind === 'thunder_lance' ? 22 : p.kind === 'silver_spear' ? 18 : 14) * s;
+        const g = ctx.createLinearGradient(-len, 0, len * 0.6, 0);
+        g.addColorStop(0, 'rgba(255,255,255,0)');
+        g.addColorStop(0.65, p.color);
+        g.addColorStop(1, '#ffffff');
+        ctx.strokeStyle = g;
+        ctx.lineWidth = (p.kind === 'fire_arrow' || p.kind === 'thunder_lance' ? 4.2 : 2.8) * s;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(-len, 0);
+        ctx.lineTo(len * 0.6, 0);
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(len * 0.55, 0, 3.2 * s, 0, Math.PI * 2);
+        ctx.fill();
       } else if (p.kind === 'bagua_orb') {
-        const g = ctx.createRadialGradient(sp.x, sp.y, 1, sp.x, sp.y, 13 * s);
+        const g = ctx.createRadialGradient(0, 0, 1, 0, 0, 15 * s);
         g.addColorStop(0, '#ffffff');
-        g.addColorStop(0.4, '#c084fc');
+        g.addColorStop(0.4, '#d8b4fe');
         g.addColorStop(1, 'rgba(168, 85, 247, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.arc(sp.x, sp.y, 13 * s, 0, Math.PI * 2);
+        ctx.arc(0, 0, 15 * s, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
     }
+    ctx.restore();
   }
 
   private drawEffects(engine: TdEngine): void {
     const ctx = this.ctx;
     const s = this.transform.scale;
 
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
     for (const fx of engine.effects) {
       const t = fx.age / fx.duration;
       const alpha = Math.max(0, 1 - t);
       const sp = this.worldToScreen(fx.pos);
-      const r = fx.radius * (0.32 + t * 0.72) * s;
+      const r = fx.radius * (0.28 + t * 0.78) * s;
 
       ctx.save();
       ctx.globalAlpha = alpha;
-      if (fx.kind === 'dragon_slash') {
+      if (fx.kind === 'chain_beam' && fx.endPos) {
+        const ep = this.worldToScreen(fx.endPos);
+        const mx = (sp.x + ep.x) * 0.5 + (Math.random() - 0.5) * 20 * s;
+        const my = (sp.y + ep.y) * 0.5 + (Math.random() - 0.5) * 20 * s;
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = 4.5 * alpha * s;
+        ctx.beginPath();
+        ctx.moveTo(sp.x, sp.y);
+        ctx.lineTo(mx, my);
+        ctx.lineTo(ep.x, ep.y);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 1.8 * alpha * s;
+        ctx.stroke();
+      } else if (fx.kind === 'dragon_slash') {
         ctx.strokeStyle = '#4ade80';
-        ctx.lineWidth = Math.max(4, 11 * (1 - t) * s);
+        ctx.lineWidth = Math.max(4, 12 * (1 - t) * s);
+        ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.arc(sp.x, sp.y, r, -Math.PI * 0.85, Math.PI * 0.45);
         ctx.stroke();
-        ctx.fillStyle = 'rgba(34, 197, 94, 0.24)';
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = Math.max(2, 4 * (1 - t) * s);
         ctx.beginPath();
-        ctx.arc(sp.x, sp.y, r * 0.88, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.arc(sp.x, sp.y, r * 0.92, -Math.PI * 0.75, Math.PI * 0.35);
+        ctx.stroke();
       } else if (fx.kind === 'bagua_storm') {
-        // Rotating violet-gold Bagua thunder storm!
         ctx.save();
         ctx.translate(sp.x, sp.y);
         ctx.rotate(t * 4.5);
         ctx.strokeStyle = '#d8b4fe';
-        ctx.lineWidth = Math.max(2.5, 4 * s);
+        ctx.lineWidth = 3.2 * s;
         ctx.beginPath();
         ctx.arc(0, 0, r, 0, Math.PI * 2);
         ctx.stroke();
         for (let i = 0; i < 8; i++) {
           const a = (i / 8) * Math.PI * 2;
           ctx.beginPath();
-          ctx.moveTo(Math.cos(a) * r * 0.35, Math.sin(a) * r * 0.35);
+          ctx.moveTo(Math.cos(a) * r * 0.3, Math.sin(a) * r * 0.3);
           ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
           ctx.stroke();
         }
         ctx.restore();
         const g = ctx.createRadialGradient(sp.x, sp.y, 4, sp.x, sp.y, r);
-        g.addColorStop(0, 'rgba(254, 240, 138, 0.45)');
-        g.addColorStop(0.5, 'rgba(168, 85, 247, 0.32)');
+        g.addColorStop(0, 'rgba(254, 240, 138, 0.5)');
+        g.addColorStop(0.5, 'rgba(168, 85, 247, 0.35)');
         g.addColorStop(1, 'rgba(168, 85, 247, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
         ctx.fill();
-      } else if (fx.kind === 'lance_charge') {
-        ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = Math.max(3, 7 * (1 - t) * s);
-        ctx.beginPath();
-        ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(250, 204, 21, 0.22)';
-        ctx.beginPath();
-        ctx.arc(sp.x, sp.y, r * 0.9, 0, Math.PI * 2);
-        ctx.fill();
       } else if (fx.kind === 'arrow_rain') {
         ctx.strokeStyle = '#fde047';
-        ctx.lineWidth = Math.max(2, 3 * s);
-        for (let i = 0; i < 9; i++) {
-          const ox = Math.cos(i * 1.9) * r * 0.72;
-          const oy = Math.sin(i * 2.3) * r * 0.52;
+        ctx.lineWidth = 2.6 * s;
+        for (let i = 0; i < 12; i++) {
+          const ox = Math.cos(i * 1.9) * r * 0.75;
+          const oy = Math.sin(i * 2.3) * r * 0.55;
           ctx.beginPath();
-          ctx.moveTo(sp.x + ox - 14 * s, sp.y + oy - 38 * s * (1 - t));
+          ctx.moveTo(sp.x + ox - 16 * s, sp.y + oy - 48 * s * (1 - t));
           ctx.lineTo(sp.x + ox, sp.y + oy);
           ctx.stroke();
         }
-      } else if (fx.kind === 'lightning') {
-        ctx.strokeStyle = '#bae6fd';
-        ctx.lineWidth = Math.max(2.2, 4.2 * s);
-        for (let i = 0; i < 5; i++) {
-          const a = (i / 5) * Math.PI * 2 + t * 3.5;
-          ctx.beginPath();
-          ctx.moveTo(sp.x, sp.y);
-          ctx.lineTo(sp.x + Math.cos(a) * r, sp.y + Math.sin(a) * r);
-          ctx.stroke();
-        }
-      } else if (fx.kind === 'explosion' || fx.kind === 'fire_burst') {
+      } else if (fx.kind === 'fire_burst' || fx.kind === 'explosion') {
         const g = ctx.createRadialGradient(sp.x, sp.y, 2, sp.x, sp.y, r);
-        g.addColorStop(0, '#fef08a');
-        g.addColorStop(0.55, fx.color);
+        g.addColorStop(0, '#ffffff');
+        g.addColorStop(0.4, fx.color);
         g.addColorStop(1, 'rgba(220, 38, 38, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
@@ -742,25 +701,44 @@ export class TdRenderer {
         ctx.fill();
       } else {
         ctx.strokeStyle = fx.color;
-        ctx.lineWidth = Math.max(2.5, 5 * (1 - t) * s);
+        ctx.lineWidth = Math.max(2.5, 6 * (1 - t) * s);
         ctx.beginPath();
         ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
         ctx.stroke();
       }
       ctx.restore();
     }
+    ctx.restore();
   }
 
-  private drawEmbers(nowSec: number): void {
+  private drawParticles(engine: TdEngine): void {
     const ctx = this.ctx;
     const s = this.transform.scale;
     ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const pt of engine.particles) {
+      const alpha = Math.max(0, 1 - pt.age / pt.duration);
+      const sp = this.worldToScreen({ x: pt.x, y: pt.y });
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, pt.size * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  private drawAmbientEmbers(nowSec: number): void {
+    const ctx = this.ctx;
+    const s = this.transform.scale;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
     for (const em of this.embers) {
-      const y = ((em.y - nowSec * em.vy) % TD_WORLD_H + TD_WORLD_H) % TD_WORLD_H;
-      const x = ((em.x + Math.sin(nowSec * 1.4 + em.phase) * 18 + nowSec * em.vx * 0.25) % TD_WORLD_W + TD_WORLD_W) % TD_WORLD_W;
+      const y = (((em.y - nowSec * em.vy) % TD_WORLD_H) + TD_WORLD_H) % TD_WORLD_H;
+      const x = (((em.x + Math.sin(nowSec * 1.4 + em.phase) * 16 + nowSec * em.vx * 0.2) % TD_WORLD_W) + TD_WORLD_W) % TD_WORLD_W;
       const sp = this.worldToScreen({ x, y });
-      const alpha = 0.28 + Math.sin(nowSec * 5 + em.phase) * 0.22;
-      ctx.fillStyle = `rgba(251, 146, 60, ${Math.max(0.08, alpha)})`;
+      const alpha = 0.22 + Math.sin(nowSec * 5 + em.phase) * 0.18;
+      ctx.fillStyle = `rgba(251, 146, 60, ${Math.max(0.06, alpha)})`;
       ctx.beginPath();
       ctx.arc(sp.x, sp.y, em.size * s, 0, Math.PI * 2);
       ctx.fill();
@@ -776,11 +754,11 @@ export class TdRenderer {
       const sp = this.worldToScreen(ft.pos);
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.font = `900 ${Math.max(10, Math.round((ft.big ? 13.5 : 11) * s))}px system-ui, sans-serif`;
+      ctx.font = `900 ${Math.max(10, Math.round((ft.big ? 13.5 : 10.5) * s))}px system-ui, sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.strokeStyle = INK;
-      ctx.lineWidth = 3.4;
+      ctx.lineWidth = 3.2;
       ctx.strokeText(ft.text, sp.x, sp.y);
       ctx.fillStyle = ft.color;
       ctx.fillText(ft.text, sp.x, sp.y);
@@ -788,21 +766,63 @@ export class TdRenderer {
     }
   }
 
-  private drawArmedPreview(engine: TdEngine, nowSec: number): void {
-    if (!engine.armedMode || !this.pointerWorld) return;
+  /** Sleek Anime-Style Ultimate Cut-In Flash Banner! */
+  private drawUltimateCutIn(cutIn: NonNullable<TdEngine['activeCutIn']>): void {
     const ctx = this.ctx;
-    const s = this.transform.scale;
-    const sp = this.worldToScreen(this.pointerWorld);
-    const pulse = 0.72 + Math.sin(nowSec * 9) * 0.22;
+    const { width, height } = this.transform;
+    const t = cutIn.age / cutIn.duration;
+    const slideIn = Math.min(1, t / 0.18);
+    const fadeOut = t > 0.72 ? Math.max(0, 1 - (t - 0.72) / 0.28) : 1;
 
     ctx.save();
-    ctx.strokeStyle = `rgba(52, 211, 153, ${pulse})`;
-    ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
-    ctx.lineWidth = 2.4 * s;
-    ctx.beginPath();
-    ctx.arc(sp.x, sp.y, 30 * s, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    ctx.globalAlpha = fadeOut;
+    const bandH = 82;
+    const bandY = height * 0.24;
+    const shiftX = (1 - slideIn) * -140;
+
+    // Dark translucent oblique slash band
+    const bg = ctx.createLinearGradient(0, bandY, width, bandY);
+    bg.addColorStop(0, 'rgba(10, 9, 14, 0)');
+    bg.addColorStop(0.22, 'rgba(14, 12, 20, 0.92)');
+    bg.addColorStop(0.78, 'rgba(14, 12, 20, 0.92)');
+    bg.addColorStop(1, 'rgba(10, 9, 14, 0)');
+    ctx.fillStyle = bg;
+    ctx.fillRect(shiftX, bandY, width, bandH);
+
+    // Top & bottom glowing elemental light borders
+    ctx.fillStyle = cutIn.color;
+    ctx.fillRect(shiftX, bandY, width, 2.5);
+    ctx.fillRect(shiftX, bandY + bandH - 2.5, width, 2.5);
+
+    // Hero portrait medallion + calligraphy skill title
+    const cx = width * 0.5 + shiftX * 0.5;
+    const pImg = this.atlas.get(cutIn.portraitKey);
+    if (pImg) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx - 145, bandY + bandH * 0.5, 34, 0, Math.PI * 2);
+      ctx.clip();
+      ctx.drawImage(pImg, cx - 179, bandY + bandH * 0.5 - 34, 68, 68);
+      ctx.restore();
+      ctx.strokeStyle = cutIn.color;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(cx - 145, bandY + bandH * 0.5, 34, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.font = '900 13px system-ui, sans-serif';
+    ctx.fillStyle = cutIn.color;
+    ctx.fillText(cutIn.heroName, cx - 98, bandY + 26);
+
+    ctx.font = '900 24px system-ui, sans-serif';
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 4;
+    ctx.strokeText(cutIn.skillName, cx - 98, bandY + 54);
+    ctx.fillStyle = '#fffbeb';
+    ctx.fillText(cutIn.skillName, cx - 98, bandY + 54);
     ctx.restore();
   }
 }
