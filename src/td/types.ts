@@ -18,6 +18,11 @@ export type TdEnemyKind =
 
 export type TdStatus = 'ready' | 'playing' | 'paused' | 'victory' | 'defeat';
 
+export interface SpritePivot {
+  ax: number;
+  ay: number;
+}
+
 export interface TdHeroDef {
   kind: TdHeroKind;
   name: string;
@@ -25,7 +30,10 @@ export interface TdHeroDef {
   roleTag: string;
   styleTag: string;
   spriteKey: StylishSpriteKey;
+  attackSpriteKey: StylishSpriteKey;
   portraitKey: StylishSpriteKey;
+  idlePivot: SpritePivot;
+  atkPivot: SpritePivot;
   naturalFacingLeft?: boolean;
   deployCost: number;
   upgradeCosts: [number, number];
@@ -86,6 +94,7 @@ export interface HeroInstance {
   pos: Vec2;
   attackTimer: number;
   attackAnim: number;
+  castAnim: number;
   attackCounter: number;
   specialCd: number;
   facingLeft: boolean;

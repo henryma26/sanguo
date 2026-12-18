@@ -160,6 +160,7 @@ export class TdEngine {
       pos: { ...ped.pos },
       attackTimer: 0.12,
       attackAnim: 0,
+      castAnim: 0,
       attackCounter: 0,
       specialCd: 0,
       facingLeft: ped.pos.x > 500,
@@ -230,6 +231,7 @@ export class TdEngine {
     const lvScale = 1 + (hero.level - 1) * 0.44;
     hero.specialCd = def.specialCooldown;
     hero.attackAnim = 1;
+    hero.castAnim = 1;
     this.screenShake = Math.max(this.screenShake, 10);
     this.screenFlash = 0.35;
     this.sound.playHorn();
@@ -526,7 +528,22 @@ export class TdEngine {
     for (const hero of this.heroes.values()) {
       const def = TD_HEROES[hero.kind];
       if (hero.specialCd > 0) hero.specialCd = Math.max(0, hero.specialCd - dt);
-      if (hero.attackAnim > 0) hero.attackAnim = Math.max(0, hero.attackAnim - dt * 3.8);
+      if (hero.attackAnim > 0) hero.attackAnim = Math.max(0, hero.attackAnim - dt * 2.25);
+      if (hero.castAnim > 0) hero.castAnim = Math.max(0, hero.castAnim - dt * 1.15);
+
+      // Subtle drifting spirit motes rising gently from each stationed Hero's carved pedestal!
+      if (Math.random() < dt * (hero.level >= 2 ? 2.6 : 1.7)) {
+        this.particles.push({
+          x: hero.pos.x + (Math.random() - 0.5) * 34,
+          y: hero.pos.y - 4 + (Math.random() - 0.5) * 10,
+          vx: (Math.random() - 0.5) * 9,
+          vy: -16 - Math.random() * 14,
+          size: 1.4 + Math.random() * 1.2,
+          color: def.glowColor,
+          age: 0,
+          duration: 0.75 + Math.random() * 0.45,
+        });
+      }
 
       hero.attackTimer -= dt;
       if (hero.attackTimer > 0) continue;
@@ -559,7 +576,9 @@ export class TdEngine {
   }
 
   private fireHeroAttack(hero: HeroInstance, target: EnemyEntity, baseDmg: number): void {
-    const origin = { x: hero.pos.x, y: hero.pos.y - 34 };
+    const def = TD_HEROES[hero.kind];
+    const origin = { x: hero.pos.x + (hero.facingLeft ? -18 : 18), y: hero.pos.y - 34 };
+    this.spawnBurstParticles(origin, def.glowColor, 5, 58);
 
     if (hero.kind === 'guanyu') {
       const isDragonWave = hero.attackCounter % 3 === 0;

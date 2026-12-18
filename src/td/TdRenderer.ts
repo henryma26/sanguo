@@ -376,20 +376,24 @@ export class TdRenderer {
     }
   }
 
-  /** Renders the hand-painted 3D carved Stone/Jade/Imperial Dragon Pedestal + Hero standing proudly on top! */
+  /** Renders the hand-painted 3D carved Stone/Jade/Imperial Dragon Pedestal + living 2.5D Hero planted firmly on top! */
   private drawStationedHero(h: HeroInstance, engine: TdEngine, nowSec: number): void {
     const ctx = this.ctx;
     const s = this.transform.scale;
     const sp = this.worldToScreen(h.pos);
     const def = TD_HEROES[h.kind];
     const isSelected = engine.selectedPedestalId === h.pedestalId;
+    const facingDir = h.facingLeft ? -1 : 1;
+
+    // Exact stone top dais elevation per pedestal tier so boots sit flush on the carved terrace!
+    const footY = sp.y - (h.level === 3 ? 5 : h.level === 2 ? 3.5 : 2) * s;
 
     ctx.save();
 
     // 1) Soft ground ambient occlusion shadow beneath carved monument
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.56)';
     ctx.beginPath();
-    ctx.ellipse(sp.x, sp.y + 8 * s, 36 * s, 21 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(sp.x, sp.y + 9 * s, 37 * s, 21 * s, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // 2) Hand-painted 3-tier carved 3D Stone / Jade / Imperial Dragon Pedestal!
@@ -405,12 +409,13 @@ export class TdRenderer {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     const pulse = 0.6 + Math.sin(nowSec * 4.5 + h.pos.x) * 0.22;
-    const ag = ctx.createRadialGradient(sp.x, sp.y - 4 * s, 2, sp.x, sp.y - 4 * s, 28 * s);
-    ag.addColorStop(0, `${def.glowColor}55`);
+    const auraBoost = h.castAnim > 0 ? 1.55 : h.attackAnim > 0.2 ? 1.25 : 1;
+    const ag = ctx.createRadialGradient(sp.x, footY, 2, sp.x, footY, 28 * auraBoost * s);
+    ag.addColorStop(0, `${def.glowColor}${h.castAnim > 0 ? '88' : '55'}`);
     ag.addColorStop(1, `${def.glowColor}00`);
     ctx.fillStyle = ag;
     ctx.beginPath();
-    ctx.ellipse(sp.x, sp.y - 4 * s, 28 * s, 16 * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(sp.x, footY, 28 * auraBoost * s, 15 * auraBoost * s, 0, 0, Math.PI * 2);
     ctx.fill();
     if (isSelected) {
       ctx.strokeStyle = '#ffffff';
@@ -424,34 +429,192 @@ export class TdRenderer {
       ctx.globalAlpha = pulse * 0.72;
       ctx.lineWidth = 1.6 * s;
       ctx.beginPath();
-      ctx.ellipse(sp.x, sp.y - 2 * s, 26 * s, 15 * s, 0, 0, Math.PI * 2);
+      ctx.ellipse(sp.x, footY + 1 * s, 25 * s, 13.5 * s, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.restore();
 
-    // 4) Hero Standing Proudly on top of the carved Pedestal!
-    const img = this.atlas.get(def.spriteKey);
-    const bob = Math.sin(nowSec * 4.2 + h.pos.y) * 1.4 * s;
-    const recoil = h.attackAnim > 0 ? Math.sin(h.attackAnim * Math.PI) * 5.5 * s * (h.facingLeft ? -1 : 1) : 0;
-    const dh = (78 + (h.level - 1) * 5) * s;
-    if (img) {
-      const dw = dh * (img.naturalWidth / img.naturalHeight);
-      const flip = def.naturalFacingLeft ? !h.facingLeft : h.facingLeft;
+    // 4) Dual-Layer Ground Integration Shadows directly ON the stone pedestal under the Hero's boots!
+    // Layer A: Soft directional cast shadow leaning away from the nearest painted bronze brazier
+    let shadowDx = 6;
+    let shadowDy = 3;
+    let nearestDist = Infinity;
+    for (const bp of MAP_BRAZIERS) {
+      const dx = h.pos.x - bp.x;
+      const dy = h.pos.y - bp.y;
+      const d = Math.hypot(dx, dy);
+      if (d < nearestDist && d > 1) {
+        nearestDist = d;
+        shadowDx = (dx / d) * 8.5;
+        shadowDy = (dy / d) * 4.2;
+      }
+    }
+    ctx.save();
+    ctx.fillStyle = 'rgba(4, 3, 9, 0.38)';
+    ctx.beginPath();
+    ctx.ellipse(
+      sp.x + shadowDx * s,
+      footY + shadowDy * 0.6 * s,
+      20 * s,
+      9.5 * s,
+      Math.atan2(shadowDy, shadowDx) * 0.25,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+
+    // Layer B: Tight dark contact ambient-occlusion shadow directly hugging boots -> ZERO floating look!
+    ctx.fillStyle = 'rgba(3, 2, 7, 0.76)';
+    ctx.beginPath();
+    ctx.ellipse(sp.x, footY + 1 * s, 16.5 * s, 7.2 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 5) Ultimate Surge Pillar behind Hero when unleashing Special Skill
+    if (h.castAnim > 0.02) {
       ctx.save();
-      ctx.translate(sp.x + recoil, sp.y - 2 * s + bob);
-      if (flip) ctx.scale(-1, 1);
-      ctx.drawImage(img, -dw * 0.5, -dh * 0.9, dw, dh);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = h.castAnim * 0.72;
+      const beamW = (34 + (1 - h.castAnim) * 18) * s;
+      const beamH = 128 * s;
+      const bg = ctx.createLinearGradient(sp.x, footY, sp.x, footY - beamH);
+      bg.addColorStop(0, def.glowColor);
+      bg.addColorStop(0.55, `${def.color}66`);
+      bg.addColorStop(1, `${def.color}00`);
+      ctx.fillStyle = bg;
+      ctx.fillRect(sp.x - beamW * 0.5, footY - beamH, beamW, beamH);
       ctx.restore();
     }
 
-    // 5) Single ultra-clean gilded base nameplate (NO duplicate labels, NO HP bar clutter!)
+    // 6) Zhuge Liang Live Rotating Holographic Golden-Violet Bagua Halo (rendered BEHIND character!)
+    if (h.kind === 'zhuge') {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const haloX = sp.x;
+      const haloY = footY - 40 * s;
+      const haloBoost = h.attackAnim > 0.15 || h.castAnim > 0 ? 1.18 : 1;
+      const haloR = 26 * haloBoost * s;
+      const haloAlpha = 0.42 + Math.sin(nowSec * 3.4) * 0.1 + (h.attackAnim > 0.15 ? 0.25 : 0);
+
+      const hg = ctx.createRadialGradient(haloX, haloY, 2, haloX, haloY, haloR * 1.25);
+      hg.addColorStop(0, `rgba(253, 224, 71, ${haloAlpha * 0.35})`);
+      hg.addColorStop(0.6, `rgba(192, 132, 252, ${haloAlpha * 0.28})`);
+      hg.addColorStop(1, 'rgba(168, 85, 247, 0)');
+      ctx.fillStyle = hg;
+      ctx.beginPath();
+      ctx.arc(haloX, haloY, haloR * 1.25, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.translate(haloX, haloY);
+      ctx.rotate(nowSec * (h.attackAnim > 0.15 ? 2.4 : 0.65));
+      ctx.strokeStyle = `rgba(253, 224, 71, ${haloAlpha})`;
+      ctx.lineWidth = 1.4 * s;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const px = Math.cos(a) * haloR;
+        const py = Math.sin(a) * haloR;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+
+      ctx.strokeStyle = `rgba(216, 180, 254, ${haloAlpha * 0.9})`;
+      ctx.lineWidth = 1.1 * s;
+      ctx.beginPath();
+      ctx.arc(0, 0, haloR * 0.72, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * haloR * 0.74, Math.sin(a) * haloR * 0.74);
+        ctx.lineTo(Math.cos(a) * haloR * 0.96, Math.sin(a) * haloR * 0.96);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 7) Living 2.5D Character Rigging (Foot-Anchored Breathing + 3-Phase Idle/Attack Pose Switch!)
+    // Phase 1 (1.0 -> 0.84): Anticipation coil in Idle pose
+    // Phase 2 (0.84 -> 0.20): Dynamic Attack Pose sprite (hero_<k>_atk) with forward kinetic lunge!
+    // Phase 3 (0.20 -> 0.00): Follow-through & crisp settle back to Idle
+    const useAttackPose = h.attackAnim > 0.2 && h.attackAnim <= 0.85;
+    const spriteKey = useAttackPose ? def.attackSpriteKey : def.spriteKey;
+    const pivot = useAttackPose ? def.atkPivot : def.idlePivot;
+    const img = this.atlas.get(spriteKey) ?? this.atlas.get(def.spriteKey);
+
+    let scaleX = 1;
+    let scaleY = 1;
+    let leanX = 0;
+    let rot = 0;
+
+    if (h.attackAnim > 0.85) {
+      // Stage 1: Crisp wind-up anticipation coil (feet stay planted!)
+      const p = (1 - h.attackAnim) / 0.15; // 0 -> 1
+      scaleX = 1 - p * 0.06;
+      scaleY = 1 + p * 0.05;
+      leanX = -p * 3.2 * s * facingDir;
+      rot = -p * 0.055 * facingDir;
+    } else if (useAttackPose) {
+      // Stage 2: Active Strike Action Pose — forward lunge + impact stretch!
+      const p = (0.85 - h.attackAnim) / 0.65; // 0 -> 1 across attack swing
+      const snap = Math.sin(Math.min(1, p * 2.2) * Math.PI * 0.5);
+      const decay = 1 - p * 0.65;
+      scaleX = 1 + 0.08 * decay;
+      scaleY = 1 - 0.05 * decay;
+      leanX = snap * 5.8 * decay * s * facingDir;
+      rot = 0.045 * decay * facingDir;
+    } else if (h.attackAnim > 0) {
+      // Stage 3: Smooth recovery settle back into stance
+      const p = h.attackAnim / 0.2;
+      scaleX = 1 + p * 0.025;
+      scaleY = 1 - p * 0.02;
+    } else {
+      // Organic Foot-Anchored Idle Breathing (ZERO hovering off the pedestal!)
+      const breath = Math.sin(nowSec * 3.4 + h.pos.x * 0.03 + h.pos.y * 0.02);
+      scaleX = 1 - breath * 0.018;
+      scaleY = 1 + breath * 0.026;
+      rot = Math.sin(nowSec * 1.7 + h.pos.x) * 0.018;
+    }
+
+    if (img) {
+      // Uniform physical stature across ALL 12 sprites (scaled evenly at 0.72x in atlas)
+      const heroWorldScale = ((74 + (h.level - 1) * 4.5) / 218) * s;
+      const dw = img.naturalWidth * heroWorldScale;
+      const dh = img.naturalHeight * heroWorldScale;
+      const flip = def.naturalFacingLeft ? !h.facingLeft : h.facingLeft;
+
+      ctx.save();
+      ctx.translate(sp.x + leanX, footY);
+      ctx.rotate(rot);
+      ctx.scale((flip ? -1 : 1) * scaleX, scaleY);
+      ctx.drawImage(img, -dw * pivot.ax, -dh * pivot.ay, dw, dh);
+      ctx.restore();
+    }
+
+    // 8) Subtle Pedestal Up-Lighting Bounce Glow softly illuminating the Hero's boots & lower greaves!
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const upAlpha = h.castAnim > 0 ? 0.42 : useAttackPose ? 0.30 : 0.18;
+    const ug = ctx.createRadialGradient(sp.x, footY, 1, sp.x, footY - 10 * s, 24 * s);
+    ug.addColorStop(0, `rgba(255, 224, 150, ${upAlpha})`);
+    ug.addColorStop(0.55, `${def.glowColor}${Math.round(upAlpha * 140).toString(16).padStart(2, '0')}`);
+    ug.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = ug;
+    ctx.beginPath();
+    ctx.ellipse(sp.x, footY - 4 * s, 22 * s, 14 * s, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 9) Single ultra-clean gilded base nameplate (NO duplicate labels, NO HP bar clutter!)
     const stars = '★'.repeat(h.level);
     const tag = `${def.name} ${stars}`;
     ctx.font = `900 ${Math.max(9.5, Math.round(10.5 * s))}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const tw = Math.max(54 * s, ctx.measureText(tag).width + 14 * s);
-    const ty = sp.y + 23 * s;
+    const ty = sp.y + 24 * s;
     ctx.fillStyle = 'rgba(10, 9, 14, 0.84)';
     ctx.strokeStyle = `${def.glowColor}aa`;
     ctx.lineWidth = 1.2 * s;
