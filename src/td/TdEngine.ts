@@ -13,6 +13,8 @@ import {
 import type {
   EnemyEntity,
   HeroInstance,
+  TdCorpse,
+  TdDebris,
   TdEffect,
   TdEnemyKind,
   TdFloatingText,
@@ -51,6 +53,8 @@ export class TdEngine {
 
   public heroes = new Map<string, HeroInstance>(); // keyed by pedestalId
   public enemies: EnemyEntity[] = [];
+  public corpses: TdCorpse[] = [];
+  public debris: TdDebris[] = [];
   public projectiles: TdProjectile[] = [];
   public effects: TdEffect[] = [];
   public particles: TdParticle[] = [];
@@ -89,6 +93,8 @@ export class TdEngine {
     this.selectedPedestalId = null;
     this.heroes.clear();
     this.enemies = [];
+    this.corpses = [];
+    this.debris = [];
     this.projectiles = [];
     this.effects = [];
     this.particles = [];
@@ -161,6 +167,7 @@ export class TdEngine {
       attackTimer: 0.12,
       attackAnim: 0,
       castAnim: 0,
+      upgradeAnim: 0,
       attackCounter: 0,
       specialCd: 0,
       facingLeft: ped.pos.x > 500,
@@ -189,12 +196,13 @@ export class TdEngine {
     this.gold -= cost;
     hero.totalSpent += cost;
     hero.level = (hero.level + 1) as 2 | 3;
+    hero.upgradeAnim = 1;
     this.selectedPedestalId = null;
     this.sound.playHorn();
-    this.addEffect('spawn', hero.pos, 66, '#fde047', 0.72);
-    this.spawnBurstParticles(hero.pos, '#fde047', 26, 120);
-    const tierName = hero.level === 2 ? '翡翠金龍台' : '帝王四龍壇';
-    this.addFloatText(hero.pos, `★ ${def.name} 進階【${tierName}】Lv.${hero.level}！`, '#fef08a', true);
+    this.addEffect('spawn', hero.pos, 68, '#fde047', 0.78);
+    this.spawnBurstParticles(hero.pos, '#fde047', 28, 130);
+    const tierName = hero.level === 2 ? '名將覺醒・翡翠金龍台' : '無雙神將・帝王四龍壇';
+    this.addFloatText(hero.pos, `★ ${def.name} 進階【${tierName}】！`, '#fef08a', true);
     this.emitSnapshot();
     return true;
   }
@@ -417,6 +425,9 @@ export class TdEngine {
       this.activeCutIn.age += clampedRaw;
       if (this.activeCutIn.age >= this.activeCutIn.duration) this.activeCutIn = null;
     }
+    for (const h of this.heroes.values()) {
+      if (h.upgradeAnim > 0) h.upgradeAnim = Math.max(0, h.upgradeAnim - clampedRaw * 1.35);
+    }
 
     if (this.status !== 'playing') {
       this.tickEffectsAndParticles(clampedRaw);
@@ -497,12 +508,13 @@ export class TdEngine {
 
   private spawnEnemy(kind: TdEnemyKind): void {
     const def = TD_ENEMIES[kind];
-    const jitterY = (Math.random() - 0.5) * 16;
+    const laneOffset = def.isBoss ? (Math.random() - 0.5) * 5 : (Math.random() - 0.5) * 19;
     this.enemies.push({
       id: this.nextId++,
       kind,
-      pos: { x: ENEMY_SPAWN_POS.x, y: ENEMY_SPAWN_POS.y + jitterY },
+      pos: { x: ENEMY_SPAWN_POS.x, y: ENEMY_SPAWN_POS.y + laneOffset },
       pathIndex: 1,
+      laneOffset,
       distanceTraveled: 0,
       hp: def.maxHp,
       maxHp: def.maxHp,
@@ -512,7 +524,7 @@ export class TdEngine {
       radius: def.radius,
       facingLeft: false,
       facingBlend: 1,
-      stridePhase: Math.random() * Math.PI * 2,
+      stridePhase: Math.random() * 4,
       recoilAnim: 0,
       burnTimer: 0,
       burnDps: 0,
@@ -819,33 +831,46 @@ export class TdEngine {
       }
 
       const wp = STAGE1_PATH[e.pathIndex];
-      const spd = e.speed * (e.slowTimer > 0 ? 0.54 : 1);
-      const d = dist(e.pos, wp);
-      const step = spd * dt;
-      const prevSin = Math.sin(e.stridePhase);
-      e.stridePhase += step * (edef.isCavalry ? 0.25 : edef.isBoss ? 0.15 : 0.22);
-      const nextSin = Math.sin(e.stridePhase);
+      const prevWp = STAGE1_PATH[Math.max(0, e.pathIndex - 1)];
+      const nextWp = STAGE1_PATH[Math.min(STAGE1_PATH.length - 1, e.pathIndex + 1)];
+      // Compute smooth road perpendicular normal at current waypoint so troops march side-by-side naturally!
+      const tdx = nextWp.x - prevWp.x;
+      const tdy = nextWp.y - prevWp.y;
+      const tlen = Math.hypot(tdx, tdy) || 1;
+      const nx = -tdy / tlen;
+      const ny = tdx / tlen;
+      const isFinalWp = e.pathIndex === STAGE1_PATH.length - 1;
+      const targetPt = {
+        x: wp.x + (isFinalWp ? 0 : nx * e.laneOffset),
+        y: wp.y + (isFinalWp ? 0 : ny * e.laneOffset),
+      };
 
-      // Kick up subtle stone-road dust puff on footstep / hoof strike!
-      if (this.particles.length < 240 && ((prevSin < 0 && nextSin >= 0) || (edef.isCavalry && prevSin > 0 && nextSin <= 0))) {
+      const spd = e.speed * (e.slowTimer > 0 ? 0.54 : 1);
+      const d = dist(e.pos, targetPt);
+      const step = spd * dt;
+      const prevFrame = Math.floor(e.stridePhase);
+      // 4-frame natural walk / gallop cadence (integer unit = 1 animated keyframe!)
+      e.stridePhase += step * (edef.isCavalry ? 0.145 : edef.isBoss ? 0.095 : 0.135);
+      const nextFrame = Math.floor(e.stridePhase);
+
+      // Kick up subtle stone-road dust puff on contact frames (frame 0 & frame 2)!
+      if (this.particles.length < 240 && nextFrame !== prevFrame && (nextFrame % 2 === 0 || edef.isCavalry)) {
         this.particles.push({
           x: e.pos.x + (Math.random() - 0.5) * 10,
           y: e.pos.y + 3,
           vx: (e.facingLeft ? 10 : -10) + (Math.random() - 0.5) * 8,
-          vy: -5 - Math.random() * 6,
-          size: edef.isBoss ? 3.2 : edef.isCavalry ? 2.6 : 1.8,
+          vy: -4 - Math.random() * 6,
+          size: edef.isBoss ? 3.2 : edef.isCavalry ? 2.5 : 1.7,
           color: '#b5a38a',
           age: 0,
-          duration: 0.34,
+          duration: 0.36,
         });
       }
 
-      if (d <= step) {
-        e.pos.x = wp.x;
-        e.pos.y = wp.y;
-        e.distanceTraveled += d;
-        e.pathIndex++;
-        if (e.pathIndex >= STAGE1_PATH.length) {
+      // Smooth rounded corner turn: advance intermediate waypoint slightly early (within 14px) so bends curve gracefully!
+      const reachThreshold = isFinalWp ? step : Math.max(step, 14);
+      if (d <= reachThreshold) {
+        if (isFinalWp) {
           this.leaks++;
           this.lives = Math.max(0, this.lives - 1);
           this.gateFlashTimer = 0.9;
@@ -861,12 +886,19 @@ export class TdEngine {
           );
           continue;
         }
-      } else {
-        const ang = Math.atan2(wp.y - e.pos.y, wp.x - e.pos.x);
+        e.pathIndex++;
+        const nextTarget = STAGE1_PATH[e.pathIndex];
+        const ang = Math.atan2(nextTarget.y - e.pos.y, nextTarget.x - e.pos.x);
         e.pos.x += Math.cos(ang) * step;
         e.pos.y += Math.sin(ang) * step;
         e.distanceTraveled += step;
-        e.facingLeft = wp.x < e.pos.x;
+        e.facingLeft = nextTarget.x < e.pos.x;
+      } else {
+        const ang = Math.atan2(targetPt.y - e.pos.y, targetPt.x - e.pos.x);
+        e.pos.x += Math.cos(ang) * step;
+        e.pos.y += Math.sin(ang) * step;
+        e.distanceTraveled += step;
+        e.facingLeft = targetPt.x < e.pos.x;
       }
 
       alive.push(e);
@@ -895,20 +927,79 @@ export class TdEngine {
     }
     if (e.hp <= 0) {
       if (owner) owner.kills++;
-      this.onEnemyKilled(e);
+      this.onEnemyKilled(e, owner);
     }
   }
 
-  private onEnemyKilled(e: EnemyEntity): void {
+  private onEnemyKilled(e: EnemyEntity, killer?: HeroInstance): void {
+    const def = TD_ENEMIES[e.kind];
     this.kills++;
     this.gold += e.reward;
-    this.spawnBurstParticles(e.pos, '#fde047', TD_ENEMIES[e.kind].isBoss ? 32 : 9, 95);
+
+    // Calculate knockback impulse away from killing blow (so enemies visibly tumble backward onto the cobblestones!)
+    let kbX = e.facingLeft ? 1 : -1;
+    let kbY = (Math.random() - 0.5) * 0.6;
+    if (killer) {
+      const dx = e.pos.x - killer.pos.x;
+      const dy = e.pos.y - killer.pos.y;
+      const len = Math.hypot(dx, dy) || 1;
+      kbX = dx / len;
+      kbY = dy / len;
+    }
+    const kbSpeed = def.isBoss ? 34 : def.isCavalry ? 78 : 66;
+    const frameIdx = Math.floor(e.stridePhase) % def.walkFrames.length;
+    const fallDir = kbX >= 0 ? 1 : -1;
+
+    this.corpses.push({
+      id: this.nextId++,
+      kind: e.kind,
+      spriteKey: def.walkFrames[frameIdx] ?? def.spriteKey,
+      pos: { ...e.pos },
+      vx: kbX * kbSpeed,
+      vy: kbY * kbSpeed * 0.65,
+      z: 2,
+      vz: def.isBoss ? 68 : def.isCavalry ? 112 : 96,
+      rot: 0,
+      targetRot: fallDir * (Math.PI * 0.47 + (Math.random() - 0.5) * 0.14),
+      facingLeft: e.facingLeft,
+      scale: def.scale ?? 1,
+      isBoss: Boolean(def.isBoss),
+      isCavalry: Boolean(def.isCavalry),
+      hitGround: false,
+      age: 0,
+      duration: def.isBoss ? 2.5 : 1.55,
+    });
+
+    // Spawn 2-4 tiny spinning armor / yellow-turban cloth / iron blade debris shards bouncing onto the stone road!
+    const debrisCount = def.isBoss ? 6 : 2;
+    const debrisColors = ['#d4a72c', '#6b7280', '#92400e', '#cbd5e1'];
+    for (let i = 0; i < debrisCount; i++) {
+      if (this.debris.length > 48) break;
+      const da = Math.random() * Math.PI * 2;
+      const dsp = 35 + Math.random() * 65;
+      this.debris.push({
+        x: e.pos.x,
+        y: e.pos.y - 14,
+        z: 10 + Math.random() * 14,
+        vx: kbX * 30 + Math.cos(da) * dsp,
+        vy: kbY * 20 + Math.sin(da) * dsp * 0.5,
+        vz: 85 + Math.random() * 85,
+        rot: Math.random() * Math.PI * 2,
+        vrot: (Math.random() - 0.5) * 18,
+        size: def.isBoss ? 4.2 : 2.8,
+        color: debrisColors[i % debrisColors.length],
+        age: 0,
+        duration: 0.75 + Math.random() * 0.45,
+      });
+    }
+
+    this.spawnBurstParticles(e.pos, def.isBoss ? '#fde047' : '#fca5a5', def.isBoss ? 30 : 7, def.isBoss ? 125 : 85);
     this.addFloatText(e.pos, `+${e.reward}`, '#fde047');
-    if (TD_ENEMIES[e.kind].isBoss) {
+    if (def.isBoss) {
       this.sound.playVictory();
       this.screenShake = Math.max(this.screenShake, 12);
       this.addEffect('explosion', e.pos, 96, '#facc15', 0.8);
-      this.addFloatText({ x: e.pos.x, y: e.pos.y - 28 }, `🏆 斬殺 ${TD_ENEMIES[e.kind].name}！`, '#fef08a', true);
+      this.addFloatText({ x: e.pos.x, y: e.pos.y - 28 }, `🏆 斬殺 ${def.name}！`, '#fef08a', true);
     }
   }
 
@@ -1043,6 +1134,82 @@ export class TdEngine {
   private tickEffectsAndParticles(dt: number): void {
     for (const fx of this.effects) fx.age += dt;
     this.effects = this.effects.filter((fx) => fx.age < fx.duration);
+
+    // Simulate falling corpses: knockback flight -> heavy cobblestone impact dust -> smoke dissolve!
+    for (const c of this.corpses) {
+      c.age += dt;
+      if (!c.hitGround) {
+        c.pos.x += c.vx * dt;
+        c.pos.y += c.vy * dt;
+        c.vx *= Math.max(0, 1 - dt * 3.5);
+        c.vy *= Math.max(0, 1 - dt * 3.5);
+        c.vz -= (c.isBoss ? 290 : 420) * dt;
+        c.z += c.vz * dt;
+        // Smoothly tumble sideways as they fall!
+        c.rot += (c.targetRot - c.rot) * Math.min(1, dt * (c.isBoss ? 5.2 : 8.5));
+        if (c.z <= 0) {
+          c.z = 0;
+          c.hitGround = true;
+          c.rot = c.targetRot;
+          // Cobblestone impact thud dust puff!
+          const dustN = c.isBoss ? 12 : 5;
+          for (let i = 0; i < dustN; i++) {
+            if (this.particles.length >= 260) break;
+            const a = Math.random() * Math.PI * 2;
+            const sp = 14 + Math.random() * (c.isBoss ? 48 : 28);
+            this.particles.push({
+              x: c.pos.x + (Math.random() - 0.5) * 14,
+              y: c.pos.y + 2,
+              vx: Math.cos(a) * sp,
+              vy: Math.sin(a) * sp * 0.45 - 6,
+              size: c.isBoss ? 4.2 : 2.6,
+              color: '#a89a84',
+              age: 0,
+              duration: 0.45 + Math.random() * 0.25,
+            });
+          }
+          if (c.isBoss) this.screenShake = Math.max(this.screenShake, 7);
+        }
+      } else {
+        // Slight final slide friction on flagstones
+        c.pos.x += c.vx * dt * 0.25;
+        c.pos.y += c.vy * dt * 0.25;
+        c.vx *= Math.max(0, 1 - dt * 10);
+        c.vy *= Math.max(0, 1 - dt * 10);
+        // Emit subtle rising dark battlefield smoke wisps during fade-out phase!
+        if (c.age > c.duration - 0.65 && this.particles.length < 250 && Math.random() < dt * 7) {
+          this.particles.push({
+            x: c.pos.x + (Math.random() - 0.5) * 18,
+            y: c.pos.y - 2,
+            vx: (Math.random() - 0.5) * 8,
+            vy: -14 - Math.random() * 10,
+            size: 2.2 + Math.random() * 1.8,
+            color: c.isBoss ? '#f59e0b' : '#64748b',
+            age: 0,
+            duration: 0.48,
+          });
+        }
+      }
+    }
+    this.corpses = this.corpses.filter((c) => c.age < c.duration);
+
+    // Simulate bouncing helmet/blade debris shards
+    for (const d of this.debris) {
+      d.age += dt;
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      d.vz -= 440 * dt;
+      d.z += d.vz * dt;
+      d.rot += d.vrot * dt;
+      if (d.z <= 0) {
+        d.z = 0;
+        d.vz = Math.abs(d.vz) * 0.36;
+        d.vx *= 0.62;
+        d.vy *= 0.62;
+        d.vrot *= 0.55;
+      }
+    }
+    this.debris = this.debris.filter((d) => d.age < d.duration);
 
     for (const pt of this.particles) {
       pt.age += dt;

@@ -32,9 +32,15 @@ export interface TdHeroDef {
   isMelee?: boolean;
   spriteKey: StylishSpriteKey;
   attackSpriteKey: StylishSpriteKey;
+  lv2SpriteKey: StylishSpriteKey;
+  lv2AttackSpriteKey: StylishSpriteKey;
+  lv3SpriteKey: StylishSpriteKey;
+  lv3AttackSpriteKey: StylishSpriteKey;
   portraitKey: StylishSpriteKey;
   idlePivot: SpritePivot;
   atkPivot: SpritePivot;
+  lv3IdlePivot: SpritePivot;
+  lv3AtkPivot: SpritePivot;
   naturalFacingLeft?: boolean;
   deployCost: number;
   upgradeCosts: [number, number];
@@ -55,7 +61,7 @@ export interface TdEnemyDef {
   kind: TdEnemyKind;
   name: string;
   spriteKey: StylishSpriteKey;
-  walkSpriteKey2: StylishSpriteKey;
+  walkFrames: StylishSpriteKey[];
   naturalFacingLeft?: boolean;
   isCavalry?: boolean;
   maxHp: number;
@@ -98,6 +104,7 @@ export interface HeroInstance {
   attackTimer: number;
   attackAnim: number;
   castAnim: number;
+  upgradeAnim: number;
   attackCounter: number;
   specialCd: number;
   facingLeft: boolean;
@@ -112,6 +119,7 @@ export interface EnemyEntity {
   kind: TdEnemyKind;
   pos: Vec2;
   pathIndex: number;
+  laneOffset: number; // subtle perpendicular marching lane offset so troops don't walk robotic single-file
   distanceTraveled: number;
   hp: number;
   maxHp: number;
@@ -129,6 +137,43 @@ export interface EnemyEntity {
   stunTimer: number;
   armorBreakTimer: number;
   hitFlash: number;
+}
+
+/** Fallen enemy animation entity: knockback arc -> side collapse on flagstones -> battlefield smoke dissolve */
+export interface TdCorpse {
+  id: number;
+  kind: TdEnemyKind;
+  spriteKey: StylishSpriteKey;
+  pos: Vec2;
+  vx: number;
+  vy: number;
+  z: number;
+  vz: number;
+  rot: number;
+  targetRot: number;
+  facingLeft: boolean;
+  scale: number;
+  isBoss: boolean;
+  isCavalry: boolean;
+  hitGround: boolean;
+  age: number;
+  duration: number;
+}
+
+/** Tiny spinning helmet/shield/weapon shard kicked up on kill */
+export interface TdDebris {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  rot: number;
+  vrot: number;
+  size: number;
+  color: string;
+  age: number;
+  duration: number;
 }
 
 export interface TdProjectile {
