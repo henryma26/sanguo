@@ -10,6 +10,7 @@ import {
   TD_WORLD_H,
   TD_WORLD_W,
 } from './data';
+import { EnemyRigRenderer } from './EnemyRigRenderer';
 import type { StylishAtlas } from './StylishAtlas';
 import type { StylishSpriteKey } from './stylishSprites';
 import type { TdEngine } from './TdEngine';
@@ -105,7 +106,7 @@ export class TdRenderer {
     const shakeY = engine.screenShake > 0.2 ? (Math.random() - 0.5) * engine.screenShake : 0;
     ctx.translate(shakeX, shakeY);
 
-    // 1. True Top-Down AAA Painted Han Canyon Cobblestone Map (NO flat vector road slapped on top!)
+    // 1. True Top-Down AAA Painted Han Canyon Cobblestone Map
     const mapImg = this.atlas.get('map_twilight');
     const mapW = TD_WORLD_W * scale;
     const mapH = TD_WORLD_H * scale;
@@ -116,26 +117,30 @@ export class TdRenderer {
       ctx.fillRect(ox, oy, mapW, mapH);
     }
 
-    // 2. Subtle Glowing Directional Runes on the Painted Cobblestones (only gentle golden wisps before wave starts!)
+    // 1.5. Drifting Canyon Abyss Mist + Persistent Fading Cobblestone Battle Scars!
+    this.drawCanyonMist(nowSec);
+    this.drawGroundDecals(engine);
+
+    // 2. Subtle Glowing Directional Runes on the Painted Cobblestones
     this.drawSubtleRoadGuidance(engine, nowSec);
 
-    // 3. Real Flickering Amber Firelight Halos over the 6 Painted Bronze Braziers!
+    // 3. Real Flickering Volumetric Fire Tongues, Smoke & Firelight Halos over the 6 Bronze Braziers!
     this.drawBrazierLighting(nowSec);
 
     // 4. Entry & Exit Gate Portals / Defense Marker
     this.drawEntranceAndExitMarkers(engine, nowSec);
 
-    // 5. Selected Pedestal Range Ring (under units for crisp clarity!)
+    // 5. Selected Pedestal Range Ring
     this.drawSelectedRangeRing(engine, nowSec);
 
     // 6. Empty Pedestal Subtle Golden Seal Rings
     this.drawEmptyPedestals(engine, nowSec);
 
-    // 6.5. Fallen Enemy Corpses & Bouncing Armor Debris resting directly on the flagstones!
-    this.drawCorpses(engine);
+    // 6.5. Articulated Fallen Enemy Corpses & Bouncing Armor Debris resting directly on the flagstones!
+    this.drawCorpses(engine, nowSec);
     this.drawDebris(engine);
 
-    // 7. Depth-Sorted Entities (3D Carved Pedestals + Heroes, and 4-Frame Marching Yellow Turban Enemies)
+    // 7. Depth-Sorted Entities (3D Carved Pedestals + Heroes, and 60fps Articulated Yellow Turban Enemies)
     type DrawItem = { y: number; draw: () => void };
     const items: DrawItem[] = [];
     for (const h of engine.heroes.values()) {
@@ -168,6 +173,80 @@ export class TdRenderer {
     ctx.restore();
   }
 
+  /** Soft atmospheric twilight mist drifting slowly inside the dark canyon gorge for rich 2.5D depth */
+  private drawCanyonMist(nowSec: number): void {
+    const ctx = this.ctx;
+    const s = this.transform.scale;
+    const mists = [
+      { x: 635, y: 318, rx: 86, ry: 48, sp: 0.28, ph: 0.4 },
+      { x: 678, y: 378, rx: 68, ry: 38, sp: 0.22, ph: 2.1 },
+      { x: 328, y: 205, rx: 72, ry: 34, sp: 0.19, ph: 4.0 },
+    ];
+    ctx.save();
+    for (const m of mists) {
+      const mx = m.x + Math.sin(nowSec * m.sp + m.ph) * 18;
+      const my = m.y + Math.cos(nowSec * m.sp * 0.7 + m.ph) * 7;
+      const sp = this.worldToScreen({ x: mx, y: my });
+      const g = ctx.createRadialGradient(sp.x, sp.y, 4, sp.x, sp.y, m.rx * s);
+      g.addColorStop(0, 'rgba(148, 175, 208, 0.14)');
+      g.addColorStop(0.6, 'rgba(100, 128, 165, 0.07)');
+      g.addColorStop(1, 'rgba(100, 128, 165, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(sp.x, sp.y, m.rx * s, m.ry * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /** Persistent fading battle scars etched onto the flagstones (blade gouges, spear slam cracks, lightning scorches) */
+  private drawGroundDecals(engine: TdEngine): void {
+    if (engine.groundDecals.length === 0) return;
+    const ctx = this.ctx;
+    const s = this.transform.scale;
+
+    ctx.save();
+    for (const gd of engine.groundDecals) {
+      const remain = gd.duration - gd.age;
+      const alpha = Math.min(1, remain / 1.4) * 0.46;
+      const sp = this.worldToScreen({ x: gd.x, y: gd.y });
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(sp.x, sp.y);
+      if (gd.kind === 'scorch') {
+        const g = ctx.createRadialGradient(0, 0, 2, 0, 0, gd.radius * s);
+        g.addColorStop(0, 'rgba(12, 9, 14, 0.85)');
+        g.addColorStop(0.65, 'rgba(30, 20, 18, 0.4)');
+        g.addColorStop(1, 'rgba(12, 9, 14, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, gd.radius * s, gd.radius * 0.58 * s, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (gd.kind === 'crack') {
+        ctx.strokeStyle = '#110d14';
+        ctx.lineWidth = 1.6 * s;
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2 + gd.angle;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(a) * gd.radius * 0.5 * s, Math.sin(a) * gd.radius * 0.28 * s);
+          ctx.lineTo(Math.cos(a + 0.18) * gd.radius * s, Math.sin(a + 0.18) * gd.radius * 0.55 * s);
+          ctx.stroke();
+        }
+      } else if (gd.kind === 'slash') {
+        ctx.rotate(gd.angle);
+        ctx.strokeStyle = '#141018';
+        ctx.lineWidth = 2.2 * s;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(-gd.radius * 0.3 * s, 0, gd.radius * s, -0.55, 0.55);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
   /** Ultra-subtle golden light trail flowing along the real painted flagstones before Wave 1 or between waves */
   private drawSubtleRoadGuidance(engine: TdEngine, nowSec: number): void {
     const ctx = this.ctx;
@@ -192,23 +271,50 @@ export class TdRenderer {
     ctx.restore();
   }
 
+  /** Volumetric flickering fire tongues, rising heat smoke & warm ambient halo on all 6 painted bronze braziers */
   private drawBrazierLighting(nowSec: number): void {
     const ctx = this.ctx;
     const s = this.transform.scale;
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < MAP_BRAZIERS.length; i++) {
       const bp = this.worldToScreen(MAP_BRAZIERS[i]);
-      const flick = 0.85 + Math.sin(nowSec * 11 + i * 2.1) * 0.12 + Math.cos(nowSec * 17 + i) * 0.06;
-      const rad = 52 * flick * s;
-      const g = ctx.createRadialGradient(bp.x, bp.y - 4 * s, 2, bp.x, bp.y - 4 * s, rad);
-      g.addColorStop(0, 'rgba(255, 220, 130, 0.36)');
+      const flick = 0.86 + Math.sin(nowSec * 12 + i * 2.1) * 0.11 + Math.cos(nowSec * 19 + i) * 0.06;
+
+      // Subtle rising heat smoke wisp above the flames
+      const smokeY = bp.y - (18 + ((nowSec * 14 + i * 7) % 16)) * s;
+      const smokeA = Math.max(0, 0.16 * (1 - ((nowSec * 14 + i * 7) % 16) / 16));
+      ctx.fillStyle = `rgba(38, 34, 46, ${smokeA})`;
+      ctx.beginPath();
+      ctx.arc(bp.x + Math.sin(nowSec * 2.4 + i) * 4 * s, smokeY, 7 * s, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Warm additive firelight halo across surrounding stones
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const rad = 54 * flick * s;
+      const g = ctx.createRadialGradient(bp.x, bp.y - 5 * s, 2, bp.x, bp.y - 5 * s, rad);
+      g.addColorStop(0, 'rgba(255, 224, 138, 0.38)');
       g.addColorStop(0.45, 'rgba(249, 115, 22, 0.18)');
       g.addColorStop(1, 'rgba(249, 115, 22, 0)');
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(bp.x, bp.y - 4 * s, rad, 0, Math.PI * 2);
+      ctx.arc(bp.x, bp.y - 5 * s, rad, 0, Math.PI * 2);
       ctx.fill();
+
+      // Dancing layered flame tongues rising from fire bowl
+      for (let f = 0; f < 3; f++) {
+        const sway = Math.sin(nowSec * (11 + f * 3.5) + i * 1.7 + f) * 2.6 * s;
+        const fh = (10 + f * 3.2) * flick * s;
+        const fw = (5.2 - f * 1.1) * s;
+        ctx.fillStyle = f === 0 ? 'rgba(249, 115, 22, 0.52)' : f === 1 ? 'rgba(250, 204, 21, 0.62)' : 'rgba(255, 251, 235, 0.72)';
+        ctx.beginPath();
+        ctx.moveTo(bp.x - fw, bp.y - 3 * s);
+        ctx.quadraticCurveTo(bp.x - fw * 0.4 + sway * 0.5, bp.y - fh * 0.7, bp.x + sway, bp.y - fh - 3 * s);
+        ctx.quadraticCurveTo(bp.x + fw * 0.4 + sway * 0.5, bp.y - fh * 0.7, bp.x + fw, bp.y - 3 * s);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -727,41 +833,34 @@ export class TdRenderer {
     ctx.restore();
   }
 
-  /** Renders fallen & tumbling enemies collapsing onto the cobblestone road before dissolving into smoke! */
-  private drawCorpses(engine: TdEngine): void {
+  /** Renders articulated collapsing enemy corpses crumpling onto the cobblestones before dissolving into smoke! */
+  private drawCorpses(engine: TdEngine, nowSec: number): void {
     const ctx = this.ctx;
     const s = this.transform.scale;
 
     for (const c of engine.corpses) {
       const sp = this.worldToScreen(c.pos);
-      const img = this.atlas.get(c.spriteKey);
-      if (!img) continue;
-
       const remain = c.duration - c.age;
       const fade = remain < 0.6 ? Math.max(0, remain / 0.6) : 1;
-      const enemyWorldScale = ((c.isBoss ? 78 : 54) / 148) * c.scale * s;
-      const dw = img.naturalWidth * enemyWorldScale;
-      const dh = img.naturalHeight * enemyWorldScale;
 
       ctx.save();
-      ctx.globalAlpha = fade * (c.hitGround ? 0.84 : 0.98);
+      ctx.globalAlpha = fade * (c.hitGround ? 0.85 : 0.98);
 
       // Elongated flat shadow expanding beneath the fallen body on the cobblestones
       const fallProgress = Math.min(1, Math.abs(c.rot) / (Math.PI * 0.45));
-      const sw = (c.isCavalry ? 24 : 18) * c.scale * (1 + fallProgress * 0.48) * s;
-      const sh = (c.isCavalry ? 9 : 7) * c.scale * s;
+      const sw = (c.isCavalry ? 23 : 16) * c.scale * (1 + fallProgress * 0.45) * s;
+      const sh = (c.isCavalry ? 8.5 : 6.5) * c.scale * s;
       ctx.fillStyle = `rgba(4, 3, 8, ${0.52 * fade})`;
       ctx.beginPath();
       ctx.ellipse(sp.x + (c.targetRot > 0 ? 7 : -7) * fallProgress * s, sp.y + 4 * s, sw, sh, 0, 0, Math.PI * 2);
       ctx.fill();
 
-      // Rotate cleanly around waist/ankles while lifted by parabolic bounce z -> collapses flat onto flagstones!
-      ctx.translate(sp.x, sp.y + 4 * s - c.z * s);
+      // Articulated rig buckles knees & topples sideways flat onto the flagstones!
+      ctx.translate(sp.x, sp.y + 3 * s - c.z * s);
       ctx.rotate(c.rot);
-      // Slight perspective flattening once lying flat on the 2.5D top-down road
       const flatScaleY = 1 - fallProgress * 0.16;
       ctx.scale(c.facingLeft ? -1 : 1, flatScaleY);
-      ctx.drawImage(img, -dw * 0.5, -dh * 0.84, dw, dh);
+      EnemyRigRenderer.drawCorpse(ctx, c, c.scale * s, nowSec);
       ctx.restore();
     }
   }
@@ -793,39 +892,42 @@ export class TdRenderer {
     }
   }
 
-  /** Renders smooth 4-frame marching / galloping 2.5D Yellow Turban enemies with brazier rim lighting & hit recoil! */
+  /** Renders buttery-smooth 60 FPS multi-joint articulated Yellow Turban troops, galloping warhorses & Hero-scaled Bosses! */
   private drawEnemy(e: EnemyEntity, nowSec: number): void {
     const ctx = this.ctx;
     const s = this.transform.scale;
     const sp = this.worldToScreen(e.pos);
     const def = TD_ENEMIES[e.kind];
     const sc = def.scale ?? 1;
-
-    // True 4-frame walk / gallop cycle synced to real road travel distance (freezes cleanly when stunned!)
-    const frames = def.walkFrames;
-    const frameIdx = ((Math.floor(e.stridePhase) % frames.length) + frames.length) % frames.length;
-    const img = this.atlas.get(frames[frameIdx]) ?? this.atlas.get(def.spriteKey);
+    const faceDir = e.facingLeft ? -1 : 1;
 
     ctx.save();
 
+    // Boss distinction via sleek rotating crimson-gold Command Seal under boots (Hero-matched stature, NOT oversized giant!)
     if (def.isBoss) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const glow = ctx.createRadialGradient(sp.x, sp.y + 4 * s, 4, sp.x, sp.y + 4 * s, 44 * s);
-      glow.addColorStop(0, 'rgba(245, 158, 11, 0.48)');
+      const glow = ctx.createRadialGradient(sp.x, sp.y + 3 * s, 4, sp.x, sp.y + 3 * s, 32 * s);
+      glow.addColorStop(0, 'rgba(245, 158, 11, 0.38)');
+      glow.addColorStop(0.6, 'rgba(220, 38, 38, 0.24)');
       glow.addColorStop(1, 'rgba(239, 68, 68, 0)');
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.ellipse(sp.x, sp.y + 4 * s, 44 * s, 20 * s, 0, 0, Math.PI * 2);
+      ctx.ellipse(sp.x, sp.y + 3 * s, 32 * s, 14 * s, 0, 0, Math.PI * 2);
       ctx.fill();
+
+      ctx.translate(sp.x, sp.y + 3 * s);
+      ctx.scale(1, 0.48);
+      ctx.rotate(nowSec * 1.2);
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.72)';
+      ctx.lineWidth = 1.8 * s;
+      ctx.setLineDash([7 * s, 5 * s]);
+      ctx.beginPath();
+      ctx.arc(0, 0, 23 * s, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
       ctx.restore();
     }
-
-    // Continuous 60fps sub-stride interpolation layered cleanly onto the 4 keyframes
-    const phaseRad = e.stridePhase * Math.PI; // 2 contact steps per 4-frame cycle!
-    const wave = e.stunTimer > 0 ? 0 : Math.sin(phaseRad);
-    const lift = e.stunTimer > 0 ? 0 : Math.abs(wave);
-    const faceDir = e.facingLeft ? -1 : 1;
 
     // Nearest painted bronze brazier -> drives directional shadow AND warm amber armor rim-light!
     let nearDx = 6;
@@ -842,16 +944,17 @@ export class TdRenderer {
       }
     }
 
-    // Dual-layer grounded shadow (directional cast shadow + tight contact AO shadow)
-    const shadowW = (def.isCavalry ? 21 : 14.5) * sc * (1 - lift * 0.08) * s;
-    const shadowH = (def.isCavalry ? 8 : 6.2) * sc * s;
+    // Dual-layer grounded shadow directly under planted boots/hooves!
+    const lift = e.stunTimer > 0 ? 0 : Math.abs(Math.sin(e.stridePhase));
+    const shadowW = (def.isCavalry ? 23 : def.isBoss ? 17 : 13) * sc * (1 - lift * 0.08) * s;
+    const shadowH = (def.isCavalry ? 8.2 : def.isBoss ? 6.8 : 5.4) * sc * s;
     ctx.fillStyle = 'rgba(4, 3, 8, 0.28)';
     ctx.beginPath();
-    ctx.ellipse(sp.x + nearDx * 5.5 * s, sp.y + 4 * s + nearDy * 2.5 * s, shadowW * 1.15, shadowH * 1.08, 0, 0, Math.PI * 2);
+    ctx.ellipse(sp.x + nearDx * 5.2 * s, sp.y + 3 * s + nearDy * 2.4 * s, shadowW * 1.15, shadowH * 1.08, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = 'rgba(4, 3, 8, 0.58)';
+    ctx.fillStyle = 'rgba(4, 3, 8, 0.62)';
     ctx.beginPath();
-    ctx.ellipse(sp.x, sp.y + 4 * s, shadowW, shadowH, 0, 0, Math.PI * 2);
+    ctx.ellipse(sp.x, sp.y + 3 * s, shadowW, shadowH, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Slowed icy-violet ring under feet
@@ -859,90 +962,61 @@ export class TdRenderer {
       ctx.strokeStyle = 'rgba(192, 132, 252, 0.85)';
       ctx.lineWidth = 1.6 * s;
       ctx.beginPath();
-      ctx.ellipse(sp.x, sp.y + 4 * s, shadowW + 3 * s, shadowH + 2 * s, 0, 0, Math.PI * 2);
+      ctx.ellipse(sp.x, sp.y + 3 * s, shadowW + 3 * s, shadowH + 2 * s, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    // Uniform physical stature across ALL 4 walk frames (uniform 0.56x atlas scale -> zero size popping!)
-    const enemyWorldScale = ((def.isBoss ? 78 : 54) / 148) * sc * s;
-    const approxHeadH = (def.isBoss ? 78 : 56) * sc * s;
-
-    if (img) {
-      const dw = img.naturalWidth * enemyWorldScale;
-      const dh = img.naturalHeight * enemyWorldScale;
-      const rawFlip = def.naturalFacingLeft ? -e.facingBlend : e.facingBlend;
-      const smoothFlip = Math.abs(rawFlip) < 0.12 ? (rawFlip < 0 ? -0.12 : 0.12) : rawFlip;
-
-      let bounceY = 0;
-      let skewX = 0;
-      let rot = 0;
-      let sx = 1;
-      let sy = 1;
-      let recoilX = 0;
-
-      if (e.stunTimer > 0) {
-        rot = Math.sin(nowSec * 14 + e.id) * 0.04;
-      } else if (def.isCavalry) {
-        bounceY = lift * 3.8 * s;
-        rot = Math.cos(phaseRad) * 0.055 * faceDir;
-        skewX = 0.055 * faceDir;
-        sx = 1 + lift * 0.025;
-        sy = 1 - lift * 0.02;
-      } else if (def.isBoss) {
-        bounceY = lift * 1.8 * s;
-        rot = wave * 0.024;
-        skewX = (0.03 + Math.cos(phaseRad) * 0.022) * faceDir;
-        sx = 1 + (1 - lift) * 0.032;
-        sy = 1 - (1 - lift) * 0.038;
-      } else {
-        bounceY = lift * 2.1 * s;
-        rot = wave * 0.032;
-        skewX = (0.04 + Math.cos(phaseRad) * 0.028) * faceDir;
-        sx = 1 + (1 - lift) * 0.025;
-        sy = 1 - (1 - lift) * 0.03;
-      }
-
-      // Crisp backward stagger recoil on melee/arrow impact!
-      if (e.recoilAnim > 0.01) {
-        const rc = e.recoilAnim * e.recoilAnim;
-        skewX -= rc * 0.24 * faceDir;
-        recoilX = -rc * 4.2 * s * faceDir;
-        sx *= 1 + rc * 0.06;
-        sy *= 1 - rc * 0.05;
-      }
-
-      ctx.save();
-      ctx.translate(sp.x + recoilX, sp.y + 5 * s - bounceY);
-      ctx.transform(1, 0, -skewX, 1, 0, 0);
-      ctx.rotate(rot);
-      ctx.scale(smoothFlip * sx, sy);
-      ctx.drawImage(img, -dw * 0.5, -dh * 0.94, dw, dh);
-
-      // Real-time flickering warm amber firelight glow on armor when marching past a bronze brazier!
-      if (nearDist < 115) {
-        const fireStrength = Math.pow(1 - nearDist / 115, 1.5) * (0.24 + Math.sin(nowSec * 14 + e.id) * 0.06);
-        ctx.globalCompositeOperation = 'lighter';
-        const fg = ctx.createRadialGradient(-nearDx * 8 * s, -dh * 0.5, 2, 0, -dh * 0.45, dw * 0.52);
-        fg.addColorStop(0, `rgba(255, 178, 72, ${fireStrength})`);
-        fg.addColorStop(1, 'rgba(249, 115, 22, 0)');
-        ctx.fillStyle = fg;
-        ctx.beginPath();
-        ctx.arc(0, -dh * 0.45, dw * 0.52, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      if (e.hitFlash > 0.28) {
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = e.hitFlash * 0.44;
-        ctx.fillStyle = '#fffbeb';
-        ctx.beginPath();
-        ctx.arc(0, -dh * 0.48, 15 * sc * s, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
+    // Smooth 3D horizontal turn + crisp backward hit-recoil stagger!
+    const smoothFlip = Math.abs(e.facingBlend) < 0.14 ? (e.facingBlend < 0 ? -0.14 : 0.14) : e.facingBlend;
+    let recoilX = 0;
+    let recoilSkew = 0;
+    if (e.recoilAnim > 0.01) {
+      const rc = e.recoilAnim * e.recoilAnim;
+      recoilX = -rc * 4.5 * s * faceDir;
+      recoilSkew = -rc * 0.26 * faceDir;
     }
 
-    const headY = sp.y - approxHeadH * 0.92 - 4 * s;
+    const rigScale = sc * s;
+    const approxHeadH = (def.isBoss ? 66 : def.isCavalry ? 58 : 49) * sc * s;
+
+    ctx.save();
+    ctx.translate(sp.x + recoilX, sp.y + 3 * s);
+    if (Math.abs(recoilSkew) > 0.001) {
+      ctx.transform(1, 0, -recoilSkew, 1, 0, 0);
+    }
+    ctx.scale(smoothFlip, 1);
+
+    if (def.isCavalry) {
+      EnemyRigRenderer.drawCavalry(ctx, e.stridePhase, rigScale, nowSec, e.stunTimer > 0);
+    } else {
+      EnemyRigRenderer.drawInfantryOrBoss(ctx, e.kind, e.stridePhase, rigScale, nowSec, e.stunTimer > 0);
+    }
+
+    // Real-time flickering warm amber firelight glow on armor when marching past a bronze brazier!
+    if (nearDist < 115) {
+      const fireStrength = Math.pow(1 - nearDist / 115, 1.5) * (0.24 + Math.sin(nowSec * 14 + e.id) * 0.06);
+      ctx.globalCompositeOperation = 'lighter';
+      const fg = ctx.createRadialGradient(-nearDx * 7 * s, -approxHeadH * 0.5, 2, 0, -approxHeadH * 0.45, 22 * sc * s);
+      fg.addColorStop(0, `rgba(255, 184, 78, ${fireStrength})`);
+      fg.addColorStop(1, 'rgba(249, 115, 22, 0)');
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.arc(0, -approxHeadH * 0.45, 22 * sc * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Hit flash spark highlight
+    if (e.hitFlash > 0.28) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = e.hitFlash * 0.45;
+      ctx.fillStyle = '#fffbeb';
+      ctx.beginPath();
+      ctx.arc(0, -approxHeadH * 0.5, 14 * sc * s, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    const headY = sp.y - approxHeadH - 4 * s;
     if (e.stunTimer > 0) {
       ctx.fillStyle = '#fde047';
       ctx.font = `900 ${Math.max(10, Math.round(11 * s))}px system-ui, sans-serif`;
@@ -955,8 +1029,8 @@ export class TdRenderer {
 
     // Sleek minimal HP micro-bar (only show when damaged or Boss!)
     if (e.hp < e.maxHp || def.isBoss) {
-      const bw = (def.isBoss ? 64 : 28) * s;
-      const bh = (def.isBoss ? 5.5 : 3.5) * s;
+      const bw = (def.isBoss ? 54 : 28) * s;
+      const bh = (def.isBoss ? 5.0 : 3.5) * s;
       ctx.fillStyle = 'rgba(8, 7, 12, 0.88)';
       ctx.fillRect(sp.x - bw * 0.5 - 1, headY - 1, bw + 2, bh + 2);
       ctx.fillStyle = def.isBoss ? '#f59e0b' : e.armorBreakTimer > 0 ? '#fb7185' : '#ef4444';

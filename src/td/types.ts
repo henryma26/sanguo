@@ -60,8 +60,6 @@ export interface TdHeroDef {
 export interface TdEnemyDef {
   kind: TdEnemyKind;
   name: string;
-  spriteKey: StylishSpriteKey;
-  walkFrames: StylishSpriteKey[];
   naturalFacingLeft?: boolean;
   isCavalry?: boolean;
   maxHp: number;
@@ -139,11 +137,10 @@ export interface EnemyEntity {
   hitFlash: number;
 }
 
-/** Fallen enemy animation entity: knockback arc -> side collapse on flagstones -> battlefield smoke dissolve */
+/** Fallen enemy animation entity: articulated knee-buckle collapse -> lies flat on flagstones -> smoke dissolve */
 export interface TdCorpse {
   id: number;
   kind: TdEnemyKind;
-  spriteKey: StylishSpriteKey;
   pos: Vec2;
   vx: number;
   vy: number;
@@ -156,6 +153,17 @@ export interface TdCorpse {
   isBoss: boolean;
   isCavalry: boolean;
   hitGround: boolean;
+  age: number;
+  duration: number;
+}
+
+/** Persistent fading battle scar on the flagstones (blade gouge, slam crack, lightning scorch) */
+export interface TdGroundDecal {
+  x: number;
+  y: number;
+  kind: 'scorch' | 'crack' | 'slash';
+  angle: number;
+  radius: number;
   age: number;
   duration: number;
 }

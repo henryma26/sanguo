@@ -18,6 +18,7 @@ import type {
   TdEffect,
   TdEnemyKind,
   TdFloatingText,
+  TdGroundDecal,
   TdHeroKind,
   TdParticle,
   TdProjectile,
@@ -55,6 +56,7 @@ export class TdEngine {
   public enemies: EnemyEntity[] = [];
   public corpses: TdCorpse[] = [];
   public debris: TdDebris[] = [];
+  public groundDecals: TdGroundDecal[] = [];
   public projectiles: TdProjectile[] = [];
   public effects: TdEffect[] = [];
   public particles: TdParticle[] = [];
@@ -95,6 +97,7 @@ export class TdEngine {
     this.enemies = [];
     this.corpses = [];
     this.debris = [];
+    this.groundDecals = [];
     this.projectiles = [];
     this.effects = [];
     this.particles = [];
@@ -634,6 +637,9 @@ export class TdEngine {
         ang,
         hero.level
       );
+      if (isWhirlwind || Math.random() < 0.45) {
+        this.addGroundDecal(target.pos.x, target.pos.y, 'slash', ang, isWhirlwind ? 30 : 20, 4.5);
+      }
 
       for (const e of this.enemies) {
         if (e.hp <= 0) continue;
@@ -661,6 +667,7 @@ export class TdEngine {
         ang,
         hero.level
       );
+      this.addGroundDecal(target.pos.x, target.pos.y, 'crack', ang, isRoarAuto ? 28 : 20, 5.2);
       this.spawnBurstParticles(target.pos, slamColor, isRoarAuto ? 14 : 8, 120);
 
       for (const e of this.enemies) {
@@ -848,19 +855,19 @@ export class TdEngine {
       const spd = e.speed * (e.slowTimer > 0 ? 0.54 : 1);
       const d = dist(e.pos, targetPt);
       const step = spd * dt;
-      const prevFrame = Math.floor(e.stridePhase);
-      // 4-frame natural walk / gallop cadence (integer unit = 1 animated keyframe!)
-      e.stridePhase += step * (edef.isCavalry ? 0.145 : edef.isBoss ? 0.095 : 0.135);
-      const nextFrame = Math.floor(e.stridePhase);
+      const prevSin = Math.sin(e.stridePhase);
+      // Foot-to-ground synchronized radian phase: planted foot speed matches ground travel speed (ZERO skating!)
+      e.stridePhase += step * (edef.isCavalry ? 0.145 : edef.isBoss ? 0.125 : 0.142);
+      const nextSin = Math.sin(e.stridePhase);
 
-      // Kick up subtle stone-road dust puff on contact frames (frame 0 & frame 2)!
-      if (this.particles.length < 240 && nextFrame !== prevFrame && (nextFrame % 2 === 0 || edef.isCavalry)) {
+      // Kick up subtle stone-road dust puff exactly on boot / hoof foot-plant contact!
+      if (this.particles.length < 240 && ((prevSin > 0 && nextSin <= 0) || (edef.isCavalry && prevSin < 0 && nextSin >= 0))) {
         this.particles.push({
           x: e.pos.x + (Math.random() - 0.5) * 10,
           y: e.pos.y + 3,
           vx: (e.facingLeft ? 10 : -10) + (Math.random() - 0.5) * 8,
           vy: -4 - Math.random() * 6,
-          size: edef.isBoss ? 3.2 : edef.isCavalry ? 2.5 : 1.7,
+          size: edef.isBoss ? 2.8 : edef.isCavalry ? 2.4 : 1.6,
           color: '#b5a38a',
           age: 0,
           duration: 0.36,
@@ -946,19 +953,17 @@ export class TdEngine {
       kbX = dx / len;
       kbY = dy / len;
     }
-    const kbSpeed = def.isBoss ? 34 : def.isCavalry ? 78 : 66;
-    const frameIdx = Math.floor(e.stridePhase) % def.walkFrames.length;
+    const kbSpeed = def.isBoss ? 34 : def.isCavalry ? 76 : 64;
     const fallDir = kbX >= 0 ? 1 : -1;
 
     this.corpses.push({
       id: this.nextId++,
       kind: e.kind,
-      spriteKey: def.walkFrames[frameIdx] ?? def.spriteKey,
       pos: { ...e.pos },
       vx: kbX * kbSpeed,
       vy: kbY * kbSpeed * 0.65,
       z: 2,
-      vz: def.isBoss ? 68 : def.isCavalry ? 112 : 96,
+      vz: def.isBoss ? 68 : def.isCavalry ? 108 : 92,
       rot: 0,
       targetRot: fallDir * (Math.PI * 0.47 + (Math.random() - 0.5) * 0.14),
       facingLeft: e.facingLeft,
@@ -986,21 +991,34 @@ export class TdEngine {
         vz: 85 + Math.random() * 85,
         rot: Math.random() * Math.PI * 2,
         vrot: (Math.random() - 0.5) * 18,
-        size: def.isBoss ? 4.2 : 2.8,
+        size: def.isBoss ? 3.8 : 2.6,
         color: debrisColors[i % debrisColors.length],
         age: 0,
         duration: 0.75 + Math.random() * 0.45,
       });
     }
 
-    this.spawnBurstParticles(e.pos, def.isBoss ? '#fde047' : '#fca5a5', def.isBoss ? 30 : 7, def.isBoss ? 125 : 85);
+    this.spawnBurstParticles(e.pos, def.isBoss ? '#fde047' : '#fca5a5', def.isBoss ? 28 : 7, def.isBoss ? 120 : 85);
     this.addFloatText(e.pos, `+${e.reward}`, '#fde047');
     if (def.isBoss) {
       this.sound.playVictory();
-      this.screenShake = Math.max(this.screenShake, 12);
-      this.addEffect('explosion', e.pos, 96, '#facc15', 0.8);
+      this.screenShake = Math.max(this.screenShake, 11);
+      this.addGroundDecal(e.pos.x, e.pos.y, 'crack', 0, 34, 7.0);
+      this.addEffect('explosion', e.pos, 92, '#facc15', 0.8);
       this.addFloatText({ x: e.pos.x, y: e.pos.y - 28 }, `🏆 斬殺 ${def.name}！`, '#fef08a', true);
     }
+  }
+
+  private addGroundDecal(
+    x: number,
+    y: number,
+    kind: TdGroundDecal['kind'],
+    angle: number,
+    radius: number,
+    duration = 5.0
+  ): void {
+    if (this.groundDecals.length >= 26) this.groundDecals.shift();
+    this.groundDecals.push({ x, y, kind, angle, radius, age: 0, duration });
   }
 
   private updateProjectiles(dt: number): void {
@@ -1048,6 +1066,7 @@ export class TdEngine {
                   ? 'lance_charge'
                   : 'fire_burst';
           this.addEffect(fxKind, p.targetPos, p.splashRadius, p.color, 0.42);
+          this.addGroundDecal(p.targetPos.x, p.targetPos.y, 'scorch', 0, Math.min(26, p.splashRadius * 0.42), 4.5);
           this.spawnBurstParticles(p.targetPos, p.color, 12, 105);
           for (const e of this.enemies) {
             if (e.hp <= 0) continue;
@@ -1135,7 +1154,10 @@ export class TdEngine {
     for (const fx of this.effects) fx.age += dt;
     this.effects = this.effects.filter((fx) => fx.age < fx.duration);
 
-    // Simulate falling corpses: knockback flight -> heavy cobblestone impact dust -> smoke dissolve!
+    for (const gd of this.groundDecals) gd.age += dt;
+    this.groundDecals = this.groundDecals.filter((gd) => gd.age < gd.duration);
+
+    // Simulate falling corpses: articulated collapse -> cobblestone impact dust -> smoke dissolve!
     for (const c of this.corpses) {
       c.age += dt;
       if (!c.hitGround) {
@@ -1145,13 +1167,11 @@ export class TdEngine {
         c.vy *= Math.max(0, 1 - dt * 3.5);
         c.vz -= (c.isBoss ? 290 : 420) * dt;
         c.z += c.vz * dt;
-        // Smoothly tumble sideways as they fall!
         c.rot += (c.targetRot - c.rot) * Math.min(1, dt * (c.isBoss ? 5.2 : 8.5));
         if (c.z <= 0) {
           c.z = 0;
           c.hitGround = true;
           c.rot = c.targetRot;
-          // Cobblestone impact thud dust puff!
           const dustN = c.isBoss ? 12 : 5;
           for (let i = 0; i < dustN; i++) {
             if (this.particles.length >= 260) break;
@@ -1162,7 +1182,7 @@ export class TdEngine {
               y: c.pos.y + 2,
               vx: Math.cos(a) * sp,
               vy: Math.sin(a) * sp * 0.45 - 6,
-              size: c.isBoss ? 4.2 : 2.6,
+              size: c.isBoss ? 4.0 : 2.5,
               color: '#a89a84',
               age: 0,
               duration: 0.45 + Math.random() * 0.25,
@@ -1171,12 +1191,10 @@ export class TdEngine {
           if (c.isBoss) this.screenShake = Math.max(this.screenShake, 7);
         }
       } else {
-        // Slight final slide friction on flagstones
         c.pos.x += c.vx * dt * 0.25;
         c.pos.y += c.vy * dt * 0.25;
         c.vx *= Math.max(0, 1 - dt * 10);
         c.vy *= Math.max(0, 1 - dt * 10);
-        // Emit subtle rising dark battlefield smoke wisps during fade-out phase!
         if (c.age > c.duration - 0.65 && this.particles.length < 250 && Math.random() < dt * 7) {
           this.particles.push({
             x: c.pos.x + (Math.random() - 0.5) * 18,
