@@ -29,6 +29,7 @@ export interface TdHeroDef {
   title: string;
   roleTag: string;
   styleTag: string;
+  isMelee?: boolean;
   spriteKey: StylishSpriteKey;
   attackSpriteKey: StylishSpriteKey;
   portraitKey: StylishSpriteKey;
@@ -54,7 +55,9 @@ export interface TdEnemyDef {
   kind: TdEnemyKind;
   name: string;
   spriteKey: StylishSpriteKey;
+  walkSpriteKey2: StylishSpriteKey;
   naturalFacingLeft?: boolean;
+  isCavalry?: boolean;
   maxHp: number;
   speed: number;
   armor: number; // physical damage reduction 0..0.65
@@ -98,6 +101,8 @@ export interface HeroInstance {
   attackCounter: number;
   specialCd: number;
   facingLeft: boolean;
+  facingBlend: number; // smooth -1..+1 horizontal turn
+  lastTargetAngle: number;
   totalSpent: number;
   kills: number;
 }
@@ -115,6 +120,9 @@ export interface EnemyEntity {
   reward: number;
   radius: number;
   facingLeft: boolean;
+  facingBlend: number;
+  stridePhase: number;
+  recoilAnim: number;
   burnTimer: number;
   burnDps: number;
   slowTimer: number;
@@ -159,9 +167,15 @@ export interface TdEffect {
     | 'bagua_storm'
     | 'arrow_rain'
     | 'lance_charge'
-    | 'chain_beam';
+    | 'chain_beam'
+    | 'melee_cleave'
+    | 'melee_slam'
+    | 'melee_thrust'
+    | 'melee_thunder';
   pos: Vec2;
   endPos?: Vec2;
+  angle?: number;
+  tier?: 1 | 2 | 3;
   radius: number;
   color: string;
   age: number;

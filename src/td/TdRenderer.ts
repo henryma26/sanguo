@@ -405,14 +405,20 @@ export class TdRenderer {
       ctx.drawImage(pedImg, sp.x - pdw * 0.5, sp.y - pdh * 0.56, pdw, pdh);
     }
 
-    // 3) Subtle Additive Bloom Hero Elemental Aura on the dais surface
+    // 3) Subtle Additive Bloom Hero Elemental Aura on the dais surface (evolves richer on Lv.2 & Lv.3)
+    const auraColor =
+      h.kind === 'zhuge' && h.level === 2
+        ? '#38bdf8'
+        : h.kind === 'zhuge' && h.level === 3
+          ? '#f5d0fe'
+          : def.glowColor;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     const pulse = 0.6 + Math.sin(nowSec * 4.5 + h.pos.x) * 0.22;
-    const auraBoost = h.castAnim > 0 ? 1.55 : h.attackAnim > 0.2 ? 1.25 : 1;
+    const auraBoost = (h.castAnim > 0 ? 1.55 : h.attackAnim > 0.2 ? 1.22 : 1) * (1 + (h.level - 1) * 0.12);
     const ag = ctx.createRadialGradient(sp.x, footY, 2, sp.x, footY, 28 * auraBoost * s);
-    ag.addColorStop(0, `${def.glowColor}${h.castAnim > 0 ? '88' : '55'}`);
-    ag.addColorStop(1, `${def.glowColor}00`);
+    ag.addColorStop(0, `${auraColor}${h.castAnim > 0 ? '88' : h.level === 3 ? '72' : '55'}`);
+    ag.addColorStop(1, `${auraColor}00`);
     ctx.fillStyle = ag;
     ctx.beginPath();
     ctx.ellipse(sp.x, footY, 28 * auraBoost * s, 15 * auraBoost * s, 0, 0, Math.PI * 2);
@@ -424,8 +430,7 @@ export class TdRenderer {
       ctx.ellipse(sp.x, sp.y + 2 * s, 36 * s, 21 * s, 0, 0, Math.PI * 2);
       ctx.stroke();
     } else if (h.specialCd <= 0 && engine.status === 'playing') {
-      // Subtle pulsing ring when Hero's Ultimate is READY!
-      ctx.strokeStyle = def.glowColor;
+      ctx.strokeStyle = auraColor;
       ctx.globalAlpha = pulse * 0.72;
       ctx.lineWidth = 1.6 * s;
       ctx.beginPath();
@@ -435,7 +440,6 @@ export class TdRenderer {
     ctx.restore();
 
     // 4) Dual-Layer Ground Integration Shadows directly ON the stone pedestal under the Hero's boots!
-    // Layer A: Soft directional cast shadow leaning away from the nearest painted bronze brazier
     let shadowDx = 6;
     let shadowDy = 3;
     let nearestDist = Infinity;
@@ -462,8 +466,6 @@ export class TdRenderer {
       Math.PI * 2
     );
     ctx.fill();
-
-    // Layer B: Tight dark contact ambient-occlusion shadow directly hugging boots -> ZERO floating look!
     ctx.fillStyle = 'rgba(3, 2, 7, 0.76)';
     ctx.beginPath();
     ctx.ellipse(sp.x, footY + 1 * s, 16.5 * s, 7.2 * s, 0, 0, Math.PI * 2);
@@ -478,7 +480,7 @@ export class TdRenderer {
       const beamW = (34 + (1 - h.castAnim) * 18) * s;
       const beamH = 128 * s;
       const bg = ctx.createLinearGradient(sp.x, footY, sp.x, footY - beamH);
-      bg.addColorStop(0, def.glowColor);
+      bg.addColorStop(0, auraColor);
       bg.addColorStop(0.55, `${def.color}66`);
       bg.addColorStop(1, `${def.color}00`);
       ctx.fillStyle = bg;
@@ -486,120 +488,118 @@ export class TdRenderer {
       ctx.restore();
     }
 
-    // 6) Zhuge Liang Live Rotating Holographic Golden-Violet Bagua Halo (rendered BEHIND character!)
-    if (h.kind === 'zhuge') {
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      const haloX = sp.x;
-      const haloY = footY - 40 * s;
-      const haloBoost = h.attackAnim > 0.15 || h.castAnim > 0 ? 1.18 : 1;
-      const haloR = 26 * haloBoost * s;
-      const haloAlpha = 0.42 + Math.sin(nowSec * 3.4) * 0.1 + (h.attackAnim > 0.15 ? 0.25 : 0);
+    // 6) Behind-Hero Tier Auras (Zhuge Liang evolving Bagua Halo + Lv.3 Hero Spirit Mantles!)
+    this.drawHeroBackAura(h, sp.x, footY, s, nowSec);
 
-      const hg = ctx.createRadialGradient(haloX, haloY, 2, haloX, haloY, haloR * 1.25);
-      hg.addColorStop(0, `rgba(253, 224, 71, ${haloAlpha * 0.35})`);
-      hg.addColorStop(0.6, `rgba(192, 132, 252, ${haloAlpha * 0.28})`);
-      hg.addColorStop(1, 'rgba(168, 85, 247, 0)');
-      ctx.fillStyle = hg;
-      ctx.beginPath();
-      ctx.arc(haloX, haloY, haloR * 1.25, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.translate(haloX, haloY);
-      ctx.rotate(nowSec * (h.attackAnim > 0.15 ? 2.4 : 0.65));
-      ctx.strokeStyle = `rgba(253, 224, 71, ${haloAlpha})`;
-      ctx.lineWidth = 1.4 * s;
-      ctx.beginPath();
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2;
-        const px = Math.cos(a) * haloR;
-        const py = Math.sin(a) * haloR;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
-      }
-      ctx.closePath();
-      ctx.stroke();
-
-      ctx.strokeStyle = `rgba(216, 180, 254, ${haloAlpha * 0.9})`;
-      ctx.lineWidth = 1.1 * s;
-      ctx.beginPath();
-      ctx.arc(0, 0, haloR * 0.72, 0, Math.PI * 2);
-      ctx.stroke();
-      for (let i = 0; i < 8; i++) {
-        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(a) * haloR * 0.74, Math.sin(a) * haloR * 0.74);
-        ctx.lineTo(Math.cos(a) * haloR * 0.96, Math.sin(a) * haloR * 0.96);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    // 7) Living 2.5D Character Rigging (Foot-Anchored Breathing + 3-Phase Idle/Attack Pose Switch!)
-    // Phase 1 (1.0 -> 0.84): Anticipation coil in Idle pose
-    // Phase 2 (0.84 -> 0.20): Dynamic Attack Pose sprite (hero_<k>_atk) with forward kinetic lunge!
-    // Phase 3 (0.20 -> 0.00): Follow-through & crisp settle back to Idle
-    const useAttackPose = h.attackAnim > 0.2 && h.attackAnim <= 0.85;
-    const spriteKey = useAttackPose ? def.attackSpriteKey : def.spriteKey;
-    const pivot = useAttackPose ? def.atkPivot : def.idlePivot;
-    const img = this.atlas.get(spriteKey) ?? this.atlas.get(def.spriteKey);
+    // 7) Silky Fluid 5-Stage Foot-Anchored Rigging (Shear + Cubic Easing + Cross-Fade + Ghost Motion Smear!)
+    // Fixed uniform Lv.2 physical stature for ALL levels (NO growing bigger on upgrade!)
+    const heroWorldScale = (78.5 / 218) * s;
 
     let scaleX = 1;
     let scaleY = 1;
     let leanX = 0;
+    let skewX = 0; // Horizontal shear anchored at boots -> fluid upper-body lean!
     let rot = 0;
+    let atkAlpha = 0; // 0 = pure idle, 1 = pure attack pose (smooth cross-fade!)
+    let smearAlpha = 0;
 
-    if (h.attackAnim > 0.85) {
-      // Stage 1: Crisp wind-up anticipation coil (feet stay planted!)
-      const p = (1 - h.attackAnim) / 0.15; // 0 -> 1
-      scaleX = 1 - p * 0.06;
-      scaleY = 1 + p * 0.05;
-      leanX = -p * 3.2 * s * facingDir;
-      rot = -p * 0.055 * facingDir;
-    } else if (useAttackPose) {
-      // Stage 2: Active Strike Action Pose — forward lunge + impact stretch!
-      const p = (0.85 - h.attackAnim) / 0.65; // 0 -> 1 across attack swing
-      const snap = Math.sin(Math.min(1, p * 2.2) * Math.PI * 0.5);
-      const decay = 1 - p * 0.65;
-      scaleX = 1 + 0.08 * decay;
-      scaleY = 1 - 0.05 * decay;
-      leanX = snap * 5.8 * decay * s * facingDir;
-      rot = 0.045 * decay * facingDir;
+    if (h.attackAnim > 0.84) {
+      // Stage 1: Smooth cubic wind-up anticipation coil (boots planted!)
+      const raw = (1 - h.attackAnim) / 0.16;
+      const ease = 1 - Math.pow(1 - raw, 3);
+      scaleX = 1 + ease * 0.035;
+      scaleY = 1 - ease * 0.045;
+      leanX = -ease * 3.4 * s * facingDir;
+      skewX = -ease * 0.14 * facingDir;
+      rot = -ease * 0.03 * facingDir;
+    } else if (h.attackAnim > 0.2) {
+      // Stage 2: Explosive kinetic forward swing + smooth cross-fade + motion-smear afterimage!
+      const p = (0.84 - h.attackAnim) / 0.64; // 0 -> 1
+      const surge = Math.sin(Math.min(1, p * 2.8) * Math.PI * 0.5);
+      const decay = Math.pow(1 - p, 1.3);
+      scaleX = 1 + 0.075 * decay;
+      scaleY = 1 - 0.042 * decay;
+      leanX = surge * 6.8 * decay * s * facingDir;
+      skewX = 0.19 * decay * facingDir;
+      rot = 0.032 * decay * facingDir;
+
+      // Silky 0.05s entry/exit cross-fade between Idle and Attack poses (ZERO harsh pop!)
+      if (p < 0.12) atkAlpha = p / 0.12;
+      else if (p > 0.86) atkAlpha = (1 - p) / 0.14;
+      else atkAlpha = 1;
+
+      if (p < 0.42) smearAlpha = (1 - p / 0.42) * 0.34;
     } else if (h.attackAnim > 0) {
-      // Stage 3: Smooth recovery settle back into stance
+      // Stage 3: Damped elastic spring recovery back into breathing stance
       const p = h.attackAnim / 0.2;
-      scaleX = 1 + p * 0.025;
-      scaleY = 1 - p * 0.02;
+      const spring = Math.sin(p * Math.PI) * p;
+      scaleX = 1 - spring * 0.024;
+      scaleY = 1 + spring * 0.026;
+      skewX = -spring * 0.045 * facingDir;
     } else {
-      // Organic Foot-Anchored Idle Breathing (ZERO hovering off the pedestal!)
-      const breath = Math.sin(nowSec * 3.4 + h.pos.x * 0.03 + h.pos.y * 0.02);
-      scaleX = 1 - breath * 0.018;
-      scaleY = 1 + breath * 0.026;
-      rot = Math.sin(nowSec * 1.7 + h.pos.x) * 0.018;
+      // Organic Dual-Harmonic Idle Breathing + gentle upper-body combat sway (boots 100% locked!)
+      const t = nowSec * 3.1 + h.pos.x * 0.03 + h.pos.y * 0.02;
+      const breath = Math.sin(t) + 0.3 * Math.sin(t * 2 + 0.5);
+      scaleX = 1 - breath * 0.014;
+      scaleY = 1 + breath * 0.02;
+      skewX = Math.sin(nowSec * 1.65 + h.pos.x * 0.05) * 0.028;
+      rot = Math.sin(nowSec * 1.65 + h.pos.x * 0.05) * 0.012;
     }
 
-    if (img) {
-      // Uniform physical stature across ALL 12 sprites (scaled evenly at 0.72x in atlas)
-      const heroWorldScale = ((74 + (h.level - 1) * 4.5) / 218) * s;
+    const idleImg = this.atlas.get(def.spriteKey);
+    const atkImg = this.atlas.get(def.attackSpriteKey) ?? idleImg;
+
+    // Smooth 3D horizontal turn scale (facingBlend glides across -1..+1!)
+    const rawFlip = def.naturalFacingLeft ? -h.facingBlend : h.facingBlend;
+    const smoothFlip = Math.abs(rawFlip) < 0.1 ? (rawFlip < 0 ? -0.1 : 0.1) : rawFlip;
+
+    const drawPose = (img: HTMLImageElement, pivot: { ax: number; ay: number }, alpha: number, xShift = 0) => {
+      if (alpha <= 0.01) return;
       const dw = img.naturalWidth * heroWorldScale;
       const dh = img.naturalHeight * heroWorldScale;
-      const flip = def.naturalFacingLeft ? !h.facingLeft : h.facingLeft;
-
       ctx.save();
-      ctx.translate(sp.x + leanX, footY);
+      ctx.globalAlpha = alpha;
+      ctx.translate(sp.x + leanX + xShift, footY);
+      ctx.transform(1, 0, -skewX, 1, 0, 0);
       ctx.rotate(rot);
-      ctx.scale((flip ? -1 : 1) * scaleX, scaleY);
+      ctx.scale(smoothFlip * scaleX, scaleY);
       ctx.drawImage(img, -dw * pivot.ax, -dh * pivot.ay, dw, dh);
+      ctx.restore();
+    };
+
+    // Motion-smear trailing afterimage during explosive attack swing!
+    if (smearAlpha > 0.02 && atkImg) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      drawPose(atkImg, def.atkPivot, smearAlpha, -5.5 * s * facingDir);
       ctx.restore();
     }
 
-    // 8) Subtle Pedestal Up-Lighting Bounce Glow softly illuminating the Hero's boots & lower greaves!
+    if (idleImg && atkAlpha < 0.99) {
+      drawPose(idleImg, def.idlePivot, 1 - atkAlpha);
+    }
+    if (atkImg && atkAlpha > 0.01) {
+      drawPose(atkImg, def.atkPivot, atkAlpha);
+    }
+
+    // 8) Hero-Specific Lv.2 & Lv.3 Weapon & Fan Visual Evolution (moves seamlessly WITH hero's pose & shear!)
+    if (h.level >= 2) {
+      ctx.save();
+      ctx.translate(sp.x + leanX, footY);
+      ctx.transform(1, 0, -skewX, 1, 0, 0);
+      ctx.rotate(rot);
+      ctx.scale(smoothFlip * scaleX, scaleY);
+      this.drawHeroWeaponEvolution(h, atkAlpha > 0.45, s, nowSec);
+      ctx.restore();
+    }
+
+    // 9) Subtle Pedestal Up-Lighting Bounce Glow softly illuminating the Hero's boots & lower greaves!
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const upAlpha = h.castAnim > 0 ? 0.42 : useAttackPose ? 0.30 : 0.18;
+    const upAlpha = h.castAnim > 0 ? 0.42 : atkAlpha > 0.3 ? 0.30 : h.level === 3 ? 0.24 : 0.18;
     const ug = ctx.createRadialGradient(sp.x, footY, 1, sp.x, footY - 10 * s, 24 * s);
     ug.addColorStop(0, `rgba(255, 224, 150, ${upAlpha})`);
-    ug.addColorStop(0.55, `${def.glowColor}${Math.round(upAlpha * 140).toString(16).padStart(2, '0')}`);
+    ug.addColorStop(0.55, `${auraColor}${Math.round(upAlpha * 140).toString(16).padStart(2, '0')}`);
     ug.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = ug;
     ctx.beginPath();
@@ -607,7 +607,7 @@ export class TdRenderer {
     ctx.fill();
     ctx.restore();
 
-    // 9) Single ultra-clean gilded base nameplate (NO duplicate labels, NO HP bar clutter!)
+    // 10) Single ultra-clean gilded base nameplate
     const stars = '★'.repeat(h.level);
     const tag = `${def.name} ${stars}`;
     ctx.font = `900 ${Math.max(9.5, Math.round(10.5 * s))}px system-ui, sans-serif`;
@@ -616,77 +616,440 @@ export class TdRenderer {
     const tw = Math.max(54 * s, ctx.measureText(tag).width + 14 * s);
     const ty = sp.y + 24 * s;
     ctx.fillStyle = 'rgba(10, 9, 14, 0.84)';
-    ctx.strokeStyle = `${def.glowColor}aa`;
+    ctx.strokeStyle = `${auraColor}aa`;
     ctx.lineWidth = 1.2 * s;
     ctx.beginPath();
     ctx.roundRect(sp.x - tw * 0.5, ty - 8.5 * s, tw, 17 * s, 8 * s);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#fef3c7';
+    ctx.fillStyle = h.level === 3 ? '#fef08a' : '#fef3c7';
     ctx.fillText(tag, sp.x, ty + 0.5);
     ctx.restore();
   }
 
+  /** Renders behind-character visual upgrades: Zhuge Liang's evolving Bagua array + Lv.3 Divine Hero Mantles */
+  private drawHeroBackAura(h: HeroInstance, cx: number, footY: number, s: number, nowSec: number): void {
+    const ctx = this.ctx;
+
+    if (h.kind === 'zhuge') {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const haloX = cx;
+      const haloY = footY - 42 * s;
+      const boost = h.attackAnim > 0.15 || h.castAnim > 0 ? 1.18 : 1;
+      const haloR = (h.level === 3 ? 31 : h.level === 2 ? 28 : 24) * boost * s;
+      const haloAlpha = 0.44 + Math.sin(nowSec * 3.4) * 0.1 + (h.attackAnim > 0.15 ? 0.24 : 0);
+
+      // Evolving color palette across Lv.1 (gold-violet) -> Lv.2 (celestial cyan-gold) -> Lv.3 (imperial gold-violet + 7 stars!)
+      const primary =
+        h.level === 3
+          ? `rgba(253, 224, 71, ${haloAlpha * 1.15})`
+          : h.level === 2
+            ? `rgba(56, 189, 248, ${haloAlpha * 1.1})`
+            : `rgba(253, 224, 71, ${haloAlpha})`;
+      const secondary =
+        h.level === 3
+          ? `rgba(232, 121, 249, ${haloAlpha})`
+          : h.level === 2
+            ? `rgba(253, 224, 71, ${haloAlpha * 0.95})`
+            : `rgba(216, 180, 254, ${haloAlpha * 0.9})`;
+
+      const hg = ctx.createRadialGradient(haloX, haloY, 2, haloX, haloY, haloR * 1.3);
+      hg.addColorStop(0, h.level === 2 ? `rgba(56, 189, 248, ${haloAlpha * 0.38})` : `rgba(253, 224, 71, ${haloAlpha * 0.36})`);
+      hg.addColorStop(0.6, h.level === 2 ? `rgba(14, 165, 233, ${haloAlpha * 0.22})` : `rgba(192, 132, 252, ${haloAlpha * 0.28})`);
+      hg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = hg;
+      ctx.beginPath();
+      ctx.arc(haloX, haloY, haloR * 1.3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.translate(haloX, haloY);
+      ctx.save();
+      ctx.rotate(nowSec * (h.attackAnim > 0.15 ? 2.4 : 0.65));
+      ctx.strokeStyle = primary;
+      ctx.lineWidth = (h.level === 3 ? 1.8 : 1.4) * s;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        if (i === 0) ctx.moveTo(Math.cos(a) * haloR, Math.sin(a) * haloR);
+        else ctx.lineTo(Math.cos(a) * haloR, Math.sin(a) * haloR);
+      }
+      ctx.closePath();
+      ctx.stroke();
+
+      ctx.strokeStyle = secondary;
+      ctx.lineWidth = 1.15 * s;
+      ctx.beginPath();
+      ctx.arc(0, 0, haloR * 0.72, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * haloR * 0.72, Math.sin(a) * haloR * 0.72);
+        ctx.lineTo(Math.cos(a) * haloR * 0.96, Math.sin(a) * haloR * 0.96);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Lv.2+ counter-rotating inner rune ring; Lv.3 adds 7 orbiting Golden Big Dipper Stars (七星燈)!
+      if (h.level >= 2) {
+        ctx.save();
+        ctx.rotate(-nowSec * 1.1);
+        ctx.strokeStyle = secondary;
+        ctx.lineWidth = 1.2 * s;
+        ctx.setLineDash([4 * s, 4 * s]);
+        ctx.beginPath();
+        ctx.arc(0, 0, haloR * 1.14, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+      if (h.level === 3) {
+        for (let i = 0; i < 7; i++) {
+          const a = nowSec * 1.35 + (i / 7) * Math.PI * 2;
+          const sx = Math.cos(a) * haloR * 1.22;
+          const sy = Math.sin(a) * haloR * 0.85;
+          ctx.fillStyle = '#fef08a';
+          ctx.beginPath();
+          ctx.arc(sx, sy, 2.3 * s, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+      return;
+    }
+
+    // Lv.3 Imperial Hero Divine Back-Mantle Auras (distinct silhouette upgrade without enlarging body!)
+    if (h.level === 3) {
+      const def = TD_HEROES[h.kind];
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const cy = footY - 38 * s;
+      const r = 29 * s;
+      const pulse = 0.75 + Math.sin(nowSec * 4.5 + h.pos.x) * 0.2;
+
+      const bg = ctx.createRadialGradient(cx, cy, 4, cx, cy, r * 1.25);
+      bg.addColorStop(0, `${def.glowColor}44`);
+      bg.addColorStop(0.65, `${def.color}22`);
+      bg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 1.25, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.translate(cx, cy);
+      ctx.rotate(nowSec * 1.4);
+      ctx.strokeStyle = def.glowColor;
+      ctx.globalAlpha = 0.55 * pulse;
+      ctx.lineWidth = 2.0 * s;
+      ctx.lineCap = 'round';
+      // Twin orbiting divine crescent arcs behind hero shoulders
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.92, -0.55, 0.75);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.92, Math.PI - 0.55, Math.PI + 0.75);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  /** Renders hero-specific weapon enchantments & visual upgrades at Lv.2 and Lv.3 in local hero coordinates */
+  private drawHeroWeaponEvolution(h: HeroInstance, isAttacking: boolean, s: number, nowSec: number): void {
+    const ctx = this.ctx;
+    const isLv3 = h.level === 3;
+    const pulse = 0.78 + Math.sin(nowSec * 7.5 + h.pos.x) * 0.22;
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+
+    if (h.kind === 'guanyu') {
+      // Sleek blade-aligned emerald dragon qi (Lv.2) -> emerald-gold dragon flame sheath (Lv.3) preserving blade detail!
+      const bx = (isAttacking ? 34 : 26) * s;
+      const by = (isAttacking ? -22 : -66) * s;
+      const len = (isLv3 ? 21 : 15) * pulse * s;
+      const wid = (isLv3 ? 8.5 : 6) * s;
+
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(isAttacking ? 0.35 : -0.68);
+      const g = ctx.createRadialGradient(0, 0, 1, 0, 0, len);
+      g.addColorStop(0, isLv3 ? 'rgba(254, 240, 138, 0.56)' : 'rgba(167, 243, 208, 0.48)');
+      g.addColorStop(0.5, isLv3 ? 'rgba(52, 211, 153, 0.42)' : 'rgba(34, 197, 94, 0.32)');
+      g.addColorStop(1, 'rgba(34, 197, 94, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, len, wid, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Razor-crisp swirling emerald-gold dragon qi arcs hugging the crescent blade!
+      ctx.strokeStyle = isLv3 ? '#bef264' : '#4ade80';
+      ctx.lineWidth = (isLv3 ? 2.4 : 1.7) * s;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(0, 0, (isLv3 ? 13 : 9.5) * s, nowSec * 4.5, nowSec * 4.5 + Math.PI * 1.1);
+      ctx.stroke();
+      if (isLv3) {
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 1.6 * s;
+        ctx.beginPath();
+        ctx.arc(0, 0, 17.5 * s, -nowSec * 3.8, -nowSec * 3.8 + Math.PI * 0.95);
+        ctx.stroke();
+      }
+      ctx.restore();
+    } else if (h.kind === 'zhangfei') {
+      // Crimson war-flame & jagged red lightning crackling on serpent spear tip!
+      const bx = (isAttacking ? 36 : 33) * s;
+      const by = (isAttacking ? -14 : -18) * s;
+      const rad = (isLv3 ? 18 : 13) * pulse * s;
+      const g = ctx.createRadialGradient(bx, by, 1, bx, by, rad);
+      g.addColorStop(0, isLv3 ? 'rgba(254, 215, 170, 0.52)' : 'rgba(252, 165, 165, 0.44)');
+      g.addColorStop(0.5, 'rgba(239, 68, 68, 0.38)');
+      g.addColorStop(1, 'rgba(239, 68, 68, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(bx, by, rad, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = isLv3 ? '#fde047' : '#f87171';
+      ctx.lineWidth = 1.7 * s;
+      for (let i = 0; i < (isLv3 ? 3 : 2); i++) {
+        const a = nowSec * 8 + i * 2.1;
+        ctx.beginPath();
+        ctx.moveTo(bx, by);
+        ctx.lineTo(bx + Math.cos(a) * 10 * s, by + Math.sin(a) * 10 * s);
+        ctx.lineTo(bx + Math.cos(a + 0.5) * (isLv3 ? 18 : 13) * s, by + Math.sin(a + 0.5) * (isLv3 ? 18 : 13) * s);
+        ctx.stroke();
+      }
+    } else if (h.kind === 'huangzhong') {
+      // Molten golden flame bow (Lv.2) -> Solar Phoenix Flame Bow (Lv.3)!
+      const bx = (isAttacking ? 24 : 21) * s;
+      const by = (isAttacking ? -46 : -34) * s;
+      const rad = (isLv3 ? 18 : 13) * pulse * s;
+      const g = ctx.createRadialGradient(bx, by, 1, bx, by, rad);
+      g.addColorStop(0, 'rgba(255, 251, 235, 0.48)');
+      g.addColorStop(0.45, isLv3 ? 'rgba(249, 115, 22, 0.44)' : 'rgba(250, 204, 21, 0.34)');
+      g.addColorStop(1, 'rgba(249, 115, 22, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(bx, by, rad, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = isLv3 ? '#fb923c' : '#fde047';
+      ctx.lineWidth = (isLv3 ? 2.4 : 1.6) * s;
+      ctx.beginPath();
+      ctx.arc(bx - 4 * s, by, (isLv3 ? 16 : 12) * s, -Math.PI * 0.42, Math.PI * 0.42);
+      ctx.stroke();
+    } else if (h.kind === 'zhuge') {
+      // Feather fan CHANGES COLOR cleanly while keeping painted feather detail visible!
+      // Lv.2: Celestial Sapphire-Cyan Spirit Fan (玄青星羽扇)
+      // Lv.3: Imperial Violet-Gold Starlight Fan (紫金星辰羽扇)
+      const fx = (isAttacking ? 34 : 11) * s;
+      const fy = (isAttacking ? -48 : -44) * s;
+      const rx = (isLv3 ? 12.5 : 10.5) * s;
+      const ry = (isLv3 ? 16.5 : 14) * s;
+
+      ctx.save();
+      ctx.translate(fx, fy);
+      ctx.rotate(isAttacking ? 0.5 : 0.48);
+
+      // Step 1: Translucent colored glaze tint directly over the feathers (preserves feather lines!)
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.fillStyle = isLv3 ? 'rgba(192, 38, 211, 0.38)' : 'rgba(14, 165, 233, 0.36)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Step 2: Soft additive spirit rim shimmer + orbiting rune arc
+      ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(0, 0, 2, 0, 0, ry * 1.25);
+      if (isLv3) {
+        g.addColorStop(0, 'rgba(254, 240, 138, 0.36)');
+        g.addColorStop(0.55, 'rgba(217, 70, 239, 0.34)');
+        g.addColorStop(1, 'rgba(168, 85, 247, 0)');
+      } else {
+        g.addColorStop(0, 'rgba(186, 230, 253, 0.34)');
+        g.addColorStop(0.55, 'rgba(56, 189, 248, 0.32)');
+        g.addColorStop(1, 'rgba(14, 165, 233, 0)');
+      }
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx * 1.35, ry * 1.3, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = isLv3 ? '#fef08a' : '#7dd3fc';
+      ctx.lineWidth = (isLv3 ? 1.8 : 1.4) * s;
+      ctx.beginPath();
+      ctx.arc(0, 0, (isLv3 ? 13.5 : 10.5) * s, nowSec * 3.5, nowSec * 3.5 + Math.PI * 1.05);
+      ctx.stroke();
+      ctx.restore();
+    } else if (h.kind === 'zhaoyun') {
+      // Silver-azure dragon wind spiral coiled around dragon spearhead!
+      const sx = (isAttacking ? 38 : 34) * s;
+      const sy = (isAttacking ? -20 : -24) * s;
+      const rad = (isLv3 ? 17 : 12) * pulse * s;
+      const g = ctx.createRadialGradient(sx, sy, 1, sx, sy, rad);
+      g.addColorStop(0, 'rgba(240, 249, 255, 0.52)');
+      g.addColorStop(0.5, 'rgba(56, 189, 248, 0.38)');
+      g.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(sx, sy, rad, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = isLv3 ? '#e0f2fe' : '#7dd3fc';
+      ctx.lineWidth = (isLv3 ? 2.4 : 1.7) * s;
+      ctx.beginPath();
+      ctx.arc(sx, sy, (isLv3 ? 13 : 9) * s, nowSec * 6.5, nowSec * 6.5 + Math.PI * 1.3);
+      ctx.stroke();
+    } else if (h.kind === 'machao') {
+      // Crackling golden thunder lance arcs!
+      const lx = (isAttacking ? 36 : 16) * s;
+      const ly = (isAttacking ? -20 : -68) * s;
+      const rad = (isLv3 ? 18 : 12) * pulse * s;
+      const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, rad);
+      g.addColorStop(0, 'rgba(255, 255, 255, 0.52)');
+      g.addColorStop(0.48, 'rgba(250, 204, 21, 0.42)');
+      g.addColorStop(1, 'rgba(234, 179, 8, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(lx, ly, rad, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#fef08a';
+      ctx.lineWidth = (isLv3 ? 2.1 : 1.5) * s;
+      for (let i = 0; i < (isLv3 ? 3 : 2); i++) {
+        const a = nowSec * 10 + i * 2.1;
+        ctx.beginPath();
+        ctx.moveTo(lx, ly);
+        ctx.lineTo(lx + Math.cos(a) * 9 * s, ly + Math.sin(a) * 9 * s);
+        ctx.lineTo(lx + Math.cos(a - 0.55) * (isLv3 ? 17 : 12) * s, ly + Math.sin(a - 0.55) * (isLv3 ? 17 : 12) * s);
+        ctx.stroke();
+      }
+    }
+
+    ctx.restore();
+  }
+
+  /** Renders dynamic 2-frame marching / galloping 2.5D Yellow Turban enemies with stride rigging & hit recoil! */
   private drawEnemy(e: EnemyEntity, nowSec: number): void {
     const ctx = this.ctx;
     const s = this.transform.scale;
     const sp = this.worldToScreen(e.pos);
     const def = TD_ENEMIES[e.kind];
-    const img = this.atlas.get(def.spriteKey);
     const sc = def.scale ?? 1;
+
+    // Alternate walk-cycle frame synced cleanly to actual travel stride (frozen when stunned!)
+    const useFrame2 = e.stunTimer <= 0 && Math.sin(e.stridePhase) < 0;
+    const img = this.atlas.get(useFrame2 ? def.walkSpriteKey2 : def.spriteKey) ?? this.atlas.get(def.spriteKey);
 
     ctx.save();
 
     if (def.isBoss) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const glow = ctx.createRadialGradient(sp.x, sp.y + 4 * s, 4, sp.x, sp.y + 4 * s, 42 * s);
-      glow.addColorStop(0, 'rgba(245, 158, 11, 0.45)');
+      const glow = ctx.createRadialGradient(sp.x, sp.y + 4 * s, 4, sp.x, sp.y + 4 * s, 44 * s);
+      glow.addColorStop(0, 'rgba(245, 158, 11, 0.48)');
       glow.addColorStop(1, 'rgba(239, 68, 68, 0)');
       ctx.fillStyle = glow;
       ctx.beginPath();
-      ctx.ellipse(sp.x, sp.y + 4 * s, 42 * s, 20 * s, 0, 0, Math.PI * 2);
+      ctx.ellipse(sp.x, sp.y + 4 * s, 44 * s, 20 * s, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    // Soft grounded shadow directly on the flagstones
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+    // Dynamic stride wave for smooth 60fps gait interpolation between the 2 keyframes!
+    const wave = e.stunTimer > 0 ? 0 : Math.sin(e.stridePhase);
+    const lift = e.stunTimer > 0 ? 0 : Math.abs(wave);
+    const faceDir = e.facingLeft ? -1 : 1;
+
+    // Grounded contact shadow (expands/contracts subtly with cavalry gallop & footstep lift!)
+    const shadowW = (def.isCavalry ? 21 : 15) * sc * (1 - lift * 0.1) * s;
+    const shadowH = (def.isCavalry ? 8 : 6.5) * sc * s;
+    ctx.fillStyle = 'rgba(4, 3, 8, 0.56)';
     ctx.beginPath();
-    ctx.ellipse(sp.x, sp.y + 4 * s, 15 * sc * s, 6.5 * sc * s, 0, 0, Math.PI * 2);
+    ctx.ellipse(sp.x, sp.y + 4 * s, shadowW, shadowH, 0, 0, Math.PI * 2);
     ctx.fill();
 
     // Slowed icy-violet ring under feet
     if (e.slowTimer > 0) {
-      ctx.strokeStyle = 'rgba(192, 132, 252, 0.8)';
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.85)';
       ctx.lineWidth = 1.6 * s;
       ctx.beginPath();
-      ctx.ellipse(sp.x, sp.y + 4 * s, 17 * sc * s, 8 * sc * s, 0, 0, Math.PI * 2);
+      ctx.ellipse(sp.x, sp.y + 4 * s, (shadowW + 3 * s), (shadowH + 2 * s), 0, 0, Math.PI * 2);
       ctx.stroke();
     }
 
-    const bob = e.stunTimer > 0 ? 0 : Math.abs(Math.sin(nowSec * 9.5 + e.id)) * 2.2 * s;
-    const dh = (def.isBoss ? 78 : 56) * sc * s;
+    // Uniform scale across both walk frames so weapon height changes NEVER cause body-size popping!
+    const enemyWorldScale = ((def.isBoss ? 78 : 55) / 172) * sc * s;
+    const approxHeadH = (def.isBoss ? 78 : 56) * sc * s;
+
     if (img) {
-      const dw = dh * (img.naturalWidth / img.naturalHeight);
-      const flip = def.naturalFacingLeft ? !e.facingLeft : e.facingLeft;
+      const dw = img.naturalWidth * enemyWorldScale;
+      const dh = img.naturalHeight * enemyWorldScale;
+      const rawFlip = def.naturalFacingLeft ? -e.facingBlend : e.facingBlend;
+      const smoothFlip = Math.abs(rawFlip) < 0.12 ? (rawFlip < 0 ? -0.12 : 0.12) : rawFlip;
+
+      let bounceY = 0;
+      let skewX = 0;
+      let rot = 0;
+      let sx = 1;
+      let sy = 1;
+      let recoilX = 0;
+
+      if (e.stunTimer > 0) {
+        rot = Math.sin(nowSec * 14 + e.id) * 0.04;
+      } else if (def.isCavalry) {
+        // Energetic warhorse gallop pitch + leap!
+        bounceY = lift * 4.8 * s;
+        rot = Math.cos(e.stridePhase) * 0.085 * faceDir;
+        skewX = 0.075 * faceDir;
+        sx = 1 + lift * 0.035;
+        sy = 1 - lift * 0.025;
+      } else if (def.isBoss) {
+        // Heavy menacing warlord stomp!
+        bounceY = lift * 2.2 * s;
+        rot = wave * 0.032;
+        skewX = (0.04 + Math.cos(e.stridePhase) * 0.035) * faceDir;
+        sx = 1 + (1 - lift) * 0.04;
+        sy = 1 - (1 - lift) * 0.05;
+      } else {
+        // Crisp marching stride with foot-plant squash & upper-body lean!
+        bounceY = lift * 2.6 * s;
+        rot = wave * 0.045;
+        skewX = (0.055 + Math.cos(e.stridePhase) * 0.04) * faceDir;
+        sx = 1 + (1 - lift) * 0.032;
+        sy = 1 - (1 - lift) * 0.04;
+      }
+
+      // Crisp backward stagger recoil on melee/arrow impact!
+      if (e.recoilAnim > 0.01) {
+        const rc = e.recoilAnim * e.recoilAnim;
+        skewX -= rc * 0.24 * faceDir;
+        recoilX = -rc * 4.2 * s * faceDir;
+        sx *= 1 + rc * 0.06;
+        sy *= 1 - rc * 0.05;
+      }
+
       ctx.save();
-      ctx.translate(sp.x, sp.y + 6 * s - bob);
-      if (flip) ctx.scale(-1, 1);
-      ctx.drawImage(img, -dw * 0.5, -dh * 0.9, dw, dh);
-      if (e.hitFlash > 0.32) {
+      ctx.translate(sp.x + recoilX, sp.y + 5 * s - bounceY);
+      ctx.transform(1, 0, -skewX, 1, 0, 0);
+      ctx.rotate(rot);
+      ctx.scale(smoothFlip * sx, sy);
+      ctx.drawImage(img, -dw * 0.5, -dh * 0.94, dw, dh);
+      if (e.hitFlash > 0.28) {
         ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = 0.35;
+        ctx.globalAlpha = e.hitFlash * 0.42;
         ctx.fillStyle = '#fffbeb';
         ctx.beginPath();
-        ctx.arc(0, -dh * 0.48, 13 * sc * s, 0, Math.PI * 2);
+        ctx.arc(0, -dh * 0.48, 15 * sc * s, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
     }
 
-    const headY = sp.y - dh * 0.9 - 4 * s;
+    const headY = sp.y - approxHeadH * 0.92 - 4 * s;
     if (e.stunTimer > 0) {
       ctx.fillStyle = '#fde047';
       ctx.font = `900 ${Math.max(10, Math.round(11 * s))}px system-ui, sans-serif`;
@@ -709,7 +1072,7 @@ export class TdRenderer {
     ctx.restore();
   }
 
-  /** High-Craft Additive-Bloom Glowing Projectiles (Crescent Blade Waves, Shockwaves, Arrows, Bagua Orbs, Lightning Spears!) */
+  /** High-Craft Additive-Bloom Glowing Projectiles (Ranged Heroes: Huang Zhong Arrows & Zhuge Liang Bagua Orbs!) */
   private drawProjectiles(engine: TdEngine): void {
     const ctx = this.ctx;
     const s = this.transform.scale;
@@ -729,29 +1092,14 @@ export class TdRenderer {
       ctx.translate(sp.x, sp.y);
       ctx.rotate(ang);
 
-      if (p.kind === 'jade_wave' || p.kind === 'crimson_shock') {
-        // Glowing Crescent Blade Wave / War Shockwave!
-        const rad = (p.splashRadius > 70 ? 22 : 16) * s;
-        ctx.strokeStyle = p.color;
-        ctx.lineWidth = (p.splashRadius > 70 ? 5.5 : 4) * s;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.arc(-4 * s, 0, rad, -Math.PI * 0.42, Math.PI * 0.42);
-        ctx.stroke();
-
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 2 * s;
-        ctx.beginPath();
-        ctx.arc(-2 * s, 0, rad * 0.92, -Math.PI * 0.34, Math.PI * 0.34);
-        ctx.stroke();
-      } else if (p.kind === 'gold_arrow' || p.kind === 'fire_arrow' || p.kind === 'silver_spear' || p.kind === 'thunder_lance') {
-        const len = (p.kind === 'thunder_lance' ? 22 : p.kind === 'silver_spear' ? 18 : 14) * s;
+      if (p.kind === 'gold_arrow' || p.kind === 'fire_arrow' || p.kind === 'silver_spear' || p.kind === 'thunder_lance') {
+        const len = (p.kind === 'fire_arrow' ? 18 : 14) * s;
         const g = ctx.createLinearGradient(-len, 0, len * 0.6, 0);
         g.addColorStop(0, 'rgba(255,255,255,0)');
         g.addColorStop(0.65, p.color);
         g.addColorStop(1, '#ffffff');
         ctx.strokeStyle = g;
-        ctx.lineWidth = (p.kind === 'fire_arrow' || p.kind === 'thunder_lance' ? 4.2 : 2.8) * s;
+        ctx.lineWidth = (p.kind === 'fire_arrow' ? 4.0 : 2.8) * s;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(-len, 0);
@@ -760,12 +1108,12 @@ export class TdRenderer {
 
         ctx.fillStyle = '#ffffff';
         ctx.beginPath();
-        ctx.arc(len * 0.55, 0, 3.2 * s, 0, Math.PI * 2);
+        ctx.arc(len * 0.55, 0, 3.0 * s, 0, Math.PI * 2);
         ctx.fill();
       } else if (p.kind === 'bagua_orb') {
         const g = ctx.createRadialGradient(0, 0, 1, 0, 0, 15 * s);
         g.addColorStop(0, '#ffffff');
-        g.addColorStop(0.4, '#d8b4fe');
+        g.addColorStop(0.4, p.color);
         g.addColorStop(1, 'rgba(168, 85, 247, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
@@ -788,10 +1136,130 @@ export class TdRenderer {
       const alpha = Math.max(0, 1 - t);
       const sp = this.worldToScreen(fx.pos);
       const r = fx.radius * (0.28 + t * 0.78) * s;
+      const tier = fx.tier ?? 1;
 
       ctx.save();
       ctx.globalAlpha = alpha;
-      if (fx.kind === 'chain_beam' && fx.endPos) {
+      if (fx.kind === 'melee_cleave') {
+        // Visceral Close-Range Crescent Blade Slash right across the enemies (NO flying energy ball!)
+        const ang = fx.angle ?? 0;
+        const isWhirl = fx.radius >= 120;
+        const sweepRad = fx.radius * (0.68 + t * 0.34) * s;
+        const span = isWhirl ? Math.PI * 1.65 : Math.PI * 0.88;
+        const sweepOffset = (t - 0.35) * 0.85;
+
+        ctx.save();
+        ctx.translate(sp.x, sp.y);
+        ctx.rotate(ang + sweepOffset);
+
+        // Outer jade/gold dragon blade qi (grows richer at Lv.2 & Lv.3!)
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = (isWhirl ? 14 : 9 + tier * 2.5) * (1 - t * 0.65) * s;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(0, 0, sweepRad, -span * 0.5, span * 0.5);
+        ctx.stroke();
+
+        // Razor-bright metallic steel edge cutting through the arc
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = (isWhirl ? 4.5 : 3 + tier * 0.8) * (1 - t * 0.5) * s;
+        ctx.beginPath();
+        ctx.arc(0, 0, sweepRad * 0.96, -span * 0.44, span * 0.44);
+        ctx.stroke();
+
+        if (tier >= 2) {
+          // Lv.2 & Lv.3 secondary golden-emerald dragon qi trailing arc!
+          ctx.strokeStyle = tier === 3 ? '#fef08a' : '#a7f3d0';
+          ctx.lineWidth = (tier === 3 ? 4.2 : 2.6) * (1 - t) * s;
+          ctx.beginPath();
+          ctx.arc(0, 0, sweepRad * 0.78, -span * 0.48, span * 0.36);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else if (fx.kind === 'melee_slam' && fx.endPos) {
+        // Zhang Fei direct spear smash + cracked crimson ground fissure shockwave!
+        const ep = this.worldToScreen(fx.endPos);
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = (4.5 + tier * 1.2) * (1 - t) * s;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sp.x, sp.y);
+        ctx.lineTo(ep.x, ep.y);
+        ctx.stroke();
+
+        // Ground impact shockwave ellipse + radiating cracks
+        const er = fx.radius * (0.3 + t * 0.72) * s;
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = (4 + tier) * (1 - t) * s;
+        ctx.beginPath();
+        ctx.ellipse(ep.x, ep.y, er, er * 0.55, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 2.2 * (1 - t) * s;
+        for (let i = 0; i < 6; i++) {
+          const a = (i / 6) * Math.PI * 2 + 0.3;
+          ctx.beginPath();
+          ctx.moveTo(ep.x, ep.y);
+          ctx.lineTo(ep.x + Math.cos(a) * er * 0.85, ep.y + Math.sin(a) * er * 0.48);
+          ctx.stroke();
+        }
+      } else if (fx.kind === 'melee_thrust' && fx.endPos) {
+        // Zhao Yun blinding silver-dragon spear thrust directly piercing from spearhead into target!
+        const ep = this.worldToScreen(fx.endPos);
+        const dx = ep.x - sp.x;
+        const dy = ep.y - sp.y;
+        const g = ctx.createLinearGradient(sp.x, sp.y, ep.x, ep.y);
+        g.addColorStop(0, 'rgba(56, 189, 248, 0.1)');
+        g.addColorStop(0.55, fx.color);
+        g.addColorStop(1, '#ffffff');
+        ctx.strokeStyle = g;
+        ctx.lineWidth = (5.5 + tier * 1.5) * (1 - t * 0.7) * s;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sp.x, sp.y);
+        ctx.lineTo(ep.x + dx * 0.14, ep.y + dy * 0.14);
+        ctx.stroke();
+
+        // Crisp piercing burst ring right on the impaled enemy
+        const br = (14 + t * 22) * s;
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.2 * (1 - t) * s;
+        ctx.beginPath();
+        ctx.arc(ep.x, ep.y, br, 0, Math.PI * 2);
+        ctx.stroke();
+      } else if (fx.kind === 'melee_thunder' && fx.endPos) {
+        // Ma Chao close-range golden thunder-lance thrust + forked lightning smash!
+        const ep = this.worldToScreen(fx.endPos);
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = (5 + tier * 1.4) * (1 - t) * s;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(sp.x, sp.y);
+        ctx.lineTo(ep.x, ep.y);
+        ctx.stroke();
+
+        const er = fx.radius * (0.32 + t * 0.7) * s;
+        ctx.strokeStyle = fx.color;
+        ctx.lineWidth = 3.2 * (1 - t) * s;
+        ctx.beginPath();
+        ctx.ellipse(ep.x, ep.y, er, er * 0.58, 0, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Jagged golden lightning arcs crackling around impact
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2.0 * (1 - t) * s;
+        for (let i = 0; i < 4 + tier; i++) {
+          const a = (i / (4 + tier)) * Math.PI * 2 + t * 2;
+          const mx = ep.x + Math.cos(a + 0.25) * er * 0.45;
+          const my = ep.y + Math.sin(a + 0.25) * er * 0.28;
+          ctx.beginPath();
+          ctx.moveTo(ep.x, ep.y);
+          ctx.lineTo(mx, my);
+          ctx.lineTo(ep.x + Math.cos(a) * er * 0.9, ep.y + Math.sin(a) * er * 0.52);
+          ctx.stroke();
+        }
+      } else if (fx.kind === 'chain_beam' && fx.endPos) {
         const ep = this.worldToScreen(fx.endPos);
         const mx = (sp.x + ep.x) * 0.5 + (Math.random() - 0.5) * 20 * s;
         const my = (sp.y + ep.y) * 0.5 + (Math.random() - 0.5) * 20 * s;

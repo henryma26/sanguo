@@ -164,6 +164,8 @@ export class TdEngine {
       attackCounter: 0,
       specialCd: 0,
       facingLeft: ped.pos.x > 500,
+      facingBlend: ped.pos.x > 500 ? -1 : 1,
+      lastTargetAngle: ped.pos.x > 500 ? Math.PI : 0,
       totalSpent: def.deployCost,
       kills: 0,
     };
@@ -509,6 +511,9 @@ export class TdEngine {
       reward: def.reward,
       radius: def.radius,
       facingLeft: false,
+      facingBlend: 1,
+      stridePhase: Math.random() * Math.PI * 2,
+      recoilAnim: 0,
       burnTimer: 0,
       burnDps: 0,
       slowTimer: 0,
@@ -528,20 +533,34 @@ export class TdEngine {
     for (const hero of this.heroes.values()) {
       const def = TD_HEROES[hero.kind];
       if (hero.specialCd > 0) hero.specialCd = Math.max(0, hero.specialCd - dt);
-      if (hero.attackAnim > 0) hero.attackAnim = Math.max(0, hero.attackAnim - dt * 2.25);
+      if (hero.attackAnim > 0) hero.attackAnim = Math.max(0, hero.attackAnim - dt * 2.15);
       if (hero.castAnim > 0) hero.castAnim = Math.max(0, hero.castAnim - dt * 1.15);
 
+      // Smooth 3D horizontal turn interpolation (eliminates abrupt 1-frame mirror snap!)
+      const targetFacing = hero.facingLeft ? -1 : 1;
+      hero.facingBlend += (targetFacing - hero.facingBlend) * Math.min(1, dt * 15);
+      if (Math.abs(targetFacing - hero.facingBlend) < 0.01) hero.facingBlend = targetFacing;
+
       // Subtle drifting spirit motes rising gently from each stationed Hero's carved pedestal!
-      if (Math.random() < dt * (hero.level >= 2 ? 2.6 : 1.7)) {
+      const moteRate = hero.level === 3 ? 3.8 : hero.level === 2 ? 2.4 : 1.3;
+      if (Math.random() < dt * moteRate) {
+        const moteColor =
+          hero.kind === 'zhuge' && hero.level === 2
+            ? '#38bdf8'
+            : hero.kind === 'zhuge' && hero.level === 3
+              ? '#f5d0fe'
+              : hero.level === 3
+                ? '#fde047'
+                : def.glowColor;
         this.particles.push({
           x: hero.pos.x + (Math.random() - 0.5) * 34,
           y: hero.pos.y - 4 + (Math.random() - 0.5) * 10,
-          vx: (Math.random() - 0.5) * 9,
-          vy: -16 - Math.random() * 14,
-          size: 1.4 + Math.random() * 1.2,
-          color: def.glowColor,
+          vx: (Math.random() - 0.5) * 10,
+          vy: -17 - Math.random() * 15,
+          size: (hero.level === 3 ? 1.8 : 1.35) + Math.random() * 1.1,
+          color: moteColor,
           age: 0,
-          duration: 0.75 + Math.random() * 0.45,
+          duration: 0.72 + Math.random() * 0.45,
         });
       }
 
@@ -565,6 +584,7 @@ export class TdEngine {
       if (!target) continue;
 
       hero.facingLeft = target.pos.x < hero.pos.x;
+      hero.lastTargetAngle = Math.atan2(target.pos.y - hero.pos.y, target.pos.x - hero.pos.x);
       const speedBoost = hero.level === 3 ? 0.84 : hero.level === 2 ? 0.92 : 1;
       hero.attackTimer = def.attackInterval * speedBoost;
       hero.attackAnim = 1;
@@ -576,59 +596,75 @@ export class TdEngine {
   }
 
   private fireHeroAttack(hero: HeroInstance, target: EnemyEntity, baseDmg: number): void {
-    const def = TD_HEROES[hero.kind];
     const origin = { x: hero.pos.x + (hero.facingLeft ? -18 : 18), y: hero.pos.y - 34 };
-    this.spawnBurstParticles(origin, def.glowColor, 5, 58);
+    const ang = hero.lastTargetAngle;
 
     if (hero.kind === 'guanyu') {
-      const isDragonWave = hero.attackCounter % 3 === 0;
+      // TRUE CLOSE-RANGE MELEE CLEAVE! Direct sweeping Green Dragon Crescent Blade slash — NO flying energy wave!
+      const isWhirlwind = hero.attackCounter % 3 === 0;
+      const dmg = isWhirlwind ? Math.round(baseDmg * 1.9) : baseDmg;
+      const slashColor = hero.level === 3 ? '#bef264' : hero.level === 2 ? '#34d399' : '#4ade80';
       this.sound.playClash();
-      if (isDragonWave) this.addFloatText(hero.pos, '🐉 青龍刀氣!', '#4ade80');
-      this.projectiles.push({
-        id: this.nextId++,
-        kind: 'jade_wave',
-        from: origin,
-        pos: { ...origin },
-        prevPos: { ...origin },
-        targetPos: { ...target.pos },
-        targetEnemyId: target.id,
-        progress: 0,
-        duration: 0.24,
-        arcHeight: 16,
-        damage: isDragonWave ? Math.round(baseDmg * 1.9) : baseDmg,
-        splashRadius: isDragonWave ? 76 : 52,
-        armorPierce: isDragonWave,
-        burnDps: 0,
-        color: '#4ade80',
-        ownerKind: 'guanyu',
-      });
+      if (isWhirlwind) this.addFloatText(hero.pos, '🐉 青龍旋風斬!', '#4ade80');
+
+      const swingCenter = isWhirlwind
+        ? hero.pos
+        : { x: hero.pos.x + Math.cos(ang) * 44, y: hero.pos.y + Math.sin(ang) * 34 };
+      const hitRadius = isWhirlwind ? this.getHeroEffectiveRange(hero) + 12 : 82;
+
+      this.addEffect(
+        'melee_cleave',
+        isWhirlwind ? hero.pos : { x: hero.pos.x + Math.cos(ang) * 14, y: hero.pos.y - 16 + Math.sin(ang) * 10 },
+        isWhirlwind ? 132 : 104,
+        slashColor,
+        isWhirlwind ? 0.36 : 0.28,
+        target.pos,
+        ang,
+        hero.level
+      );
+
+      for (const e of this.enemies) {
+        if (e.hp <= 0) continue;
+        if (dist(swingCenter, e.pos) <= hitRadius + e.radius) {
+          this.damageEnemy(e, dmg, isWhirlwind, 0, hero);
+          this.spawnBurstParticles(e.pos, slashColor, isWhirlwind ? 9 : 5, 105);
+        }
+      }
     } else if (hero.kind === 'zhangfei') {
+      // TRUE CLOSE-RANGE MELEE SPEAR SLAM! Direct downward smash onto nearby enemies — NO floating orb!
       const isRoarAuto = hero.attackCounter % 3 === 0;
+      const dmg = isRoarAuto ? Math.round(baseDmg * 1.55) : baseDmg;
+      const slamColor = hero.level === 3 ? '#fca5a5' : '#f87171';
       this.sound.playExplosion(false);
-      if (isRoarAuto) this.addFloatText(hero.pos, '💢 當陽震波!', '#fca5a5');
-      this.projectiles.push({
-        id: this.nextId++,
-        kind: 'crimson_shock',
-        from: origin,
-        pos: { ...origin },
-        prevPos: { ...origin },
-        targetPos: { ...target.pos },
-        targetEnemyId: target.id,
-        progress: 0,
-        duration: 0.25,
-        arcHeight: 14,
-        damage: isRoarAuto ? Math.round(baseDmg * 1.55) : baseDmg,
-        splashRadius: isRoarAuto ? 86 : 62,
-        armorPierce: isRoarAuto,
-        burnDps: 0,
-        slowSec: isRoarAuto ? 3.2 : 1.8,
-        armorBreakSec: isRoarAuto ? 4.0 : 0,
-        color: '#f87171',
-        ownerKind: 'zhangfei',
-      });
+      if (isRoarAuto) this.addFloatText(hero.pos, '💢 當陽裂地擊!', '#fca5a5');
+
+      const slamRadius = isRoarAuto ? 94 : 68;
+      this.addEffect(
+        'melee_slam',
+        origin,
+        slamRadius,
+        slamColor,
+        0.34,
+        target.pos,
+        ang,
+        hero.level
+      );
+      this.spawnBurstParticles(target.pos, slamColor, isRoarAuto ? 14 : 8, 120);
+
+      for (const e of this.enemies) {
+        if (e.hp <= 0) continue;
+        if (dist(target.pos, e.pos) <= slamRadius + e.radius) {
+          e.slowTimer = Math.max(e.slowTimer, isRoarAuto ? 3.2 : 1.8);
+          if (isRoarAuto) e.armorBreakTimer = Math.max(e.armorBreakTimer, 4.0);
+          this.damageEnemy(e, dmg, isRoarAuto, 0, hero);
+        }
+      }
     } else if (hero.kind === 'huangzhong') {
+      // TRUE LONG-RANGE ARCHER! Fires blazing golden arrows from afar!
       const isFireCrit = hero.attackCounter % 3 === 0;
+      const arrowColor = isFireCrit || hero.level === 3 ? '#fb923c' : '#fde047';
       this.sound.playArrow();
+      this.spawnBurstParticles(origin, arrowColor, 4, 52);
       if (isFireCrit) this.addFloatText(hero.pos, '🔥 烈焰貫穿箭!', '#fde047');
       this.projectiles.push({
         id: this.nextId++,
@@ -644,23 +680,26 @@ export class TdEngine {
         damage: isFireCrit ? Math.round(baseDmg * 2.2) : baseDmg,
         splashRadius: isFireCrit ? 42 : 0,
         armorPierce: isFireCrit,
-        burnDps: isFireCrit ? 20 : 0,
-        color: isFireCrit ? '#fb923c' : '#fde047',
+        burnDps: isFireCrit ? 20 : hero.level === 3 ? 10 : 0,
+        color: arrowColor,
         ownerKind: 'huangzhong',
       });
     } else if (hero.kind === 'zhuge') {
+      // TRUE LONG-RANGE ARCANE STRATEGIST! Fan magic evolves color across Lv.1 -> Lv.2 -> Lv.3!
       const isChain = hero.attackCounter % 3 === 0;
+      const magicColor = hero.level === 3 ? '#f5d0fe' : hero.level === 2 ? '#38bdf8' : '#c084fc';
+      this.spawnBurstParticles(origin, magicColor, 5, 58);
       if (isChain) {
         this.sound.playThunder();
-        this.addFloatText(hero.pos, '⚡ 八卦連環雷!', '#d8b4fe');
+        this.addFloatText(hero.pos, '⚡ 八卦連環雷!', magicColor);
         const chainTargets = this.enemies
           .filter((e) => e.hp > 0 && dist(target.pos, e.pos) <= 145)
           .sort((a, b) => dist(target.pos, a.pos) - dist(target.pos, b.pos))
           .slice(0, 5);
         let prev = origin;
         for (const e of chainTargets) {
-          this.addEffect('chain_beam', prev, 0, '#d8b4fe', 0.36, e.pos);
-          this.spawnBurstParticles(e.pos, '#c084fc', 8, 90);
+          this.addEffect('chain_beam', prev, 0, magicColor, 0.36, e.pos, ang, hero.level);
+          this.spawnBurstParticles(e.pos, magicColor, 8, 90);
           e.slowTimer = Math.max(e.slowTimer, 2.8);
           this.damageEnemy(e, Math.round(baseDmg * 1.4), true, 18, hero);
           prev = e.pos;
@@ -683,67 +722,55 @@ export class TdEngine {
           armorPierce: true,
           burnDps: 16,
           slowSec: 1.6,
-          color: '#c084fc',
+          color: magicColor,
           ownerKind: 'zhuge',
         });
       }
     } else if (hero.kind === 'zhaoyun') {
+      // TRUE CLOSE-RANGE RAPID SPEAR THRUST! Direct silver-dragon thrust streaks — NO projectile!
       const isPierce = hero.attackCounter % 4 === 0;
+      const spearColor = hero.level === 3 ? '#e0f2fe' : '#7dd3fc';
       if (isPierce) {
         this.sound.playThunder();
-        this.addFloatText(hero.pos, '🌀 銀龍貫穿!', '#7dd3fc');
+        this.addFloatText(hero.pos, '🌀 銀龍七連刺!', '#7dd3fc');
+        const range = this.getHeroEffectiveRange(hero);
         const hits = this.enemies
-          .filter((e) => e.hp > 0 && dist(target.pos, e.pos) <= 125)
+          .filter((e) => e.hp > 0 && dist(hero.pos, e.pos) <= range + e.radius + 16)
+          .sort((a, b) => dist(target.pos, a.pos) - dist(target.pos, b.pos))
           .slice(0, 4);
         for (const e of hits) {
-          this.addEffect('chain_beam', origin, 0, '#7dd3fc', 0.3, e.pos);
-          this.spawnBurstParticles(e.pos, '#7dd3fc', 7, 100);
-          this.damageEnemy(e, Math.round(baseDmg * 1.8), true, 0, hero);
+          const eAng = Math.atan2(e.pos.y - hero.pos.y, e.pos.x - hero.pos.x);
+          this.addEffect('melee_thrust', origin, 0, spearColor, 0.26, e.pos, eAng, hero.level);
+          this.spawnBurstParticles(e.pos, spearColor, 8, 110);
+          this.damageEnemy(e, Math.round(baseDmg * 1.85), true, 0, hero);
         }
       } else {
-        this.sound.playArrow();
-        this.projectiles.push({
-          id: this.nextId++,
-          kind: 'silver_spear',
-          from: origin,
-          pos: { ...origin },
-          prevPos: { ...origin },
-          targetPos: { ...target.pos },
-          targetEnemyId: target.id,
-          progress: 0,
-          duration: 0.16,
-          arcHeight: 12,
-          damage: baseDmg,
-          splashRadius: 0,
-          armorPierce: false,
-          burnDps: 0,
-          color: '#7dd3fc',
-          ownerKind: 'zhaoyun',
-        });
+        this.sound.playClash();
+        this.addEffect('melee_thrust', origin, 0, spearColor, 0.2, target.pos, ang, hero.level);
+        this.spawnBurstParticles(target.pos, spearColor, 6, 90);
+        this.damageEnemy(target, baseDmg, false, 0, hero);
       }
     } else if (hero.kind === 'machao') {
+      // TRUE CLOSE-RANGE THUNDER LANCE STRIKE! Direct sweeping golden thunder lance — NO projectile!
       const isThunder = hero.attackCounter % 3 === 0;
+      const dmg = isThunder ? Math.round(baseDmg * 1.55) : baseDmg;
+      const lanceColor = hero.level === 3 ? '#fef9c3' : '#fde047';
       this.sound.playExplosion(false);
-      if (isThunder) this.addFloatText(hero.pos, '⚡ 西涼奔雷槍!', '#fef08a');
-      this.projectiles.push({
-        id: this.nextId++,
-        kind: 'thunder_lance',
-        from: origin,
-        pos: { ...origin },
-        prevPos: { ...origin },
-        targetPos: { ...target.pos },
-        targetEnemyId: target.id,
-        progress: 0,
-        duration: 0.24,
-        arcHeight: 28,
-        damage: isThunder ? Math.round(baseDmg * 1.55) : baseDmg,
-        splashRadius: isThunder ? 88 : 56,
-        armorPierce: isThunder,
-        burnDps: 0,
-        stunSec: isThunder ? 1.1 : 0,
-        color: '#fde047',
-        ownerKind: 'machao',
-      });
+      if (isThunder) this.addFloatText(hero.pos, '⚡ 西涼奔雷挑!', '#fef08a');
+
+      const splash = isThunder ? 92 : 60;
+      this.addEffect('melee_thunder', origin, splash, lanceColor, 0.32, target.pos, ang, hero.level);
+      this.spawnBurstParticles(target.pos, lanceColor, isThunder ? 15 : 8, 125);
+
+      for (const e of this.enemies) {
+        if (e.hp <= 0) continue;
+        if (dist(target.pos, e.pos) <= splash + e.radius) {
+          if (isThunder) {
+            e.stunTimer = Math.max(e.stunTimer, TD_ENEMIES[e.kind].isBoss ? 0.55 : 1.1);
+          }
+          this.damageEnemy(e, dmg, isThunder, 0, hero);
+        }
+      }
     }
   }
 
@@ -753,9 +780,16 @@ export class TdEngine {
 
     for (const e of this.enemies) {
       if (e.hp <= 0) continue;
+      const edef = TD_ENEMIES[e.kind];
       if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt * 5);
+      if (e.recoilAnim > 0) e.recoilAnim = Math.max(0, e.recoilAnim - dt * 5.2);
       if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
       if (e.armorBreakTimer > 0) e.armorBreakTimer = Math.max(0, e.armorBreakTimer - dt);
+
+      // Smooth enemy facing turn around bends
+      const targetFace = e.facingLeft ? -1 : 1;
+      e.facingBlend += (targetFace - e.facingBlend) * Math.min(1, dt * 14);
+      if (Math.abs(targetFace - e.facingBlend) < 0.01) e.facingBlend = targetFace;
 
       if (e.burnTimer > 0) {
         e.burnTimer = Math.max(0, e.burnTimer - dt);
@@ -788,6 +822,24 @@ export class TdEngine {
       const spd = e.speed * (e.slowTimer > 0 ? 0.54 : 1);
       const d = dist(e.pos, wp);
       const step = spd * dt;
+      const prevSin = Math.sin(e.stridePhase);
+      e.stridePhase += step * (edef.isCavalry ? 0.25 : edef.isBoss ? 0.15 : 0.22);
+      const nextSin = Math.sin(e.stridePhase);
+
+      // Kick up subtle stone-road dust puff on footstep / hoof strike!
+      if (this.particles.length < 240 && ((prevSin < 0 && nextSin >= 0) || (edef.isCavalry && prevSin > 0 && nextSin <= 0))) {
+        this.particles.push({
+          x: e.pos.x + (Math.random() - 0.5) * 10,
+          y: e.pos.y + 3,
+          vx: (e.facingLeft ? 10 : -10) + (Math.random() - 0.5) * 8,
+          vy: -5 - Math.random() * 6,
+          size: edef.isBoss ? 3.2 : edef.isCavalry ? 2.6 : 1.8,
+          color: '#b5a38a',
+          age: 0,
+          duration: 0.34,
+        });
+      }
+
       if (d <= step) {
         e.pos.x = wp.x;
         e.pos.y = wp.y;
@@ -836,6 +888,7 @@ export class TdEngine {
     const dmg = Math.max(4, Math.round(rawDmg * (1 - effArmor)));
     e.hp -= dmg;
     e.hitFlash = 1;
+    e.recoilAnim = 1;
     if (burnDps > 0) {
       e.burnTimer = Math.max(e.burnTimer, 3.2);
       e.burnDps = Math.max(e.burnDps, burnDps);
@@ -938,13 +991,17 @@ export class TdEngine {
     radius: number,
     color: string,
     duration: number,
-    endPos?: Vec2
+    endPos?: Vec2,
+    angle?: number,
+    tier?: 1 | 2 | 3
   ): void {
     this.effects.push({
       id: this.nextId++,
       kind,
       pos: { ...pos },
       endPos: endPos ? { ...endPos } : undefined,
+      angle,
+      tier,
       radius,
       color,
       age: 0,
