@@ -1,12 +1,13 @@
-import type { SpriteKey } from '../assets/spriteData';
+import type { StylishSpriteKey } from './stylishSprites';
 
 export interface Vec2 {
   x: number;
   y: number;
 }
 
-export type TdTowerKind = 'archer' | 'barracks' | 'mage' | 'catapult';
-export type TdHeroKind = 'guanyu' | 'zhangfei' | 'zhaoyun';
+export type TdHeroKind = 'guanyu' | 'zhangfei' | 'huangzhong' | 'zhuge' | 'zhaoyun' | 'machao';
+export type HeroCombatStyle = 'melee' | 'ranged_phys' | 'ranged_magic';
+
 export type TdEnemyKind =
   | 'yt_foot'
   | 'yt_scout'
@@ -18,43 +19,21 @@ export type TdEnemyKind =
 
 export type TdStatus = 'ready' | 'playing' | 'paused' | 'victory' | 'defeat';
 
-export interface TowerLevelSpec {
-  name: string;
-  cost: number;
-  damage: number;
-  range: number;
-  fireRate: number; // seconds between shots (or respawn interval for barracks)
-  splashRadius?: number;
-  armorPierce?: boolean;
-  burnDps?: number;
-  soldierHp?: number;
-  soldierDmg?: number;
-  soldierArmor?: number;
-  desc: string;
-}
-
-export interface TowerDef {
-  kind: TdTowerKind;
-  icon: string;
-  label: string;
-  role: string;
-  color: string;
-  spriteKey: SpriteKey;
-  levels: [TowerLevelSpec, TowerLevelSpec, TowerLevelSpec];
-}
-
 export interface TdHeroDef {
   kind: TdHeroKind;
   name: string;
   title: string;
-  spriteKey: SpriteKey;
-  portraitKey: SpriteKey;
+  roleTag: string;
+  style: HeroCombatStyle;
+  spriteKey: StylishSpriteKey;
+  portraitKey: StylishSpriteKey;
+  naturalFacingLeft?: boolean;
   deployCost: number;
   upgradeCosts: [number, number]; // Lv1->2, Lv2->3
   maxHp: number;
   damage: number;
   attackInterval: number;
-  guardRadius: number;
+  attackRange: number; // guardRadius for melee, firing range for ranged!
   moveSpeed: number;
   blockCount: number;
   color: string;
@@ -69,7 +48,8 @@ export interface TdHeroDef {
 export interface TdEnemyDef {
   kind: TdEnemyKind;
   name: string;
-  spriteKey: SpriteKey;
+  spriteKey: StylishSpriteKey;
+  naturalFacingLeft?: boolean;
   maxHp: number;
   speed: number;
   damage: number;
@@ -99,29 +79,12 @@ export interface WaveDef {
   clearBonus: number;
 }
 
-export interface TowerSlotConfig {
-  id: string;
-  pos: Vec2;
-  defaultRally: Vec2;
-}
-
 export interface HeroPedestalConfig {
   id: string;
   name: string;
+  hint: string;
   pos: Vec2;
   guardAnchor: Vec2;
-}
-
-export interface TowerInstance {
-  slotId: string;
-  kind: TdTowerKind;
-  level: 1 | 2 | 3;
-  pos: Vec2;
-  rallyPos: Vec2;
-  cooldown: number;
-  fireAnim: number;
-  totalSpent: number;
-  spawnTimer: number;
 }
 
 export interface HeroInstance {
@@ -129,6 +92,7 @@ export interface HeroInstance {
   kind: TdHeroKind;
   level: 1 | 2 | 3;
   pos: Vec2;
+  pedestalPos: Vec2;
   anchorPos: Vec2;
   hp: number;
   maxHp: number;
@@ -141,17 +105,16 @@ export interface HeroInstance {
   invulnTimer: number;
   facingLeft: boolean;
   blockedEnemyIds: number[];
+  totalSpent: number;
   hitFlash: number;
 }
 
 export interface FriendlySoldier {
   id: number;
-  source: 'barracks' | 'reinforce' | 'garrison';
-  slotId?: string;
-  kind: 'shield' | 'spear' | 'cavalry';
+  source: 'reinforce' | 'garrison';
+  kind: 'shu_shield' | 'shu_spear';
   pos: Vec2;
   rallyPos: Vec2;
-  /** For garrison patrol soldiers marching reverse along the road */
   pathIdx?: number;
   hp: number;
   maxHp: number;
@@ -162,7 +125,7 @@ export interface FriendlySoldier {
   attackAnim: number;
   facingLeft: boolean;
   blockedEnemyId: number | null;
-  lifetime: number | null; // null = permanent until killed
+  lifetime: number;
   hitFlash: number;
 }
 
@@ -194,13 +157,12 @@ export interface EnemyEntity {
 
 export interface TdProjectile {
   id: number;
-  kind: 'arrow' | 'fireball' | 'boulder' | 'dragon_wave' | 'enemy_arrow';
+  kind: 'gold_arrow' | 'fire_arrow' | 'bagua_orb' | 'enemy_arrow' | 'dragon_wave' | 'gold_lance';
   from: Vec2;
   pos: Vec2;
   targetPos: Vec2;
   targetEnemyId?: number;
   targetSoldierId?: number;
-  targetHeroId?: TdHeroKind;
   progress: number;
   duration: number;
   arcHeight: number;
@@ -208,11 +170,24 @@ export interface TdProjectile {
   splashRadius: number;
   armorPierce: boolean;
   burnDps: number;
+  slowSec?: number;
 }
 
 export interface TdEffect {
   id: number;
-  kind: 'explosion' | 'fire_burst' | 'slash' | 'roar' | 'lightning' | 'heal' | 'spawn' | 'leak' | 'dragon_slash';
+  kind:
+    | 'explosion'
+    | 'fire_burst'
+    | 'slash'
+    | 'roar'
+    | 'lightning'
+    | 'heal'
+    | 'spawn'
+    | 'leak'
+    | 'dragon_slash'
+    | 'bagua_storm'
+    | 'arrow_rain'
+    | 'lance_charge';
   pos: Vec2;
   radius: number;
   color: string;
@@ -236,7 +211,7 @@ export interface TdSnapshot {
   lives: number;
   maxLives: number;
   leaks: number;
-  waveIndex: number; // 0-based active wave, -1 before wave 1
+  waveIndex: number;
   totalWaves: number;
   waveInProgress: boolean;
   nextWaveCountdown: number;
@@ -247,13 +222,13 @@ export interface TdSnapshot {
   speedMultiplier: 1 | 2;
   reinforceCd: number;
   reinforceMaxCd: number;
-  armedMode: null | 'reinforce' | { type: 'rally'; slotId: string };
-  selectedTowerSlotId: string | null;
+  armedMode: null | 'reinforce';
   selectedPedestalId: string | null;
   heroes: Array<{
     kind: TdHeroKind;
     pedestalId: string;
     name: string;
+    roleTag: string;
     level: 1 | 2 | 3;
     hp: number;
     maxHp: number;
@@ -263,7 +238,8 @@ export interface TdSnapshot {
     specialMaxCd: number;
     specialName: string;
     specialIcon: string;
-    portraitKey: SpriteKey;
+    portraitKey: StylishSpriteKey;
+    color: string;
   }>;
   bannerText: string | null;
   kills: number;
