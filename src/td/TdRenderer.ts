@@ -11,6 +11,7 @@ import {
   TD_WORLD_W,
 } from './data';
 import { EnemyRigRenderer } from './EnemyRigRenderer';
+import { GuanYuUnitRenderer } from './GuanYuUnitRenderer';
 import { SpineHeroRenderer } from './SpineHeroRenderer';
 import type { StylishAtlas } from './StylishAtlas';
 import type { StylishSpriteKey } from './stylishSprites';
@@ -602,13 +603,18 @@ export class TdRenderer {
     // 6) Behind-Hero Tier Auras (Zhuge Liang evolving Bagua Halo + Lv.3 Hero Spirit Mantles!)
     this.drawHeroBackAura(h, sp.x, footY, s, nowSec);
 
-    // 7) Live 60 FPS Spine-Style Modular Hand-Painted Hero Rig (matching user's Guan Yu concept art!)
-    // Fixed uniform heroic stature across Lv.1 -> Lv.2 -> Lv.3 with independent cape, body, head & weaponArm joints!
+    // 7) Live 60 FPS Hero Rendering:
+    //    - Guan Yu: Redesigned Kingdom-Rush-style 2.5D unit faithfully matching user's guan_yu_spritesheet package!
+    //    - Other 5 heroes: left untouched until user approves Guan Yu's new unified style.
     const smoothFlip = Math.abs(h.facingBlend) < 0.12 ? (h.facingBlend < 0 ? -0.12 : 0.12) : h.facingBlend;
     ctx.save();
     ctx.translate(sp.x, footY);
     ctx.scale(smoothFlip, 1);
-    SpineHeroRenderer.drawHero(ctx, h, s * 1.08, nowSec);
+    if (h.kind === 'guanyu') {
+      GuanYuUnitRenderer.draw(ctx, h, s * 1.14, nowSec);
+    } else {
+      SpineHeroRenderer.drawHero(ctx, h, s * 1.08, nowSec);
+    }
     ctx.restore();
 
     // 8) Crisp Golden Ascension Ceremony Pillar when player promotes a Hero (fades cleanly in 0.75s)
