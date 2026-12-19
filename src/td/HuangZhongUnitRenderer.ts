@@ -306,8 +306,8 @@ export class HuangZhongUnitRenderer {
     ctx.lineTo(hr * 0.08, hr * 0.26);
     ctx.stroke();
 
-    // Golden veteran helmet + Lv.3 crown peak
-    const hg = ctx.createLinearGradient(-hr, -hr * 1.2, hr, -hr * 0.2);
+    // Golden veteran helmet + Lv.3 crown peak — raised cleanly above silver brows & eyes!
+    const hg = ctx.createLinearGradient(-hr, -hr * 1.55, hr, -hr * 0.5);
     hg.addColorStop(0, '#fef08a');
     hg.addColorStop(0.55, '#ca8a04');
     hg.addColorStop(1, '#713f12');
@@ -315,17 +315,22 @@ export class HuangZhongUnitRenderer {
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.4 * s;
     ctx.beginPath();
-    ctx.arc(0, -hr * 0.24, hr * 1.02, Math.PI * 0.94, Math.PI * 2.06);
+    ctx.arc(0, -hr * 0.52, hr * 0.96, Math.PI * 0.96, Math.PI * 2.04);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
+    // Crisp dark-gold brow rim band cleanly above silver eyebrows
+    ctx.fillStyle = '#eab308';
+    ctx.fillRect(-hr * 0.95, -hr * 0.7, hr * 1.9, 1.7 * s);
+    ctx.strokeRect(-hr * 0.95, -hr * 0.7, hr * 1.9, 1.7 * s);
+
     if (level >= 2) {
       ctx.fillStyle = '#fde047';
       ctx.beginPath();
-      ctx.moveTo(-hr * 0.28, -hr * 0.45);
-      ctx.lineTo(0, -hr * (level === 3 ? 1.38 : 1.15));
-      ctx.lineTo(hr * 0.28, -hr * 0.45);
+      ctx.moveTo(-hr * 0.28, -hr * 0.7);
+      ctx.lineTo(0, -hr * (level === 3 ? 1.62 : 1.38));
+      ctx.lineTo(hr * 0.28, -hr * 0.7);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();

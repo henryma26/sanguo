@@ -538,8 +538,8 @@ export class GuanYuUnitRenderer {
     ctx.lineTo(hr * 0.66, -hr * 0.3);
     ctx.stroke();
 
-    // Winged Emerald-and-Gold Dragon General Helmet (將盔)
-    const hg = ctx.createLinearGradient(-hr, -hr * 1.3, hr, -hr * 0.2);
+    // Winged Emerald-and-Gold Dragon General Helmet (將盔) — raised cleanly above brows & eyes!
+    const hg = ctx.createLinearGradient(-hr, -hr * 1.65, hr, -hr * 0.5);
     hg.addColorStop(0, '#2ea45b');
     hg.addColorStop(0.55, '#156c35');
     hg.addColorStop(1, '#082c16');
@@ -547,22 +547,22 @@ export class GuanYuUnitRenderer {
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.4 * s;
     ctx.beginPath();
-    ctx.arc(0, -hr * 0.24, hr * 1.04, Math.PI * 0.94, Math.PI * 2.06);
+    ctx.arc(0, -hr * 0.52, hr * 0.96, Math.PI * 0.96, Math.PI * 2.04);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Gold helmet brow rim + central emerald crest gem
+    // Crisp raised gold helmet brow rim (stays cleanly above eyebrows!)
     ctx.fillStyle = '#eab308';
-    ctx.fillRect(-hr * 1.0, -hr * 0.44, hr * 2.0, 2.3 * s);
-    ctx.strokeRect(-hr * 1.0, -hr * 0.44, hr * 2.0, 2.3 * s);
+    ctx.fillRect(-hr * 0.96, -hr * 0.72, hr * 1.92, 1.85 * s);
+    ctx.strokeRect(-hr * 0.96, -hr * 0.72, hr * 1.92, 1.85 * s);
 
     // Winged gold helmet crown (extra regal twin dragon horns on Lv.2 & Lv.3!)
     ctx.fillStyle = level === 3 ? '#fef08a' : '#eab308';
     ctx.beginPath();
-    ctx.moveTo(-hr * 0.32, -hr * 0.45);
-    ctx.lineTo(0, -hr * (level === 3 ? 1.42 : 1.18));
-    ctx.lineTo(hr * 0.32, -hr * 0.45);
+    ctx.moveTo(-hr * 0.3, -hr * 0.72);
+    ctx.lineTo(0, -hr * (level === 3 ? 1.65 : 1.42));
+    ctx.lineTo(hr * 0.3, -hr * 0.72);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
@@ -570,9 +570,9 @@ export class GuanYuUnitRenderer {
     if (level >= 2) {
       for (const side of [-1, 1]) {
         ctx.beginPath();
-        ctx.moveTo(side * hr * 0.42, -hr * 0.45);
-        ctx.lineTo(side * hr * (level === 3 ? 1.12 : 0.88), -hr * (level === 3 ? 1.32 : 1.02));
-        ctx.lineTo(side * hr * 0.68, -hr * 0.38);
+        ctx.moveTo(side * hr * 0.4, -hr * 0.7);
+        ctx.lineTo(side * hr * (level === 3 ? 1.12 : 0.88), -hr * (level === 3 ? 1.52 : 1.24));
+        ctx.lineTo(side * hr * 0.66, -hr * 0.6);
         ctx.closePath();
         ctx.fill();
         ctx.stroke();
