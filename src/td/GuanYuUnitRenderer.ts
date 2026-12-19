@@ -579,31 +579,49 @@ export class GuanYuUnitRenderer {
       }
     }
 
-    // Iconic Long Flowing Glossy Black Beard (美髯公 — drapes proudly down over chestplate!)
+    // Subtle sculpted nose bridge & stern mouth line right above the beard
+    ctx.strokeStyle = 'rgba(72, 18, 12, 0.72)';
+    ctx.lineWidth = 1.0 * s;
+    ctx.beginPath();
+    ctx.moveTo(hr * 0.04, -hr * 0.02);
+    ctx.lineTo(hr * 0.08, hr * 0.26);
+    ctx.lineTo(-hr * 0.02, hr * 0.3);
+    ctx.stroke();
+
+    // Iconic Long Flowing Glossy Black Beard (美髯公 — sits cleanly below mouth, revealing crimson cheeks!)
     const bSway = Math.sin(nowSec * 4.5) * 1.4 * s;
-    const bg = ctx.createLinearGradient(0, hr * 0.15, 0, hr * 2.45);
+    const bg = ctx.createLinearGradient(0, hr * 0.48, 0, hr * 2.4);
     bg.addColorStop(0, '#27232d');
     bg.addColorStop(0.55, '#131018');
     bg.addColorStop(1, '#08060c');
     ctx.fillStyle = bg;
     ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.25 * s;
+    ctx.lineWidth = 1.2 * s;
     ctx.beginPath();
-    ctx.moveTo(-hr * 0.56, hr * 0.2);
-    ctx.quadraticCurveTo(0, hr * 0.08, hr * 0.56, hr * 0.2);
-    ctx.quadraticCurveTo(hr * 0.62 + bSway * 0.5, hr * 1.45, hr * 0.32 + bSway, hr * 2.25);
-    ctx.quadraticCurveTo(bSway, hr * 2.55, -hr * 0.32 + bSway, hr * 2.25);
-    ctx.quadraticCurveTo(-hr * 0.62 + bSway * 0.5, hr * 1.45, -hr * 0.56, hr * 0.2);
+    ctx.moveTo(-hr * 0.36, hr * 0.56);
+    ctx.quadraticCurveTo(0, hr * 0.44, hr * 0.36, hr * 0.56);
+    ctx.quadraticCurveTo(hr * 0.48 + bSway * 0.5, hr * 1.42, hr * 0.28 + bSway, hr * 2.15);
+    ctx.quadraticCurveTo(bSway, hr * 2.45, -hr * 0.28 + bSway, hr * 2.15);
+    ctx.quadraticCurveTo(-hr * 0.48 + bSway * 0.5, hr * 1.42, -hr * 0.36, hr * 0.56);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
+    // Neat parted mustache (八字鬍) framing the stern mouth cleanly
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 2.0 * s;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-hr * 0.38, hr * 0.52);
+    ctx.quadraticCurveTo(0, hr * 0.34, hr * 0.38, hr * 0.52);
+    ctx.stroke();
+
     // Subtle gloss streak in beard
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.3)';
     ctx.lineWidth = 0.8 * s;
     ctx.beginPath();
-    ctx.moveTo(-hr * 0.12, hr * 0.55);
-    ctx.quadraticCurveTo(-hr * 0.06 + bSway * 0.6, hr * 1.35, -hr * 0.1 + bSway, hr * 2.0);
+    ctx.moveTo(-hr * 0.1, hr * 0.78);
+    ctx.quadraticCurveTo(-hr * 0.05 + bSway * 0.6, hr * 1.45, -hr * 0.08 + bSway, hr * 2.0);
     ctx.stroke();
 
     ctx.restore(); // end head
