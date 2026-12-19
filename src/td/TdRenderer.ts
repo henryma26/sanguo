@@ -12,7 +12,9 @@ import {
 } from './data';
 import { EnemyRigRenderer } from './EnemyRigRenderer';
 import { GuanYuUnitRenderer } from './GuanYuUnitRenderer';
+import { HuangZhongUnitRenderer } from './HuangZhongUnitRenderer';
 import { SpineHeroRenderer } from './SpineHeroRenderer';
+import { ZhugeLiangUnitRenderer } from './ZhugeLiangUnitRenderer';
 import type { StylishAtlas } from './StylishAtlas';
 import type { StylishSpriteKey } from './stylishSprites';
 import type { TdEngine } from './TdEngine';
@@ -604,14 +606,18 @@ export class TdRenderer {
     this.drawHeroBackAura(h, sp.x, footY, s, nowSec);
 
     // 7) Live 60 FPS Hero Rendering:
-    //    - Guan Yu: Redesigned Kingdom-Rush-style 2.5D unit faithfully matching user's guan_yu_spritesheet package!
-    //    - Other 5 heroes: left untouched until user approves Guan Yu's new unified style.
+    //    - Guan Yu, Huang Zhong & Zhuge Liang: Unified Kingdom-Rush-style 2.5D units matching user packages!
+    //    - Remaining 3 heroes: left untouched until user approves the trio.
     const smoothFlip = Math.abs(h.facingBlend) < 0.12 ? (h.facingBlend < 0 ? -0.12 : 0.12) : h.facingBlend;
     ctx.save();
     ctx.translate(sp.x, footY);
     ctx.scale(smoothFlip, 1);
     if (h.kind === 'guanyu') {
       GuanYuUnitRenderer.draw(ctx, h, s * 1.14, nowSec);
+    } else if (h.kind === 'huangzhong') {
+      HuangZhongUnitRenderer.draw(ctx, h, s * 1.14, nowSec);
+    } else if (h.kind === 'zhuge') {
+      ZhugeLiangUnitRenderer.draw(ctx, h, s * 1.14, nowSec);
     } else {
       SpineHeroRenderer.drawHero(ctx, h, s * 1.08, nowSec);
     }
