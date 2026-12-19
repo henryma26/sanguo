@@ -11,7 +11,7 @@ import {
   TD_WORLD_W,
 } from './data';
 import { EnemyRigRenderer } from './EnemyRigRenderer';
-import { HeroRigRenderer } from './HeroRigRenderer';
+import { SpineHeroRenderer } from './SpineHeroRenderer';
 import type { StylishAtlas } from './StylishAtlas';
 import type { StylishSpriteKey } from './stylishSprites';
 import type { TdEngine } from './TdEngine';
@@ -48,6 +48,7 @@ export class TdRenderer {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d')!;
     this.atlas = atlas;
+    SpineHeroRenderer.preload();
     for (let i = 0; i < 36; i++) {
       this.embers.push({
         x: Math.random() * TD_WORLD_W,
@@ -601,13 +602,13 @@ export class TdRenderer {
     // 6) Behind-Hero Tier Auras (Zhuge Liang evolving Bagua Halo + Lv.3 Hero Spirit Mantles!)
     this.drawHeroBackAura(h, sp.x, footY, s, nowSec);
 
-    // 7) Live 60 FPS Articulated 2.5D Skeletal Hero Rig — 100% unified lighting, ink contours & 3D volume!
-    // Fixed Lv.2 physical stature across ALL levels; real 3-tier armor/crown/plume/weapon craftsmanship!
+    // 7) Live 60 FPS Spine-Style Modular Hand-Painted Hero Rig (matching user's Guan Yu concept art!)
+    // Fixed uniform heroic stature across Lv.1 -> Lv.2 -> Lv.3 with independent cape, body, head & weaponArm joints!
     const smoothFlip = Math.abs(h.facingBlend) < 0.12 ? (h.facingBlend < 0 ? -0.12 : 0.12) : h.facingBlend;
     ctx.save();
     ctx.translate(sp.x, footY);
     ctx.scale(smoothFlip, 1);
-    HeroRigRenderer.drawHero(ctx, h, s * 1.05, nowSec);
+    SpineHeroRenderer.drawHero(ctx, h, s * 1.08, nowSec);
     ctx.restore();
 
     // 8) Crisp Golden Ascension Ceremony Pillar when player promotes a Hero (fades cleanly in 0.75s)
