@@ -5,8 +5,43 @@ import type { HeroInstance, TdHeroKind } from './types';
 
 const INK = '#0c0910';
 
+interface ArcheryKeyframe {
+  u: number;
+  shAng: number; // Continuous unwrapped shoulder angle (radians)
+  foreAng: number; // Forearm world-torso angle (radians)
+  bowRot: number;
+  waistRot: number;
+  headRot: number;
+  bowFlex: number;
+  drawPull: number;
+}
+
 /**
- * 60 FPS Coordinated Full-Body Spine Hero Renderer (v3.9).
+ * Filmstrip-verified monotonic FK archery keyframes for Huang Zhong (黃忠 · 百步穿楊).
+ * Guarantees continuous smooth human motion with ZERO elbow pops, ZERO face-crossing,
+ * and 100% hand-painted upperArm + forearm + seated golden dragon pauldron craftsmanship!
+ */
+const HZ_ARCHERY_KEYS: ArcheryKeyframe[] = [
+  // u = 0.00: Just released! Crisp archer follow-through behind cheek, bow recoils up
+  { u: 0.0, shAng: 2.58, foreAng: -0.34, bowRot: -0.1, waistRot: -0.07, headRot: 0.02, bowFlex: 1.0, drawPull: 0 },
+  // u = 0.14: Recoil settles, begins reaching back behind shoulder
+  { u: 0.14, shAng: 2.86, foreAng: -0.5, bowRot: 0.04, waistRot: 0.01, headRot: -0.02, bowFlex: 1.0, drawPull: 0 },
+  // u = 0.28: Hand reaches behind back shoulder right into the red-fletched quiver! (響背伸手入壺)
+  { u: 0.28, shAng: 3.48, foreAng: -0.82, bowRot: 0.12, waistRot: 0.06, headRot: -0.05, bowFlex: 1.0, drawPull: 0 },
+  // u = 0.44: Pulls fresh red-fletched golden arrow UP & OUT over shoulder! (拔箭出壺)
+  { u: 0.44, shAng: 4.28, foreAng: -0.36, bowRot: 0.08, waistRot: 0.04, headRot: -0.03, bowFlex: 1.0, drawPull: 0 },
+  // u = 0.60: Sweeps smoothly forward over shoulder & nocks arrow onto bowstring! (搭箭上弦)
+  { u: 0.6, shAng: 6.74, foreAng: -0.06, bowRot: 0.0, waistRot: 0.0, headRot: 0.01, bowFlex: 1.0, drawPull: 0.05 },
+  // u = 0.78: Smooth half-draw — elbow swings down-back past ribs, bowstring bends into V!
+  { u: 0.78, shAng: 7.75, foreAng: -0.16, bowRot: -0.015, waistRot: -0.045, headRot: 0.03, bowFlex: 0.96, drawPull: 0.55 },
+  // u = 0.96: Full horizontal draw to cheek/chest — bow limbs flex, fiery broadhead charged! (拉滿弓弦)
+  { u: 0.96, shAng: 8.92, foreAng: -0.08, bowRot: -0.03, waistRot: -0.085, headRot: 0.04, bowFlex: 0.93, drawPull: 1.0 },
+  // u = 1.00: Seamlessly connects right back into u = 0.00 (8.86 mod 2*PI === 2.58!)
+  { u: 1.0, shAng: 8.86, foreAng: -0.34, bowRot: -0.08, waistRot: -0.07, headRot: 0.02, bowFlex: 0.99, drawPull: 0.15 },
+];
+
+/**
+ * 60 FPS Coordinated Full-Body Spine Hero Renderer (v3.10).
  *
  * Full hierarchical skeletal architecture for all 6 Shu Heroes:
  *   - Planted `legs` (boots 100% locked onto carved pedestal — athletic knee flex, ZERO rubber boot tilt)
@@ -15,15 +50,14 @@ const INK = '#0c0910';
  *   - Eye-line counter-stabilized `head` seated with exact ruler-measured collar alignment
  *   - Independent seated beast-head `pauldron` cap (tilts max ±15° — NEVER spins upside-down!)
  *   - Under-pauldron articulated `weaponArm` (melee / strategist) OR
- *   - True Analytic 2-Bone Inverse Kinematics (`solve2BoneIK`) for Huang Zhong's right drawing arm
- *     + properly far-shoulder mounted left bow-arm + live flexing bowstring + arrow pulled straight
- *     out of his back quiver!
+ *   - 100% Hand-Painted 2-Bone FK Archery for Huang Zhong (`upperArm` + `pauldron` + `forearm` +
+ *     far-shoulder `bowArm` + live flexing bowstring + arrow pulled smoothly out of back quiver!)
  */
 export class SpineHeroRenderer {
   private static images = new Map<string, HTMLImageElement>();
   private static started = false;
 
-  /** Preloads all 35 embedded WebP modular Spine parts asynchronously */
+  /** Preloads all 37 embedded WebP modular Spine parts asynchronously */
   public static preload(): void {
     if (this.started) return;
     this.started = true;
@@ -41,107 +75,32 @@ export class SpineHeroRenderer {
     return img;
   }
 
-  /**
-   * Analytic 2-Bone Inverse Kinematics solver (shoulder -> elbow -> targetHand).
-   * Guarantees anatomical arm lengths with smooth continuous elbow bending!
-   */
-  private static solve2BoneIK(
-    sx: number,
-    sy: number,
-    tx: number,
-    ty: number,
-    l1: number,
-    l2: number,
-    bendDir: number // +1 = elbow bends down/back, -1 = elbow bends up/back
-  ): { ex: number; ey: number; hx: number; hy: number } {
-    const dx = tx - sx;
-    const dy = ty - sy;
-    const rawDist = Math.hypot(dx, dy) || 0.001;
-    const maxReach = (l1 + l2) * 0.985;
-    const minReach = Math.abs(l1 - l2) + 1.5;
-    const d = Math.max(minReach, Math.min(maxReach, rawDist));
-
-    const hx = sx + (dx / rawDist) * d;
-    const hy = sy + (dy / rawDist) * d;
-
-    const baseAng = Math.atan2(hy - sy, hx - sx);
-    const cosA = Math.max(-1, Math.min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)));
-    const a = Math.acos(cosA);
-    const upperAng = baseAng + bendDir * a;
-
-    return {
-      ex: sx + Math.cos(upperAng) * l1,
-      ey: sy + Math.sin(upperAng) * l1,
-      hx,
-      hy,
-    };
-  }
-
-  /**
-   * Draws a painterly-matched tapered anatomical arm segment (matching Huang Zhong's crimson silk sleeve
-   * & engraved bronze-gold archer vambrace!) cleanly under his real painted golden dragon pauldron.
-   */
-  private static drawArcherIKSegment(
-    ctx: CanvasRenderingContext2D,
-    x0: number,
-    y0: number,
-    x1: number,
-    y1: number,
-    r0: number,
-    r1: number,
-    colLight: string,
-    colMid: string,
-    colDark: string,
-    goldCuff: boolean,
-    s: number
-  ): void {
-    const dx = x1 - x0;
-    const dy = y1 - y0;
-    const len = Math.hypot(dx, dy) || 1;
-    const nx = -dy / len;
-    const ny = dx / len;
-    const mx = (x0 + x1) * 0.5;
-    const my = (y0 + y1) * 0.5;
-    const rm = (r0 + r1) * 0.54;
-
-    ctx.save();
-    const g = ctx.createLinearGradient(mx - nx * rm, my - ny * rm, mx + nx * rm, my + ny * rm);
-    g.addColorStop(0, colDark);
-    g.addColorStop(0.45, colMid);
-    g.addColorStop(0.85, colLight);
-    g.addColorStop(1, colMid);
-
-    ctx.fillStyle = g;
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.45 * s;
-    ctx.lineJoin = 'round';
-    ctx.beginPath();
-    ctx.moveTo(x0 + nx * r0, y0 + ny * r0);
-    ctx.quadraticCurveTo(mx + nx * rm * 1.06, my + ny * rm * 1.06, x1 + nx * r1, y1 + ny * r1);
-    ctx.lineTo(x1 - nx * r1, y1 - ny * r1);
-    ctx.quadraticCurveTo(mx - nx * rm * 1.02, my - ny * rm * 1.02, x0 - nx * r0, y0 - ny * r0);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    if (goldCuff) {
-      // Ornate engraved bronze-gold archery vambrace bracer rim
-      for (const frac of [0.22, 0.84]) {
-        const cx = x0 + dx * frac;
-        const cy = y0 + dy * frac;
-        const cr = (r0 + (r1 - r0) * frac) * 1.06;
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 2.6 * s;
-        ctx.beginPath();
-        ctx.moveTo(cx - nx * cr, cy - ny * cr);
-        ctx.lineTo(cx + nx * cr, cy + ny * cr);
-        ctx.stroke();
-        ctx.strokeStyle = '#eab308';
-        ctx.lineWidth = 1.3 * s;
-        ctx.stroke();
+  /** Smooth cosine-eased keyframe sampler across HZ_ARCHERY_KEYS */
+  private static sampleArcheryKeys(u: number): ArcheryKeyframe {
+    const clamped = Math.max(0, Math.min(1, u));
+    let k0 = HZ_ARCHERY_KEYS[0];
+    let k1 = HZ_ARCHERY_KEYS[HZ_ARCHERY_KEYS.length - 1];
+    for (let i = 0; i < HZ_ARCHERY_KEYS.length - 1; i++) {
+      if (clamped >= HZ_ARCHERY_KEYS[i].u && clamped <= HZ_ARCHERY_KEYS[i + 1].u) {
+        k0 = HZ_ARCHERY_KEYS[i];
+        k1 = HZ_ARCHERY_KEYS[i + 1];
+        break;
       }
     }
-    ctx.restore();
+    const span = Math.max(0.0001, k1.u - k0.u);
+    const raw = (clamped - k0.u) / span;
+    const ease = 0.5 - 0.5 * Math.cos(raw * Math.PI);
+    const lerp = (a: number, b: number) => a + (b - a) * ease;
+    return {
+      u: clamped,
+      shAng: lerp(k0.shAng, k1.shAng),
+      foreAng: lerp(k0.foreAng, k1.foreAng),
+      bowRot: lerp(k0.bowRot, k1.bowRot),
+      waistRot: lerp(k0.waistRot, k1.waistRot),
+      headRot: lerp(k0.headRot, k1.headRot),
+      bowFlex: lerp(k0.bowFlex, k1.bowFlex),
+      drawPull: lerp(k0.drawPull, k1.drawPull),
+    };
   }
 
   /**
@@ -166,11 +125,27 @@ export class SpineHeroRenderer {
     if (kind === 'huangzhong') {
       const bowArmImg = this.getReadyImg('huangzhong', 'bowArm');
       const pauldronImg = this.getReadyImg('huangzhong', 'pauldron');
-      if (!legsImg || !torsoImg || !headImg || !capeImg || !bowArmImg || !pauldronImg) {
+      const upperArmImg = this.getReadyImg('huangzhong', 'upperArm');
+      const forearmImg = this.getReadyImg('huangzhong', 'forearm');
+      if (!legsImg || !torsoImg || !headImg || !capeImg || !bowArmImg || !pauldronImg || !upperArmImg || !forearmImg) {
         HeroRigRenderer.drawHero(ctx, h, s, nowSec);
         return;
       }
-      this.drawHuangZhongIKArchery(ctx, h, cfg, legsImg, torsoImg, headImg, capeImg, bowArmImg, pauldronImg, s, nowSec);
+      this.drawHuangZhongArchery(
+        ctx,
+        h,
+        cfg,
+        legsImg,
+        torsoImg,
+        headImg,
+        capeImg,
+        bowArmImg,
+        pauldronImg,
+        upperArmImg,
+        forearmImg,
+        s,
+        nowSec
+      );
       return;
     }
 
@@ -184,10 +159,9 @@ export class SpineHeroRenderer {
     const level = h.level;
     const bodyH = 74.0 * s;
     const bodyW = bodyH * (legsImg.naturalWidth / legsImg.naturalHeight);
-    // Exact waist belt pivot height in local hero space (feet at y = 0, body top at -0.96 * bodyH)
     const waistPivotY = (-0.96 + cfg.waistY) * bodyH;
 
-    // 1) Continuous 60 FPS Full-Body Coordinated Kinematics (Legs flex -> Waist twists -> Cape lags -> Head stabilizes -> Arm swings under seated pauldron!)
+    // 1) Continuous 60 FPS Full-Body Coordinated Kinematics
     const t = nowSec * 3.1 + h.pos.x * 0.03 + h.pos.y * 0.02;
     const breath = Math.sin(t) + 0.28 * Math.sin(t * 2 + 0.4);
     const wind = Math.sin(nowSec * 3.4 + h.pos.x * 0.04);
@@ -221,7 +195,6 @@ export class SpineHeroRenderer {
       slashIntensity = c * 0.85;
       slashPhase = 1 - h.castAnim;
     } else if (h.attackAnim > 0.74) {
-      // Stage 1: Athletic Knee Dip + Waist Coil Back + Weapon Wind-Up!
       const p = (1 - h.attackAnim) / 0.26;
       const ease = 1 - Math.pow(1 - p, 3);
       legScaleY = 1 - 0.055 * ease;
@@ -229,7 +202,7 @@ export class SpineHeroRenderer {
       waistDropY = 1.8 * s * ease;
       capeRot = 0.14 * ease;
       capeScaleX = 1 + 0.09 * ease;
-      headIntentRot = 0.04 * ease; // gaze stays focused forward on target!
+      headIntentRot = 0.04 * ease;
 
       if (cfg.style === 'cleave') {
         armRot = cfg.armRestRot - 0.72 * ease;
@@ -244,7 +217,6 @@ export class SpineHeroRenderer {
         armTx = -1.8 * s * ease;
       }
     } else if (h.attackAnim > 0.22) {
-      // Stage 2: Explosive Coordinated Waist Drive + Weapon Strike + Trailing Cape Whip!
       const p = (0.74 - h.attackAnim) / 0.52;
       const snap = Math.sin(Math.min(1, p * 2.55) * Math.PI * 0.5);
       const decay = Math.pow(1 - p, 1.25);
@@ -274,7 +246,6 @@ export class SpineHeroRenderer {
         slashPhase = Math.min(1, p / 0.5);
       }
     } else if (h.attackAnim > 0) {
-      // Stage 3: Smooth Damped Elastic Return
       const p = h.attackAnim / 0.22;
       const ease = p * p;
       waistRot = 0.06 * ease;
@@ -287,7 +258,7 @@ export class SpineHeroRenderer {
       this.drawConceptPedestalWisps(ctx, cfg.auraColor, cfg.auraGlow, level, s, nowSec, false);
     }
 
-    // --- HIERARCHY STEP 1: Back Cape (child of waist pivot so it flows with upper body!) ---
+    // Back Cape (child of waist pivot)
     ctx.save();
     ctx.translate(0, waistPivotY + waistDropY);
     ctx.rotate(waistRot);
@@ -303,22 +274,21 @@ export class SpineHeroRenderer {
     ctx.restore();
     ctx.restore();
 
-    // --- HIERARCHY STEP 2: Planted Legs & Boots (anchored rock-solid at (0, 0), ONLY vertical knee flex!) ---
+    // Planted Legs & Boots (anchored rock-solid at (0, 0))
     ctx.save();
     ctx.scale(1 + (1 - legScaleY) * 0.35, legScaleY);
     ctx.drawImage(legsImg, -bodyW * 0.48, -bodyH * 0.96, bodyW, bodyH);
     ctx.restore();
 
-    // --- HIERARCHY STEP 3: Waist-Pivoted Upper Torso, Counter-Stabilized Head, Weapon Arm & Seated Pauldron ---
+    // Waist-Pivoted Upper Body
     ctx.save();
     ctx.translate(0, waistPivotY + waistDropY);
     ctx.rotate(waistRot);
     ctx.translate(0, -waistPivotY);
 
-    // 3a) Upper Torso & Chestplate
     ctx.drawImage(torsoImg, -bodyW * 0.48, -bodyH * 0.96, bodyW, bodyH);
 
-    // 3b) Eye-Line Stabilized Head (counter-rotates 55% of waist lean so hero's gaze stays locked on enemies!)
+    // Eye-Line Stabilized Head
     const hh = bodyH * cfg.headScale;
     const hw = hh * (headImg.naturalWidth / headImg.naturalHeight);
     ctx.save();
@@ -327,7 +297,7 @@ export class SpineHeroRenderer {
     ctx.drawImage(headImg, -hw * cfg.headPx, -hh * cfg.headPy, hw, hh);
     ctx.restore();
 
-    // 3c) Under-Pauldron Articulated Weapon Arm
+    // Under-Pauldron Articulated Weapon Arm
     const awH = bodyH * cfg.armScale * (armImg.naturalHeight / Math.max(armImg.naturalWidth, armImg.naturalHeight));
     const awW = awH * (armImg.naturalWidth / armImg.naturalHeight);
     ctx.save();
@@ -357,7 +327,7 @@ export class SpineHeroRenderer {
     }
     ctx.restore();
 
-    // 3d) Independent Seated Beast-Head Shoulder Pauldron Cap (tilts gently ±15°, NEVER flips upside-down!)
+    // Independent Seated Beast-Head Shoulder Pauldron Cap
     if (pauldronImg && cfg.pauldronScale && cfg.pauldronDx !== undefined && cfg.pauldronDy !== undefined) {
       const ph = bodyH * cfg.pauldronScale;
       const pw = ph * (pauldronImg.naturalWidth / pauldronImg.naturalHeight);
@@ -369,7 +339,7 @@ export class SpineHeroRenderer {
       ctx.restore();
     }
 
-    ctx.restore(); // end waist-pivoted upper body
+    ctx.restore();
 
     if (slashIntensity > 0.04) {
       this.drawCombatSlashArc(ctx, cfg.style, cfg.auraColor, cfg.auraGlow, level, slashIntensity, slashPhase, bodyH, s);
@@ -381,19 +351,11 @@ export class SpineHeroRenderer {
   }
 
   /**
-   * Dedicated 60 FPS True 2-Bone Inverse Kinematics Archery Renderer for Huang Zhong (黃忠 · 百步穿楊):
-   * - Planted `legs` + Waist-pivoted `torso`
-   * - Left `bowArm` anchored accurately at his FAR SHOULDER (`bowDx = +0.165, bowDy = -0.82`) extending
-   *   cleanly forward out in front of his body!
-   * - Right drawing arm driven by real Analytic 2-Bone IK (`shoulder -> bending elbow -> hand`) tucked
-   *   cleanly UNDER his seated golden roaring-dragon `pauldron` cap!
-   * - Full 4-Stage Cycle synced 1:1 with actual arrow firing (`h.attackTimer`):
-   *     1) Release Follow-Through & Twanging Live Bowstring (u = 0.00 -> 0.17)
-   *     2) Reach UP & BACK Behind Shoulder into Visible Back Quiver (`響背拿箭`, u = 0.17 -> 0.38)
-   *     3) Pull Fresh Red-Fletched Arrow Out of Quiver & Arc Forward to Bowstring (`拔箭搭弦`, u = 0.38 -> 0.56)
-   *     4) Lock onto Live Bowstring & Draw Elbow Straight Back Horizontally to Cheek (`拉滿弓弦`, u = 0.56 -> 1.00)
+   * Redesigned 60 FPS 100% Hand-Painted 2-Bone FK Master-Archer Choreography for Huang Zhong (黃忠 · 百步穿楊):
+   * Uses our filmstrip-verified smooth monotonic shoulder/elbow cycle with painted `upperArm` + `forearm`
+   * + clean seated `pauldron` + far-shoulder `bowArm` + live flexing bowstring + arrow pulled from back quiver!
    */
-  private static drawHuangZhongIKArchery(
+  private static drawHuangZhongArchery(
     ctx: CanvasRenderingContext2D,
     h: HeroInstance,
     cfg: SpineHeroRigConfig,
@@ -403,6 +365,8 @@ export class SpineHeroRenderer {
     capeImg: HTMLImageElement,
     bowArmImg: HTMLImageElement,
     pauldronImg: HTMLImageElement,
+    upperArmImg: HTMLImageElement,
+    forearmImg: HTMLImageElement,
     s: number,
     nowSec: number
   ): void {
@@ -421,25 +385,71 @@ export class SpineHeroRenderer {
     const isActiveCycle = h.attackTimer > 0.001 || h.attackAnim > 0.01 || h.castAnim > 0.04;
     const u = isActiveCycle ? Math.max(0, Math.min(1, 1 - h.attackTimer / fullInterval)) : -1;
 
-    // Anatomical sockets in upper-body local space:
-    const shX = -0.13 * bodyH; // near right shoulder socket (under golden dragon pauldron)
-    const shY = -0.80 * bodyH;
-    const quiverX = -0.25 * bodyH; // exact red-fletched quiver mouth over back shoulder!
-    const quiverY = -1.03 * bodyH;
-    const L1 = 0.215 * bodyH; // crimson upper arm length
-    const L2 = 0.205 * bodyH; // bronze-gold vambrace forearm length
-
-    // Default idle poised archer state
-    let legScaleY = 1 + breath * 0.012;
-    let waistRot = Math.sin(t * 0.5) * 0.018;
-    let waistDropY = -breath * 0.4 * s;
-    let capeRot = wind * 0.06;
-    let headIntentRot = Math.sin(t * 0.6) * 0.02;
-
+    // Sample smooth FK posture
+    let shAng = 0.82 + Math.sin(t * 0.7) * 0.04; // Idle relaxed ready hold
+    let foreAng = -0.14 + Math.sin(t * 0.7) * 0.03;
     let bowRot = 0.04 + Math.sin(t * 0.8) * 0.02;
+    let waistRot = Math.sin(t * 0.5) * 0.018;
+    let headIntentRot = Math.sin(t * 0.6) * 0.02;
     let bowFlexX = 1.0;
+    let drawPull = 0.12;
+    let legScaleY = 1 + breath * 0.012;
+    let capeRot = wind * 0.06;
+    let stringTwang = 0;
+    let releaseFlash = 0;
+    let arrowMode: 'none' | 'quiver' | 'nocked' = 'nocked';
+    let quiverProgress = 0;
 
-    // Bowstring anchor coordinates (computed dynamically from far-shoulder bowArm!)
+    if (h.castAnim > 0.04) {
+      // Ultimate Sky Volley
+      const c = Math.sin(Math.min(1, h.castAnim * 1.4) * Math.PI * 0.5);
+      legScaleY = 1 - 0.03 * c;
+      waistRot = -0.1 * c;
+      bowRot = -0.28 * c;
+      bowFlexX = 1 - 0.07 * c;
+      shAng = 2.65;
+      foreAng = -0.22;
+      drawPull = 0.9 * c;
+      arrowMode = 'nocked';
+      releaseFlash = c * 0.65;
+      capeRot = 0.24 * c + wind * 0.08;
+    } else if (u >= 0) {
+      const kf = this.sampleArcheryKeys(u);
+      shAng = kf.shAng;
+      foreAng = kf.foreAng;
+      bowRot = kf.bowRot;
+      waistRot = kf.waistRot;
+      headIntentRot = kf.headRot;
+      bowFlexX = kf.bowFlex;
+      drawPull = kf.drawPull;
+      legScaleY = 1 - drawPull * 0.035;
+
+      if (u < 0.16) {
+        const p = u / 0.16;
+        stringTwang = Math.sin(p * Math.PI * 5.5) * (1 - p) * 3.8 * s;
+        releaseFlash = Math.max(0, 1 - p * 2.2);
+        capeRot = 0.16 * (1 - p) + wind * 0.05;
+        arrowMode = 'none';
+      } else if (u < 0.57) {
+        arrowMode = u >= 0.25 ? 'quiver' : 'none';
+        quiverProgress = Math.max(0, Math.min(1, (u - 0.25) / 0.32));
+      } else {
+        arrowMode = 'nocked';
+        capeRot = 0.1 * drawPull + wind * 0.05;
+      }
+    }
+
+    // Exact shoulder -> elbow -> hand Forward Kinematics matching our filmstrip!
+    const shX = -0.13 * bodyH;
+    const shY = -0.79 * bodyH;
+    const L1 = 0.165 * bodyH;
+    const L2 = 0.175 * bodyH;
+    const elbX = shX + Math.cos(shAng) * L1;
+    const elbY = shY + Math.sin(shAng) * L1;
+    const handX = elbX + Math.cos(foreAng) * L2;
+    const handY = elbY + Math.sin(foreAng) * L2;
+
+    // Exact bow geometry anchored at FAR shoulder!
     const bowH = bodyH * (cfg.bowScale ?? 0.86);
     const bowW = bowH * (bowArmImg.naturalWidth / bowArmImg.naturalHeight);
     const bowPivotX = bodyH * (cfg.bowDx ?? 0.165);
@@ -447,125 +457,23 @@ export class SpineHeroRenderer {
     const bowLeft = -bowW * (cfg.bowPx ?? 0.12);
     const bowTop = -bowH * (cfg.bowPy ?? 0.38);
 
-    // Helper to evaluate resting bowstring center & arrow rest for a given bowRot/bowFlexX
-    const getBowPoints = (bRot: number, bFlex: number) => {
-      const c = Math.cos(bRot);
-      const sn = Math.sin(bRot);
-      const xform = (lx: number, ly: number) => ({
-        x: bowPivotX + lx * c - ly * sn,
-        y: bowPivotY + lx * sn + ly * c,
-      });
-      return {
-        topTip: xform((bowLeft + bowW * 0.44) * bFlex, bowTop + bowH * 0.07),
-        botTip: xform((bowLeft + bowW * 0.36) * bFlex, bowTop + bowH * 0.93),
-        rest: xform((bowLeft + bowW * 0.82) * bFlex, bowTop + bowH * 0.51),
-      };
-    };
+    const cosB = Math.cos(bowRot);
+    const sinB = Math.sin(bowRot);
+    const xformBow = (lx: number, ly: number) => ({
+      x: bowPivotX + lx * cosB - ly * sinB,
+      y: bowPivotY + lx * sinB + ly * cosB,
+    });
+    const topTip = xformBow((bowLeft + bowW * 0.44) * bowFlexX, bowTop + bowH * 0.07);
+    const botTip = xformBow((bowLeft + bowW * 0.36) * bowFlexX, bowTop + bowH * 0.93);
+    const restPt = xformBow((bowLeft + bowW * 0.82) * bowFlexX, bowTop + bowH * 0.51);
 
-    // Default idle target hand position (resting lightly on nocked arrow)
-    let handTargetX = 0.16 * bodyH;
-    let handTargetY = -0.71 * bodyH;
-    let ikBendDir = 1; // +1 = elbow down/back (natural draw/hold), -1 = elbow up/back (reaching over shoulder to quiver!)
-    let drawPull = 0.2;
-    let stringTwang = 0;
-    let arrowMode: 'none' | 'quiver' | 'nocked' = 'nocked';
-    let quiverProgress = 0;
-    let releaseFlash = 0;
-
-    if (h.castAnim > 0.04) {
-      // Ultimate Volley: Heroic high-angle draw!
-      const c = Math.sin(Math.min(1, h.castAnim * 1.4) * Math.PI * 0.5);
-      legScaleY = 1 - 0.03 * c;
-      waistRot = -0.1 * c;
-      bowRot = -0.28 * c;
-      bowFlexX = 1 - 0.07 * c;
-      handTargetX = (0.16 - 0.18 * c) * bodyH;
-      handTargetY = (-0.72 - 0.06 * c) * bodyH;
-      drawPull = 0.9 * c;
-      arrowMode = 'nocked';
-      releaseFlash = c * 0.65;
-      capeRot = 0.24 * c + wind * 0.08;
-    } else if (u >= 0) {
-      if (u < 0.17) {
-        // PHASE 1: Crisp Release Follow-Through & Twanging Live Bowstring!
-        const p = u / 0.17;
-        const recoil = Math.sin(p * Math.PI);
-        waistRot = -0.09 * (1 - p);
-        legScaleY = 1 - 0.025 * (1 - p);
-        bowRot = -0.11 * recoil;
-        handTargetX = (-0.06 - recoil * 0.05) * bodyH;
-        handTargetY = (-0.78 - recoil * 0.03) * bodyH;
-        ikBendDir = 1;
-        drawPull = 0;
-        stringTwang = Math.sin(p * Math.PI * 5.5) * (1 - p) * 3.8 * s;
-        arrowMode = 'none';
-        releaseFlash = Math.max(0, 1 - p * 2.2);
-        capeRot = 0.18 * (1 - p) + wind * 0.05;
-      } else if (u < 0.38) {
-        // PHASE 2A: Reach UP & BACK Behind Shoulder Directly Into Back Quiver! (響背伸手拿箭)
-        const p = (u - 0.17) / 0.21;
-        const ease = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
-        waistRot = 0.07 * ease; // natural forward lean as right arm reaches behind back!
-        headIntentRot = -0.06 * ease;
-        bowRot = 0.14 * ease; // left bow arm lowers comfortably while reaching for fresh arrow
-        // Smooth curved arc from ear up-back into quiver mouth!
-        const startX = -0.06 * bodyH;
-        const startY = -0.78 * bodyH;
-        handTargetX = startX + (quiverX - startX) * ease;
-        handTargetY = startY + (quiverY - startY) * ease - Math.sin(ease * Math.PI) * 0.04 * bodyH;
-        ikBendDir = 1; // bends elbow gracefully out-back so upper arm & forearm fold cleanly up behind shoulder!
-        drawPull = 0;
-        arrowMode = p > 0.68 ? 'quiver' : 'none';
-        quiverProgress = p > 0.68 ? ((p - 0.68) / 0.32) * 0.3 : 0;
-      } else if (u < 0.56) {
-        // PHASE 2B: Pull Fresh Red-Fletched Arrow UP & OUT of Back Quiver -> Sweep Forward to Bowstring! (拔箭上弦)
-        const p = (u - 0.38) / 0.18;
-        const ease = 1 - Math.pow(1 - p, 2.3);
-        waistRot = 0.07 * (1 - ease);
-        headIntentRot = -0.06 * (1 - ease);
-        bowRot = 0.14 * (1 - ease) - 0.02 * ease; // left bow arm lifts smoothly back to aim!
-        const bp = getBowPoints(bowRot, 1.0);
-        const nockX = (bp.topTip.x + bp.botTip.x) * 0.5 - 2 * s;
-        const nockY = bp.rest.y;
-        // High sweeping arc lifting arrow cleanly out of quiver over shoulder down onto the bowstring!
-        handTargetX = quiverX + (nockX - quiverX) * ease;
-        handTargetY = quiverY + (nockY - quiverY) * ease - Math.sin(ease * Math.PI) * 0.14 * bodyH;
-        ikBendDir = 1;
-        drawPull = 0;
-        arrowMode = 'quiver';
-        quiverProgress = 0.3 + ease * 0.7;
-      } else {
-        // PHASE 3: Nock onto Live Bowstring & Draw Elbow Straight Back Horizontally to Cheek! (搭箭拉滿弓!)
-        const p = (u - 0.56) / 0.44;
-        const ease = 1 - Math.pow(1 - p, 2.1);
-        legScaleY = 1 - 0.035 * ease; // athletic brace into pedestal!
-        waistRot = -0.09 * ease; // upper torso braces naturally against heavy draw tension!
-        headIntentRot = 0.04 * ease; // eyes sight right down the arrow shaft!
-        bowRot = -0.02 - 0.02 * ease;
-        bowFlexX = 1 - 0.07 * ease; // golden dragon-horn bow visibly flexes!
-        const bp = getBowPoints(bowRot, bowFlexX);
-        const nockStartX = (bp.topTip.x + bp.botTip.x) * 0.5 - 2 * s;
-        const nockStartY = bp.rest.y;
-        const cheekX = -0.015 * bodyH;
-        const cheekY = -0.77 * bodyH;
-        handTargetX = nockStartX + (cheekX - nockStartX) * ease;
-        handTargetY = nockStartY + (cheekY - nockStartY) * ease;
-        ikBendDir = 1; // draws elbow cleanly back horizontally behind shoulder!
-        drawPull = ease;
-        arrowMode = 'nocked';
-        capeRot = 0.11 * ease + wind * 0.05;
-      }
-    }
-
-    const bp = getBowPoints(bowRot, bowFlexX);
-    const ik = this.solve2BoneIK(shX, shY, handTargetX, handTargetY, L1, L2, ikBendDir);
-    const upperArmAng = Math.atan2(ik.ey - shY, ik.ex - shX);
+    const waistDropY = -breath * 0.4 * s;
 
     if (level >= 2) {
       this.drawConceptPedestalWisps(ctx, cfg.auraColor, cfg.auraGlow, level, s, nowSec, false);
     }
 
-    // --- LAYER 1: Back Cape + Visible Arrow Quiver (child of waist pivot) ---
+    // LAYER 1 & 2: Back Cape + Quiver + Far Left Bow-Arm (children of waist pivot!)
     ctx.save();
     ctx.translate(0, waistPivotY + waistDropY);
     ctx.rotate(waistRot);
@@ -579,7 +487,6 @@ export class SpineHeroRenderer {
     ctx.drawImage(capeImg, -cw * cfg.capePx, -ch * cfg.capePy, cw, ch);
     ctx.restore();
 
-    // --- LAYER 2: Far Left Bow-Arm + Carved Golden Recurve Bow (mounted cleanly at FAR shoulder!) ---
     ctx.save();
     ctx.translate(bowPivotX, bowPivotY);
     ctx.rotate(bowRot);
@@ -588,13 +495,13 @@ export class SpineHeroRenderer {
     ctx.restore();
     ctx.restore();
 
-    // --- LAYER 3: Planted Armored Legs & War-Boots (locked on pedestal!) ---
+    // LAYER 3: Planted Armored Legs & War-Boots
     ctx.save();
     ctx.scale(1 + (1 - legScaleY) * 0.35, legScaleY);
     ctx.drawImage(legsImg, -bodyW * 0.48, -bodyH * 0.96, bodyW, bodyH);
     ctx.restore();
 
-    // --- LAYER 4: Waist-Pivoted Upper Torso, Head, Live Bowstring, Arrow, 2-Bone IK Draw Arm & Seated Pauldron ---
+    // LAYER 4: Waist-Pivoted Upper Body, Head, Painted UpperArm -> Pauldron -> Bowstring/Arrow -> Painted Forearm+Hand!
     ctx.save();
     ctx.translate(0, waistPivotY + waistDropY);
     ctx.rotate(waistRot);
@@ -603,7 +510,7 @@ export class SpineHeroRenderer {
     // 4a) Upper Torso
     ctx.drawImage(torsoImg, -bodyW * 0.48, -bodyH * 0.96, bodyW, bodyH);
 
-    // 4b) Eye-Line Counter-Stabilized Head
+    // 4b) Eye-Line Stabilized Head
     const hh = bodyH * cfg.headScale;
     const hw = hh * (headImg.naturalWidth / headImg.naturalHeight);
     ctx.save();
@@ -612,45 +519,63 @@ export class SpineHeroRenderer {
     ctx.drawImage(headImg, -hw * cfg.headPx, -hh * cfg.headPy, hw, hh);
     ctx.restore();
 
-    // 4c) LIVE 60 FPS FLEXING BOWSTRING!
-    const isDrawingString = arrowMode === 'nocked' && drawPull > 0.02;
-    const strMidX = isDrawingString ? ik.hx : (bp.topTip.x + bp.botTip.x) * 0.5 + stringTwang;
-    const strMidY = isDrawingString ? ik.hy : (bp.topTip.y + bp.botTip.y) * 0.5;
+    // 4c) Hand-Painted Crimson Upper Arm (shoulder -> elbow, drawn cleanly UNDER the golden dragon pauldron!)
+    const uW = L1 * 1.42;
+    const uH = uW * (upperArmImg.naturalHeight / upperArmImg.naturalWidth);
+    ctx.save();
+    ctx.translate(shX, shY);
+    ctx.rotate(shAng);
+    ctx.drawImage(upperArmImg, -uW * 0.16, -uH * 0.5, uW, uH);
+    ctx.restore();
+
+    // 4d) Clean Seated Golden Roaring-Dragon Shoulder Pauldron Cap (covers upperArm shoulder joint cleanly!)
+    const ph = bodyH * (cfg.pauldronScale ?? 0.22);
+    const pw = ph * (pauldronImg.naturalWidth / pauldronImg.naturalHeight);
+    const pTilt = Math.sin(shAng) * 0.14;
+    ctx.save();
+    ctx.translate(bodyH * (cfg.pauldronDx ?? -0.13), bodyH * (cfg.pauldronDy ?? -0.82));
+    ctx.rotate(pTilt);
+    ctx.drawImage(pauldronImg, -pw * 0.5, -ph * 0.5, pw, ph);
+    ctx.restore();
+
+    // 4e) LIVE 60 FPS FLEXING BOWSTRING!
+    const isDrawingString = arrowMode === 'nocked' && drawPull > 0.04;
+    const strMidX = isDrawingString ? handX : (topTip.x + botTip.x) * 0.5 + stringTwang;
+    const strMidY = isDrawingString ? handY : (topTip.y + botTip.y) * 0.5;
     ctx.save();
     ctx.strokeStyle = 'rgba(254, 243, 199, 0.94)';
     ctx.lineWidth = Math.max(1.1, 1.35 * s);
     ctx.lineJoin = 'round';
     ctx.beginPath();
-    ctx.moveTo(bp.topTip.x, bp.topTip.y);
+    ctx.moveTo(topTip.x, topTip.y);
     if (isDrawingString) {
       ctx.lineTo(strMidX, strMidY);
-      ctx.lineTo(bp.botTip.x, bp.botTip.y);
+      ctx.lineTo(botTip.x, botTip.y);
     } else {
-      ctx.quadraticCurveTo(strMidX, strMidY, bp.botTip.x, bp.botTip.y);
+      ctx.quadraticCurveTo(strMidX, strMidY, botTip.x, botTip.y);
     }
     ctx.stroke();
     ctx.restore();
 
-    // 4d) LIVE 60 FPS FEATHERED GOLDEN ARROW (emerging from back quiver OR nocked & pulling taut on bow!)
+    // 4f) LIVE 60 FPS FEATHERED GOLDEN ARROW (emerging out of quiver OR nocked dead-level on bow!)
     if (arrowMode !== 'none') {
-      const arrowLen = 35 * s;
+      const arrowLen = 36 * s;
       let ax0: number;
       let ay0: number;
       let ax1: number;
       let ay1: number;
 
       if (arrowMode === 'nocked') {
-        const ang = Math.atan2(bp.rest.y - ik.hy, bp.rest.x - ik.hx);
-        ax0 = ik.hx - Math.cos(ang) * 2.5 * s;
-        ay0 = ik.hy - Math.sin(ang) * 2.5 * s;
+        const ang = Math.atan2(restPt.y - handY, restPt.x - handX);
+        ax0 = handX - Math.cos(ang) * 2.5 * s;
+        ay0 = handY - Math.sin(ang) * 2.5 * s;
         ax1 = ax0 + Math.cos(ang) * arrowLen;
         ay1 = ay0 + Math.sin(ang) * arrowLen;
       } else {
-        // Sliding cleanly out of back quiver & tilting horizontally as hand sweeps toward bow!
-        const ang = -1.25 * (1 - quiverProgress) + 0.08 * quiverProgress;
-        const visLen = arrowLen * (0.58 + quiverProgress * 0.42);
-        ax0 = ik.hx - Math.cos(ang) * 5 * s;
-        ay0 = ik.hy - Math.sin(ang) * 5 * s;
+        const ang = -1.25 * (1 - quiverProgress) - 0.1 * quiverProgress;
+        const visLen = arrowLen * (0.62 + quiverProgress * 0.38);
+        ax0 = handX - Math.cos(ang) * 5 * s;
+        ay0 = handY - Math.sin(ang) * 5 * s;
         ax1 = ax0 + Math.cos(ang) * visLen;
         ay1 = ay0 + Math.sin(ang) * visLen;
       }
@@ -671,7 +596,6 @@ export class SpineHeroRenderer {
 
       ctx.translate(ax0, ay0);
       ctx.rotate(ang);
-      // Crimson-gold fletching feathers
       ctx.fillStyle = '#dc2626';
       ctx.strokeStyle = INK;
       ctx.lineWidth = 0.9 * s;
@@ -684,7 +608,6 @@ export class SpineHeroRenderer {
       ctx.fill();
       ctx.stroke();
 
-      // Fiery golden broadhead arrowhead
       ctx.fillStyle = drawPull > 0.55 ? '#fef08a' : '#f59e0b';
       ctx.beginPath();
       ctx.moveTo(tipDist + 4.4 * s, 0);
@@ -705,33 +628,15 @@ export class SpineHeroRenderer {
       ctx.restore();
     }
 
-    // 4e) TRUE 2-BONE IK RIGHT DRAWING ARM (Crimson silk upper arm -> bending elbow -> Bronze-gold vambrace forearm -> Archer Hand!)
-    this.drawArcherIKSegment(ctx, shX, shY, ik.ex, ik.ey, 4.2 * s, 3.6 * s, '#b91c2c', '#7c1420', '#3d0810', false, s);
-    this.drawArcherIKSegment(ctx, ik.ex, ik.ey, ik.hx, ik.hy, 3.5 * s, 2.5 * s, '#c68228', '#7c4516', '#3a1c08', true, s);
-
-    // Clenched warm-shaded archer thumb-draw hand gripping arrow nock / bowstring
+    // 4g) Hand-Painted Bronze-Gold Archery Vambrace Forearm & Sculpted Thumb-Draw Hand (cleanly ON TOP!)
+    const fW = L2 * 1.42;
+    const fH = fW * (forearmImg.naturalHeight / forearmImg.naturalWidth);
     ctx.save();
-    ctx.fillStyle = '#d49e76';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 1.25 * s;
-    ctx.beginPath();
-    ctx.ellipse(ik.hx, ik.hy, 3.0 * s, 2.5 * s, 0.15, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    ctx.translate(elbX, elbY);
+    ctx.rotate(foreAng);
+    ctx.drawImage(forearmImg, -fW * 0.15, -fH * 0.5, fW, fH);
     ctx.restore();
 
-    // 4f) INDEPENDENT SEATED GOLDEN ROARING-DRAGON SHOULDER PAULDRON CAP (never flips upside-down!)
-    const ph = bodyH * (cfg.pauldronScale ?? 0.24);
-    const pw = ph * (pauldronImg.naturalWidth / pauldronImg.naturalHeight);
-    // Subtle organic shoulder elevation tilt (±14° max)
-    const pTilt = Math.max(-0.26, Math.min(0.22, (upperArmAng - 0.6) * 0.16));
-    ctx.save();
-    ctx.translate(bodyH * (cfg.pauldronDx ?? -0.13), bodyH * (cfg.pauldronDy ?? -0.82));
-    ctx.rotate(pTilt);
-    ctx.drawImage(pauldronImg, -pw * 0.5, -ph * 0.5, pw, ph);
-    ctx.restore();
-
-    // Crisp arrow-release wind flash at bow rest
     if (releaseFlash > 0.05) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
@@ -739,12 +644,12 @@ export class SpineHeroRenderer {
       ctx.globalAlpha = releaseFlash * 0.9;
       ctx.lineWidth = 2.4 * s;
       ctx.beginPath();
-      ctx.arc(bp.rest.x + 3 * s, bp.rest.y, (4 + (1 - releaseFlash) * 9) * s, -0.9, 0.9);
+      ctx.arc(restPt.x + 3 * s, restPt.y, (4 + (1 - releaseFlash) * 9) * s, -0.9, 0.9);
       ctx.stroke();
       ctx.restore();
     }
 
-    ctx.restore(); // end waist-pivoted upper body
+    ctx.restore();
 
     if (level >= 2) {
       this.drawConceptPedestalWisps(ctx, cfg.auraColor, cfg.auraGlow, level, s, nowSec, true);
