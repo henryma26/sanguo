@@ -1,0 +1,134 @@
+[
+  {
+    "id": "guan_yu",
+    "name": "關羽",
+    "title": "武聖",
+    "faction": "shu",
+    "rarity": "UR",
+    "archetypeId": "polearm",
+    "roleTag": "近戰重劈・範圍破甲",
+    "styleTag": "長柄",
+    "basicSkillId": "guanyu_slash",
+    "ultimateSkillId": "guanyu_ult_dragon",
+    "stats": {
+      "maxHp": 1600,
+      "attack": 66,
+      "attackSpeed": 1.15,
+      "range": 175,
+      "critChance": 0.22,
+      "critMultiplier": 1.8,
+      "armorPen": 0.15,
+      "deployCost": 0,
+      "upgradeCosts": [
+        120,
+        210
+      ]
+    },
+    "visual": {
+      "renderer": "cutout",
+      "atlasPath": "assets/characters/guan_yu_cutout.json",
+      "spritesheetAtlasPath": "assets/spritesheets/guan_yu_atlas.json",
+      "scale": 1.08,
+      "accentColor": "#10b981",
+      "parts": {},
+      "tierWeaponTints": [
+        "#ffffff",
+        "#6ee7b7",
+        "#fef08a"
+      ]
+    },
+    "audio": {
+      "attackSfx": "clash",
+      "ultimateSfx": "explosion",
+      "deploySfx": "horn"
+    }
+  },
+  {
+    "id": "huang_zhong",
+    "name": "黃忠",
+    "title": "神射",
+    "faction": "shu",
+    "rarity": "SSR",
+    "archetypeId": "archer",
+    "roleTag": "超遠狙擊・高爆穿甲",
+    "styleTag": "神射",
+    "basicSkillId": "huangzhong_snipe",
+    "ultimateSkillId": "huangzhong_ult_rain",
+    "stats": {
+      "maxHp": 1100,
+      "attack": 62,
+      "attackSpeed": 1.05,
+      "range": 315,
+      "critChance": 0.34,
+      "critMultiplier": 1.95,
+      "armorPen": 0.25,
+      "deployCost": 110,
+      "upgradeCosts": [
+        130,
+        220
+      ]
+    },
+    "visual": {
+      "renderer": "cutout",
+      "atlasPath": "assets/characters/huang_zhong_cutout.json",
+      "spritesheetAtlasPath": "assets/spritesheets/huang_zhong_atlas.json",
+      "scale": 1.06,
+      "accentColor": "#f59e0b",
+      "parts": {},
+      "tierWeaponTints": [
+        "#ffffff",
+        "#fde047",
+        "#fb923c"
+      ]
+    },
+    "audio": {
+      "attackSfx": "arrow",
+      "ultimateSfx": "arrow",
+      "deploySfx": "horn"
+    }
+  },
+  {
+    "id": "zhuge_liang",
+    "name": "諸葛亮",
+    "title": "臥龍",
+    "faction": "shu",
+    "rarity": "UR",
+    "archetypeId": "strategist",
+    "roleTag": "連環雷法・控場破甲",
+    "styleTag": "謀士",
+    "basicSkillId": "zhuge_chain_lightning",
+    "ultimateSkillId": "zhuge_ult_storm",
+    "stats": {
+      "maxHp": 1050,
+      "attack": 52,
+      "attackSpeed": 0.95,
+      "range": 265,
+      "critChance": 0.18,
+      "critMultiplier": 1.7,
+      "armorPen": 0.3,
+      "deployCost": 130,
+      "upgradeCosts": [
+        145,
+        240
+      ]
+    },
+    "visual": {
+      "renderer": "cutout",
+      "atlasPath": "assets/characters/zhuge_liang_cutout.json",
+      "spritesheetAtlasPath": "assets/spritesheets/zhuge_liang_atlas.json",
+      "scale": 1.06,
+      "accentColor": "#38bdf8",
+      "parts": {},
+      "tierWeaponTints": [
+        "#ffffff",
+        "#7dd3fc",
+        "#fef08a"
+      ]
+    },
+    "audio": {
+      "attackSfx": "thunder",
+      "ultimateSfx": "thunder",
+      "deploySfx": "horn"
+    }
+  }
+]

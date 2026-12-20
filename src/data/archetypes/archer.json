@@ -1,0 +1,68 @@
+{
+  "id": "archer",
+  "name": "神射弓將母版",
+  "role": "ranged",
+  "origin": { "x": 0, "y": 0 },
+  "bones": [
+    { "id": "root", "parent": null, "x": 0, "y": 0, "rotation": 0, "scaleX": 1, "scaleY": 1, "zIndex": 0 },
+    { "id": "legs", "parent": "root", "x": 0, "y": 0, "rotation": 0, "scaleX": 1, "scaleY": 1, "zIndex": 10, "slot": "legs", "pivotX": 0.5, "pivotY": 0.94 },
+    { "id": "waist", "parent": "root", "x": 0, "y": -23, "rotation": 0, "scaleX": 1, "scaleY": 1, "zIndex": 20 },
+    { "id": "cape", "parent": "waist", "x": -11, "y": -22, "rotation": 4, "scaleX": 1, "scaleY": 1, "zIndex": 6, "slot": "cape", "pivotX": 0.72, "pivotY": 0.2 },
+    { "id": "back_arm", "parent": "waist", "x": 12, "y": -23, "rotation": -6, "scaleX": 1, "scaleY": 1, "zIndex": 16, "slot": "back_arm", "pivotX": 0.2, "pivotY": 0.35 },
+    { "id": "weapon", "parent": "back_arm", "x": 16, "y": -2, "rotation": 0, "scaleX": 1, "scaleY": 1, "zIndex": 18, "slot": "weapon", "pivotX": 0.45, "pivotY": 0.5 },
+    { "id": "torso", "parent": "waist", "x": 0, "y": -2, "rotation": 0, "scaleX": 1, "scaleY": 1, "zIndex": 25, "slot": "torso", "pivotX": 0.5, "pivotY": 0.88 },
+    { "id": "head", "parent": "torso", "x": 1, "y": -32, "rotation": 0, "scaleX": 1, "scaleY": 1, "zIndex": 35, "slot": "head", "pivotX": 0.5, "pivotY": 0.82 },
+    { "id": "front_arm", "parent": "torso", "x": -8, "y": -23, "rotation": 8, "scaleX": 1, "scaleY": 1, "zIndex": 45, "slot": "front_arm", "pivotX": 0.28, "pivotY": 0.32 }
+  ],
+  "clips": {
+    "idle": {
+      "duration": 1.4,
+      "loop": true,
+      "keyframes": [
+        { "time": 0, "easing": "easeInOut", "bones": { "waist": { "y": 0 }, "back_arm": { "rotation": 0 }, "front_arm": { "rotation": 0 }, "cape": { "rotation": 0 } } },
+        { "time": 0.5, "easing": "easeInOut", "bones": { "waist": { "y": -2.2 }, "back_arm": { "rotation": -3 }, "front_arm": { "rotation": 4 }, "cape": { "rotation": 5 } } },
+        { "time": 1, "easing": "easeInOut", "bones": { "waist": { "y": 0 }, "back_arm": { "rotation": 0 }, "front_arm": { "rotation": 0 }, "cape": { "rotation": 0 } } }
+      ]
+    },
+    "attack": {
+      "duration": 0.68,
+      "loop": false,
+      "hitFrame": 0.64,
+      "keyframes": [
+        { "time": 0, "easing": "easeOut", "bones": { "waist": { "rotation": 0 }, "back_arm": { "rotation": 0 }, "front_arm": { "rotation": 0, "x": 0 }, "weapon": { "scaleX": 1, "rotation": 0 } } },
+        { "time": 0.22, "easing": "easeOut", "bones": { "waist": { "rotation": 4 }, "front_arm": { "rotation": -115, "x": -4, "y": -6 }, "back_arm": { "rotation": 8 } } },
+        { "time": 0.58, "easing": "easeInOut", "bones": { "waist": { "rotation": -9, "x": -3 }, "head": { "rotation": 6 }, "back_arm": { "rotation": -8 }, "front_arm": { "rotation": -28, "x": -9, "y": -2 }, "weapon": { "scaleX": 0.9, "scaleY": 1.07, "rotation": -4 } } },
+        { "time": 0.72, "easing": "backOut", "bones": { "waist": { "rotation": 4, "x": 2 }, "back_arm": { "rotation": -18 }, "front_arm": { "rotation": -52, "x": -13, "y": -3 }, "weapon": { "scaleX": 1.04, "scaleY": 0.96, "rotation": -10 } } },
+        { "time": 1, "easing": "easeInOut", "bones": { "waist": { "rotation": 0, "x": 0 }, "head": { "rotation": 0 }, "back_arm": { "rotation": 0 }, "front_arm": { "rotation": 0, "x": 0, "y": 0 }, "weapon": { "scaleX": 1, "scaleY": 1, "rotation": 0 } } }
+      ]
+    },
+    "ultimate": {
+      "duration": 0.9,
+      "loop": false,
+      "hitFrame": 0.58,
+      "keyframes": [
+        { "time": 0, "easing": "easeOut", "bones": { "waist": { "rotation": 0 }, "back_arm": { "rotation": 0 }, "front_arm": { "rotation": 0 } } },
+        { "time": 0.48, "easing": "easeOut", "bones": { "waist": { "rotation": -14, "y": -5 }, "head": { "rotation": -16 }, "back_arm": { "rotation": -46 }, "front_arm": { "rotation": -66, "x": -10 }, "weapon": { "scaleX": 0.88, "scaleY": 1.1 } } },
+        { "time": 0.66, "easing": "backOut", "bones": { "waist": { "rotation": 6 }, "head": { "rotation": -12 }, "back_arm": { "rotation": -56 }, "front_arm": { "rotation": -84, "x": -14 }, "weapon": { "scaleX": 1.05, "scaleY": 0.95 } } },
+        { "time": 1, "easing": "easeInOut", "bones": { "waist": { "rotation": 0, "y": 0 }, "head": { "rotation": 0 }, "back_arm": { "rotation": 0 }, "front_arm": { "rotation": 0, "x": 0 }, "weapon": { "scaleX": 1, "scaleY": 1 } } }
+      ]
+    },
+    "hit": {
+      "duration": 0.25,
+      "loop": false,
+      "keyframes": [
+        { "time": 0, "easing": "easeOut", "bones": { "waist": { "rotation": 0 } } },
+        { "time": 0.4, "easing": "easeOut", "bones": { "waist": { "rotation": -10, "x": -4 } } },
+        { "time": 1, "easing": "easeInOut", "bones": { "waist": { "rotation": 0, "x": 0 } } }
+      ]
+    },
+    "death": {
+      "duration": 0.55,
+      "loop": false,
+      "keyframes": [
+        { "time": 0, "easing": "easeIn", "bones": { "root": { "rotation": 0, "alpha": 1 } } },
+        { "time": 1, "easing": "easeOut", "bones": { "root": { "rotation": -82, "y": 10, "alpha": 0 } } }
+      ]
+    }
+  }
+}

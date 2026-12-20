@@ -1,0 +1,44 @@
+{
+  "id": "zhuge_liang",
+  "name": "諸葛亮",
+  "title": "臥龍",
+  "faction": "shu",
+  "rarity": "UR",
+  "archetypeId": "strategist",
+  "roleTag": "連環雷法・控場破甲",
+  "styleTag": "謀士",
+  "basicSkillId": "zhuge_chain_lightning",
+  "ultimateSkillId": "zhuge_ult_storm",
+  "stats": {
+    "maxHp": 1050,
+    "attack": 52,
+    "attackSpeed": 0.95,
+    "range": 265,
+    "critChance": 0.18,
+    "critMultiplier": 1.7,
+    "armorPen": 0.3,
+    "deployCost": 130,
+    "upgradeCosts": [
+      145,
+      240
+    ]
+  },
+  "visual": {
+    "renderer": "cutout",
+    "atlasPath": "assets/characters/zhuge_liang_cutout.json",
+    "spritesheetAtlasPath": "assets/spritesheets/zhuge_liang_atlas.json",
+    "scale": 1.06,
+    "accentColor": "#38bdf8",
+    "parts": {},
+    "tierWeaponTints": [
+      "#ffffff",
+      "#7dd3fc",
+      "#fef08a"
+    ]
+  },
+  "audio": {
+    "attackSfx": "thunder",
+    "ultimateSfx": "thunder",
+    "deploySfx": "horn"
+  }
+}

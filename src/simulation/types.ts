@@ -1,0 +1,141 @@
+import type { AnimationState, CharacterDef, EnemyArchetypeDef, SkillDef, Vec2 } from '../schemas';
+
+export type SimulationStatus = 'prep' | 'playing' | 'paused' | 'victory' | 'defeat';
+
+export interface CharacterFsmState {
+  state: AnimationState;
+  elapsed: number;
+  duration: number;
+  normalizedTime: number;
+  loop: boolean;
+  hitFrame: number | null;
+  hitFired: boolean;
+  pendingSkillId: string | null;
+  pendingTargetId: number | null;
+}
+
+export interface HeroEntity {
+  instanceId: string;
+  pedestalId: string;
+  characterId: string;
+  def: CharacterDef;
+  pos: Vec2;
+  facing: 1 | -1;
+  level: 1 | 2 | 3;
+  totalSpent: number;
+  kills: number;
+  attackCooldown: number;
+  ultimateCooldown: number;
+  upgradeFlash: number;
+  hitFlash: number;
+  fsm: CharacterFsmState;
+}
+
+export interface EnemyEntity {
+  id: number;
+  archetypeId: string;
+  def: EnemyArchetypeDef;
+  pos: Vec2;
+  facing: 1 | -1;
+  waypointIndex: number;
+  distanceTraveled: number;
+  hp: number;
+  maxHp: number;
+  armor: number;
+  slowTimer: number;
+  slowFactor: number;
+  armorBreakTimer: number;
+  armorBreakAmount: number;
+  hitFlash: number;
+  walkPhase: number;
+  state: AnimationState;
+  deathTimer: number;
+  alive: boolean;
+}
+
+export interface ProjectileEntity {
+  id: number;
+  active: boolean;
+  sourceHeroId: string;
+  skillId: string;
+  pos: Vec2;
+  prevPos: Vec2;
+  targetEnemyId: number;
+  targetPos: Vec2;
+  speed: number;
+  damage: number;
+  isCrit: boolean;
+  aoeRadius: number;
+  pierceLeft: number;
+  hitEnemyIds: Set<number>;
+  slowFactor: number;
+  slowDuration: number;
+  armorBreak: number;
+  vfxColor: string;
+  vfxSecondaryColor: string;
+  vfxType: SkillDef['vfx']['type'];
+}
+
+export interface SimulationEventMap extends Record<string, unknown> {
+  heroDeployed: { hero: HeroEntity };
+  heroUpgraded: { hero: HeroEntity };
+  heroRecalled: { pedestalId: string; characterId: string };
+  heroHitFrame: { hero: HeroEntity; skill: SkillDef; targetPos: Vec2 };
+  skillVfx: {
+    skill: SkillDef;
+    from: Vec2;
+    to: Vec2;
+    chainPoints?: Vec2[];
+    facing: 1 | -1;
+  };
+  damageDealt: {
+    enemyId: number;
+    pos: Vec2;
+    amount: number;
+    isCrit: boolean;
+    color: string;
+  };
+  enemySpawned: { enemy: EnemyEntity };
+  enemyDied: { enemy: EnemyEntity; reward: number };
+  enemyLeaked: { enemy: EnemyEntity; livesLeft: number };
+  waveStarted: { waveIndex: number; title: string };
+  banner: { text: string; duration: number };
+  sfx: { id: string; volume?: number };
+  snapshot: SimulationSnapshot;
+}
+
+export interface SimulationSnapshot {
+  status: SimulationStatus;
+  stageId: string;
+  stageName: string;
+  gold: number;
+  lives: number;
+  maxLives: number;
+  waveIndex: number;
+  totalWaves: number;
+  kills: number;
+  speedMultiplier: 1 | 2;
+  canCallWaveEarly: boolean;
+  earlyCallBonus: number;
+  nextWaveCountdown: number;
+  selectedPedestalId: string | null;
+  bannerText: string | null;
+  stars: number;
+  activeBoss: {
+    name: string;
+    hp: number;
+    maxHp: number;
+  } | null;
+  heroes: Array<{
+    pedestalId: string;
+    characterId: string;
+    name: string;
+    title: string;
+    level: 1 | 2 | 3;
+    kills: number;
+    accentColor: string;
+    ultimateCooldown: number;
+    ultimateIcon: string;
+    ultimateName: string;
+  }>;
+}

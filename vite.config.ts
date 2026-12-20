@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
@@ -6,6 +7,15 @@ export default defineConfig(({ mode }) => ({
   base: './',
   build: {
     outDir: 'dist',
-    assetsInlineLimit: 100000,
+    assetsInlineLimit: 4096,
+    rollupOptions:
+      mode === 'singlefile'
+        ? undefined
+        : {
+            input: {
+              main: resolve(__dirname, 'index.html'),
+              workbench: resolve(__dirname, 'workbench.html'),
+            },
+          },
   },
 }));

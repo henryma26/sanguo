@@ -1,0 +1,44 @@
+{
+  "id": "huang_zhong",
+  "name": "黃忠",
+  "title": "神射",
+  "faction": "shu",
+  "rarity": "SSR",
+  "archetypeId": "archer",
+  "roleTag": "超遠狙擊・高爆穿甲",
+  "styleTag": "神射",
+  "basicSkillId": "huangzhong_snipe",
+  "ultimateSkillId": "huangzhong_ult_rain",
+  "stats": {
+    "maxHp": 1100,
+    "attack": 62,
+    "attackSpeed": 1.05,
+    "range": 315,
+    "critChance": 0.34,
+    "critMultiplier": 1.95,
+    "armorPen": 0.25,
+    "deployCost": 110,
+    "upgradeCosts": [
+      130,
+      220
+    ]
+  },
+  "visual": {
+    "renderer": "cutout",
+    "atlasPath": "assets/characters/huang_zhong_cutout.json",
+    "spritesheetAtlasPath": "assets/spritesheets/huang_zhong_atlas.json",
+    "scale": 1.06,
+    "accentColor": "#f59e0b",
+    "parts": {},
+    "tierWeaponTints": [
+      "#ffffff",
+      "#fde047",
+      "#fb923c"
+    ]
+  },
+  "audio": {
+    "attackSfx": "arrow",
+    "ultimateSfx": "arrow",
+    "deploySfx": "horn"
+  }
+}

@@ -1,0 +1,120 @@
+{
+  "id": "stage1_shu_twilight",
+  "name": "蜀漢・烽火古道",
+  "route": "shu",
+  "worldWidth": 1440,
+  "worldHeight": 810,
+  "startingGold": 260,
+  "maxLives": 10,
+  "mapTexturePath": "assets/maps/stage1_twilight_canyon.webp",
+  "bgmPath": "assets/audio/usualfight.mp3",
+  "path": [
+    { "x": -30, "y": 295 },
+    { "x": 150, "y": 295 },
+    { "x": 280, "y": 320 },
+    { "x": 360, "y": 425 },
+    { "x": 455, "y": 530 },
+    { "x": 625, "y": 535 },
+    { "x": 745, "y": 430 },
+    { "x": 815, "y": 285 },
+    { "x": 965, "y": 240 },
+    { "x": 1125, "y": 325 },
+    { "x": 1220, "y": 470 },
+    { "x": 1350, "y": 500 },
+    { "x": 1475, "y": 500 }
+  ],
+  "pedestals": [
+    { "id": "ped_1", "name": "西峽點將台", "hint": "俯瞰入口彎道，適合近戰猛將搶先攔截", "pos": { "x": 240, "y": 435 } },
+    { "id": "ped_2", "name": "南崖點將台", "hint": "覆蓋南段長直道，適合神射或雷法輸出", "pos": { "x": 545, "y": 635 } },
+    { "id": "ped_3", "name": "中軍點將台", "hint": "S 彎核心黃金位，能同時覆蓋上下兩段古道", "pos": { "x": 605, "y": 395 } },
+    { "id": "ped_4", "name": "北嶺點將台", "hint": "制高點，極適合黃忠或諸葛亮長程覆蓋", "pos": { "x": 925, "y": 145 } },
+    { "id": "ped_5", "name": "東淵點將台", "hint": "鎖定東彎轉角，補刀漏網輕騎", "pos": { "x": 985, "y": 395 } },
+    { "id": "ped_6", "name": "雄關點將台", "hint": "關城前最後防線，重將把守", "pos": { "x": 1245, "y": 345 } }
+  ],
+  "allowedHeroIds": ["guan_yu", "huang_zhong", "zhuge_liang"],
+  "waves": [
+    {
+      "id": 1,
+      "title": "黃巾先鋒",
+      "announcement": "敵軍步卒湧入古道！",
+      "clearBonus": 50,
+      "groups": [
+        { "enemyId": "yt_infantry", "count": 7, "interval": 1.15, "startDelay": 0.4 }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "重盾壓境",
+      "announcement": "高護甲盾兵開路，建議配合破甲與雷法！",
+      "clearBonus": 60,
+      "groups": [
+        { "enemyId": "yt_shield", "count": 3, "interval": 2.2, "startDelay": 0.3 },
+        { "enemyId": "yt_infantry", "count": 8, "interval": 0.95, "startDelay": 1.2 }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "疾風輕騎",
+      "announcement": "黃巾騎兵高速突襲，小心漏兵！",
+      "clearBonus": 70,
+      "groups": [
+        { "enemyId": "yt_cavalry", "count": 6, "interval": 1.25, "startDelay": 0.4 },
+        { "enemyId": "yt_infantry", "count": 6, "interval": 0.9, "startDelay": 4.0 }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "力士狂潮",
+      "announcement": "巨斧力士與盾兵協同推進！",
+      "clearBonus": 80,
+      "groups": [
+        { "enemyId": "yt_elite", "count": 4, "interval": 2.1, "startDelay": 0.4 },
+        { "enemyId": "yt_shield", "count": 4, "interval": 1.9, "startDelay": 2.5 }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "地公降臨",
+      "announcement": "首領【張寶】親率妖兵殺到！",
+      "clearBonus": 100,
+      "groups": [
+        { "enemyId": "yt_shield", "count": 4, "interval": 1.6, "startDelay": 0.3 },
+        { "enemyId": "boss_zhangbao", "count": 1, "interval": 1.0, "startDelay": 3.5 },
+        { "enemyId": "yt_infantry", "count": 8, "interval": 0.85, "startDelay": 4.5 }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "鐵騎連營",
+      "announcement": "大批輕騎與力士交替衝鋒！",
+      "clearBonus": 110,
+      "groups": [
+        { "enemyId": "yt_cavalry", "count": 10, "interval": 0.95, "startDelay": 0.3 },
+        { "enemyId": "yt_elite", "count": 5, "interval": 1.8, "startDelay": 4.2 }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "黃天蔽日",
+      "announcement": "主力精銳傾巢而出，準備施放無雙技！",
+      "clearBonus": 130,
+      "groups": [
+        { "enemyId": "yt_shield", "count": 6, "interval": 1.4, "startDelay": 0.3 },
+        { "enemyId": "yt_elite", "count": 6, "interval": 1.6, "startDelay": 2.2 },
+        { "enemyId": "yt_cavalry", "count": 8, "interval": 0.9, "startDelay": 6.0 }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "蒼天已死・終戰",
+      "announcement": "最終首領【天公將軍・張角】御駕親征！",
+      "clearBonus": 200,
+      "groups": [
+        { "enemyId": "yt_elite", "count": 5, "interval": 1.5, "startDelay": 0.3 },
+        { "enemyId": "boss_zhangjiao", "count": 1, "interval": 1.0, "startDelay": 3.0 },
+        { "enemyId": "yt_cavalry", "count": 8, "interval": 0.95, "startDelay": 5.5 },
+        { "enemyId": "yt_shield", "count": 5, "interval": 1.5, "startDelay": 7.0 }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "id": "guan_yu",
+  "name": "關羽",
+  "title": "武聖",
+  "faction": "shu",
+  "rarity": "UR",
+  "archetypeId": "polearm",
+  "roleTag": "近戰重劈・範圍破甲",
+  "styleTag": "長柄",
+  "basicSkillId": "guanyu_slash",
+  "ultimateSkillId": "guanyu_ult_dragon",
+  "stats": {
+    "maxHp": 1600,
+    "attack": 66,
+    "attackSpeed": 1.15,
+    "range": 175,
+    "critChance": 0.22,
+    "critMultiplier": 1.8,
+    "armorPen": 0.15,
+    "deployCost": 0,
+    "upgradeCosts": [
+      120,
+      210
+    ]
+  },
+  "visual": {
+    "renderer": "cutout",
+    "atlasPath": "assets/characters/guan_yu_cutout.json",
+    "spritesheetAtlasPath": "assets/spritesheets/guan_yu_atlas.json",
+    "scale": 1.08,
+    "accentColor": "#10b981",
+    "parts": {},
+    "tierWeaponTints": [
+      "#ffffff",
+      "#6ee7b7",
+      "#fef08a"
+    ]
+  },
+  "audio": {
+    "attackSfx": "clash",
+    "ultimateSfx": "explosion",
+    "deploySfx": "horn"
+  }
+}

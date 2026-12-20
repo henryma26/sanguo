@@ -1,0 +1,405 @@
+import { AudioManager } from '../audio/AudioManager';
+import { ResourceManager } from '../core/ResourceManager';
+import { loadGameDataBundle, type GameDataBundle } from '../data/registry';
+import { BattleStageView } from '../render/BattleStageView';
+import { TowerDefenseSimulation } from '../simulation/TowerDefenseSimulation';
+import type { SimulationSnapshot } from '../simulation/types';
+
+export class GameApp {
+  private readonly root: HTMLElement;
+  private readonly data: GameDataBundle;
+  private readonly resources = new ResourceManager();
+  private readonly audio = new AudioManager();
+  private readonly sim: TowerDefenseSimulation;
+  private stageView!: BattleStageView;
+
+  private goldEl!: HTMLElement;
+  private livesPlaqueEl!: HTMLElement;
+  private livesEl!: HTMLElement;
+  private waveEl!: HTMLElement;
+  private bossBarWrapEl!: HTMLElement;
+  private bossNameEl!: HTMLElement;
+  private bossHpTxtEl!: HTMLElement;
+  private bossHpFillEl!: HTMLElement;
+  private bannerEl!: HTMLElement;
+  private popoverEl!: HTMLElement;
+  private waveBtnEl!: HTMLButtonElement;
+  private heroDockEl!: HTMLElement;
+  private speedBtnEl!: HTMLButtonElement;
+  private bgmBtnEl!: HTMLButtonElement;
+  private pauseBtnEl!: HTMLButtonElement;
+  private backendBtnEl!: HTMLButtonElement;
+  private overlayEl!: HTMLElement;
+  private modalEl!: HTMLElement;
+
+  private backendMode: 'cutout' | 'spritesheet' = 'cutout';
+  private lastPopoverKey = '';
+  private lastDockKey = '';
+  private lastResultKey = '';
+  private lastFrameMs = 0;
+
+  constructor(root: HTMLElement) {
+    this.root = root;
+    this.data = loadGameDataBundle();
+    this.sim = new TowerDefenseSimulation(this.data.defaultStage, this.data);
+  }
+
+  public async mount(): Promise<void> {
+    this.mountDom();
+    this.audio.setBgmTrack(this.sim.stage.bgmPath, 0.42);
+
+    this.sim.events.on('sfx', ({ id, volume }) => {
+      this.audio.playSfx(id, volume ?? 1);
+    });
+    this.sim.events.on('snapshot', (snap) => {
+      this.syncUi(snap);
+    });
+
+    const host = this.root.querySelector<HTMLElement>('#pixi-host')!;
+    this.stageView = new BattleStageView(host, this.sim, this.resources);
+    await this.stageView.init();
+
+    this.bindEvents();
+    this.syncUi(this.sim.getSnapshot());
+    this.startLoop();
+  }
+
+  private mountDom(): void {
+    this.root.innerHTML = `
+      <div class="td-shell">
+        <div id="pixi-host"></div>
+
+        <header class="top-hud">
+          <div class="hud-group">
+            <div class="plaque gold">💰 軍費 <span id="hud-gold">260</span></div>
+            <div class="plaque" id="hud-lives-plaque">🏯 防線 <span id="hud-lives">10 / 10</span></div>
+            <div class="plaque">⚔ 波次 <span id="hud-wave">0 / 8</span></div>
+          </div>
+
+          <div class="stage-title-pill">🐉 ${this.sim.stage.name}・資料驅動 v4</div>
+
+          <div class="hud-group">
+            <button class="hud-btn active" id="btn-backend" title="切換渲染後端：分件骨骼 vs 逐幀精靈表">🦴 分件骨骼</button>
+            <button class="hud-btn" id="btn-speed">1×</button>
+            <button class="hud-btn active" id="btn-bgm" title="背景音樂 (usualfight.mp3)">🎵</button>
+            <button class="hud-btn" id="btn-pause">⏸</button>
+            <button class="hud-btn" id="btn-restart" title="重新開始">🔄</button>
+            <a class="hud-link" href="./workbench.html" title="開啟內部角色工廠與 Hit Frame 工具台">🛠 工作台</a>
+          </div>
+        </header>
+
+        <div class="boss-bar-wrap hidden" id="boss-bar">
+          <div class="boss-bar-head">
+            <span id="boss-name">👹 Boss</span>
+            <span id="boss-hp-txt">0 / 0</span>
+          </div>
+          <div class="boss-bar-track"><div class="boss-bar-fill" id="boss-hp-fill" style="width:100%"></div></div>
+        </div>
+
+        <div class="banner hidden" id="hud-banner"></div>
+        <div class="popover hidden" id="hud-popover"></div>
+
+        <footer class="bottom-dock">
+          <button class="wave-btn" id="btn-wave">⚔ 開始第 1 波</button>
+          <div class="hero-dock" id="hero-dock">
+            <span class="dock-hint">⚔ 點擊發光點將台部署名將（關羽免費首發）！</span>
+          </div>
+        </footer>
+
+        <div class="overlay hidden" id="result-overlay">
+          <div class="modal" id="result-modal"></div>
+        </div>
+      </div>
+    `;
+
+    this.goldEl = this.root.querySelector('#hud-gold')!;
+    this.livesPlaqueEl = this.root.querySelector('#hud-lives-plaque')!;
+    this.livesEl = this.root.querySelector('#hud-lives')!;
+    this.waveEl = this.root.querySelector('#hud-wave')!;
+    this.bossBarWrapEl = this.root.querySelector('#boss-bar')!;
+    this.bossNameEl = this.root.querySelector('#boss-name')!;
+    this.bossHpTxtEl = this.root.querySelector('#boss-hp-txt')!;
+    this.bossHpFillEl = this.root.querySelector('#boss-hp-fill')!;
+    this.bannerEl = this.root.querySelector('#hud-banner')!;
+    this.popoverEl = this.root.querySelector('#hud-popover')!;
+    this.waveBtnEl = this.root.querySelector('#btn-wave')!;
+    this.heroDockEl = this.root.querySelector('#hero-dock')!;
+    this.speedBtnEl = this.root.querySelector('#btn-speed')!;
+    this.bgmBtnEl = this.root.querySelector('#btn-bgm')!;
+    this.pauseBtnEl = this.root.querySelector('#btn-pause')!;
+    this.backendBtnEl = this.root.querySelector('#btn-backend')!;
+    this.overlayEl = this.root.querySelector('#result-overlay')!;
+    this.modalEl = this.root.querySelector('#result-modal')!;
+  }
+
+  private bindEvents(): void {
+    const unlockAudio = (ev?: Event) => {
+      if (ev?.target instanceof Element && ev.target.closest('#btn-bgm')) return;
+      if (!this.audio.bgmEnabled) return;
+      this.audio.unlockAndPlayBgm();
+      if (this.audio.isBgmPlaying()) {
+        window.removeEventListener('pointerdown', unlockAudio);
+        window.removeEventListener('click', unlockAudio);
+        window.removeEventListener('keydown', unlockAudio);
+      }
+    };
+    window.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('click', unlockAudio, { passive: true });
+    window.addEventListener('keydown', unlockAudio);
+
+    this.waveBtnEl.addEventListener('click', () => this.sim.callNextWave());
+    this.speedBtnEl.addEventListener('click', () => this.sim.toggleSpeed());
+    this.pauseBtnEl.addEventListener('click', () => this.sim.togglePause());
+    this.root.querySelector('#btn-restart')?.addEventListener('click', () => {
+      this.lastResultKey = '';
+      this.sim.reset();
+    });
+    this.bgmBtnEl.addEventListener('click', () => {
+      const on = this.audio.toggleBgm();
+      this.bgmBtnEl.classList.toggle('active', on);
+      this.bgmBtnEl.textContent = on ? '🎵' : '🔇';
+    });
+    this.backendBtnEl.addEventListener('click', () => {
+      this.backendMode = this.backendMode === 'cutout' ? 'spritesheet' : 'cutout';
+      this.stageView.setRendererBackend(this.backendMode);
+      this.backendBtnEl.textContent = this.backendMode === 'cutout' ? '🦴 分件骨骼' : '🎞 精靈圖表';
+      this.sim.showBanner(
+        this.backendMode === 'cutout'
+          ? '已切換為 CutoutRigRenderer（資料驅動分件骨骼＋職業母版）'
+          : '已切換為 SpriteSheetRenderer（直接載入逐幀圖集 *_atlas.json）',
+        2.5
+      );
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === ' ') {
+        e.preventDefault();
+        this.sim.callNextWave();
+      } else if (['1', '2', '3'].includes(e.key)) {
+        const heroes = Array.from(this.sim.heroes.values());
+        const target = heroes[Number(e.key) - 1];
+        if (target) this.sim.castUltimate(target.characterId);
+      } else if (e.key === 'Escape') {
+        this.sim.selectPedestal(null);
+      }
+    });
+  }
+
+  private syncUi(snap: SimulationSnapshot): void {
+    this.goldEl.textContent = String(snap.gold);
+    this.livesEl.textContent = `${snap.lives} / ${snap.maxLives}`;
+    this.livesPlaqueEl.className = snap.lives <= 3 ? 'plaque danger' : 'plaque';
+    this.waveEl.textContent = `${Math.max(0, snap.waveIndex + 1)} / ${snap.totalWaves}`;
+
+    this.speedBtnEl.textContent = `${snap.speedMultiplier}×`;
+    this.speedBtnEl.classList.toggle('active', snap.speedMultiplier > 1);
+    this.pauseBtnEl.textContent = snap.status === 'paused' ? '▶' : '⏸';
+    this.pauseBtnEl.classList.toggle('active', snap.status === 'paused');
+
+    if (snap.activeBoss) {
+      this.bossBarWrapEl.classList.remove('hidden');
+      this.bossNameEl.textContent = `👹 ${snap.activeBoss.name}`;
+      this.bossHpTxtEl.textContent = `${snap.activeBoss.hp} / ${snap.activeBoss.maxHp}`;
+      this.bossHpFillEl.style.width = `${Math.max(0, Math.min(100, (snap.activeBoss.hp / snap.activeBoss.maxHp) * 100))}%`;
+    } else {
+      this.bossBarWrapEl.classList.add('hidden');
+    }
+
+    if (snap.bannerText && !snap.activeBoss) {
+      this.bannerEl.textContent = snap.bannerText;
+      this.bannerEl.classList.remove('hidden');
+    } else {
+      this.bannerEl.classList.add('hidden');
+    }
+
+    if (snap.waveIndex < 0) {
+      this.waveBtnEl.textContent = '⚔ 開始第 1 波';
+      this.waveBtnEl.disabled = false;
+    } else if (snap.waveIndex >= snap.totalWaves - 1) {
+      this.waveBtnEl.textContent = '🔥 最終波激戰';
+      this.waveBtnEl.disabled = true;
+    } else if (snap.canCallWaveEarly) {
+      const b = snap.earlyCallBonus > 0 ? ` +${snap.earlyCallBonus}金` : '';
+      this.waveBtnEl.textContent = `⚡ 提前第 ${snap.waveIndex + 2} 波${b} (${snap.nextWaveCountdown}s)`;
+      this.waveBtnEl.disabled = false;
+    } else {
+      this.waveBtnEl.textContent = `⚔ 第 ${snap.waveIndex + 1} 波進行中`;
+      this.waveBtnEl.disabled = true;
+    }
+
+    this.renderPopover(snap);
+    this.renderDock(snap);
+    this.renderResult(snap);
+  }
+
+  private renderPopover(snap: SimulationSnapshot): void {
+    const pedId = snap.selectedPedestalId;
+    if (!pedId) {
+      this.popoverEl.classList.add('hidden');
+      this.lastPopoverKey = '';
+      return;
+    }
+
+    const ped = this.sim.stage.pedestals.find((p) => p.id === pedId);
+    if (!ped) return;
+    const hero = this.sim.heroes.get(pedId) ?? null;
+    const key = [
+      pedId,
+      hero ? `${hero.characterId}:${hero.level}:${Math.ceil(hero.ultimateCooldown)}:${hero.kills}` : 'empty',
+      snap.gold,
+      snap.status,
+    ].join('|');
+    if (key === this.lastPopoverKey) return;
+    this.lastPopoverKey = key;
+    this.popoverEl.classList.remove('hidden');
+
+    if (!hero) {
+      this.popoverEl.innerHTML = `
+        <div class="pop-head">
+          <div>
+            <div class="pop-title">⚔ 【${ped.name}】點將出陣（軍費：💰${snap.gold}）</div>
+            <div class="pop-sub">${ped.hint}</div>
+          </div>
+          <button class="pop-close" id="pop-x">×</button>
+        </div>
+        <div class="hero-grid">
+          ${this.sim.stage.allowedHeroIds
+            .map((cid) => {
+              const def = this.data.characters.get(cid)!;
+              const basic = this.data.skills.get(def.basicSkillId)!;
+              const ult = this.data.skills.get(def.ultimateSkillId)!;
+              const deployed = this.sim.isHeroDeployed(cid);
+              const canBuy = !deployed && snap.gold >= def.stats.deployCost;
+              return `
+                <button class="hero-card" style="--accent:${def.visual.accentColor}" data-deploy="${cid}" ${canBuy ? '' : 'disabled'}>
+                  <div class="hero-card-name" style="color:${def.visual.accentColor}">${def.name}・${def.title} <small>[${def.rarity}]</small></div>
+                  <div class="hero-card-meta">${deployed ? '✓ 已鎮守' : def.stats.deployCost === 0 ? '🎁 免費首發' : `💰 ${def.stats.deployCost}`} ｜ 射程 ${def.stats.range}</div>
+                  <div class="hero-card-desc">
+                    <div>母版：${def.archetypeId}（${def.roleTag}）</div>
+                    <div>普攻：${basic.icon}${basic.name}</div>
+                    <div>無雙：${ult.icon}${ult.name}</div>
+                  </div>
+                </button>
+              `;
+            })
+            .join('')}
+        </div>
+      `;
+      this.popoverEl.querySelector('#pop-x')?.addEventListener('click', () => this.sim.selectPedestal(null));
+      this.popoverEl.querySelectorAll<HTMLButtonElement>('[data-deploy]').forEach((b) => {
+        b.addEventListener('click', () => this.sim.deployHero(pedId, b.dataset.deploy!));
+      });
+    } else {
+      const def = hero.def;
+      const basic = this.data.skills.get(def.basicSkillId)!;
+      const ult = this.data.skills.get(def.ultimateSkillId)!;
+      const nextCost = hero.level < 3 ? def.stats.upgradeCosts[hero.level - 1] : null;
+      const refund = Math.round(hero.totalSpent * 0.8);
+
+      this.popoverEl.innerHTML = `
+        <div class="pop-head">
+          <div>
+            <div class="pop-title" style="color:${def.visual.accentColor}">${def.name}・${def.title} ${'★'.repeat(hero.level)} Lv.${hero.level}/3</div>
+            <div class="pop-sub">坐鎮【${ped.name}】｜攻擊 ${this.sim.getHeroEffectiveAttack(hero)} ｜射程 ${this.sim.getHeroEffectiveRange(hero)} ｜斬敵 ${hero.kills}</div>
+          </div>
+          <button class="pop-close" id="pop-x">×</button>
+        </div>
+        <div class="hero-card-desc">
+          <div><strong>${basic.icon} ${basic.name}：</strong>${basic.description}</div>
+          <div style="margin-top:4px;"><strong>${ult.icon} ${ult.name}：</strong>${ult.description}</div>
+        </div>
+        <div class="pop-actions">
+          <button class="act-btn" id="btn-pop-ult" ${hero.ultimateCooldown <= 0 && snap.status === 'playing' ? '' : 'disabled'}>
+            ${hero.ultimateCooldown > 0 ? `⏳ 冷卻 ${Math.ceil(hero.ultimateCooldown)}s` : `${ult.icon} 施放【${ult.name}】`}
+          </button>
+          ${
+            nextCost !== null
+              ? `<button class="act-btn gold" id="btn-pop-upg" ${snap.gold >= nextCost ? '' : 'disabled'}>⬆ 進階 Lv.${hero.level + 1} (💰${nextCost})</button>`
+              : `<button class="act-btn gold" disabled>★ 已達滿級</button>`
+          }
+          <button class="act-btn danger" id="btn-pop-recall">↩ 調離 (+${refund})</button>
+        </div>
+      `;
+      this.popoverEl.querySelector('#pop-x')?.addEventListener('click', () => this.sim.selectPedestal(null));
+      this.popoverEl.querySelector('#btn-pop-ult')?.addEventListener('click', () => {
+        this.sim.castUltimate(hero.characterId);
+        this.sim.selectPedestal(null);
+      });
+      this.popoverEl.querySelector('#btn-pop-upg')?.addEventListener('click', () => this.sim.upgradeHero(pedId));
+      this.popoverEl.querySelector('#btn-pop-recall')?.addEventListener('click', () => this.sim.recallHero(pedId));
+    }
+  }
+
+  private renderDock(snap: SimulationSnapshot): void {
+    const key =
+      snap.heroes.map((h) => `${h.characterId}:${h.level}:${Math.ceil(h.ultimateCooldown)}:${h.kills}`).join('|') +
+      `|${snap.status}`;
+    if (key === this.lastDockKey) return;
+    this.lastDockKey = key;
+
+    if (snap.heroes.length === 0) {
+      this.heroDockEl.innerHTML = `<span class="dock-hint">⚔ 點擊地圖石台部署關羽（免費）、黃忠、諸葛亮！</span>`;
+      return;
+    }
+
+    this.heroDockEl.innerHTML = snap.heroes
+      .map((h, i) => {
+        const ready = h.ultimateCooldown <= 0 && snap.status === 'playing';
+        return `
+          <div class="dock-hero-pill" style="border-color:${ready ? h.accentColor : 'rgba(255,255,255,0.18)'}">
+            <span style="font-size:12.5px;font-weight:900;color:${h.accentColor}">${h.name} ${'★'.repeat(h.level)}</span>
+            <span style="font-size:11px;color:#a8a29e">斬 ${h.kills}</span>
+            <button class="ult-btn" data-ult="${h.characterId}" ${ready ? '' : 'disabled'}>
+              ${h.ultimateCooldown > 0 ? `${Math.ceil(h.ultimateCooldown)}s` : `${h.ultimateIcon} 無雙[${i + 1}]`}
+            </button>
+          </div>
+        `;
+      })
+      .join('');
+
+    this.heroDockEl.querySelectorAll<HTMLButtonElement>('[data-ult]').forEach((b) => {
+      b.addEventListener('click', () => this.sim.castUltimate(b.dataset.ult!));
+    });
+  }
+
+  private renderResult(snap: SimulationSnapshot): void {
+    if (snap.status !== 'victory' && snap.status !== 'defeat') {
+      this.overlayEl.classList.add('hidden');
+      this.lastResultKey = '';
+      return;
+    }
+    const key = `${snap.status}:${snap.lives}:${snap.kills}`;
+    if (key === this.lastResultKey) return;
+    this.lastResultKey = key;
+    this.overlayEl.classList.remove('hidden');
+
+    const win = snap.status === 'victory';
+    this.modalEl.innerHTML = `
+      <div style="font-size:12px;font-weight:900;color:${win ? '#4ade80' : '#f87171'}">${snap.stageName}</div>
+      <h2>${win ? '🏆 蜀漢名將守關大捷！' : '💔 防線告破'}</h2>
+      <div style="font-size:26px;color:#facc15;letter-spacing:6px;">${win ? '★'.repeat(snap.stars) + '☆'.repeat(3 - snap.stars) : '☆☆☆'}</div>
+      <div class="stats-row">
+        <div class="stat-box"><div class="v">${snap.lives}/${snap.maxLives}</div><div class="l">剩餘防線</div></div>
+        <div class="stat-box"><div class="v">${snap.kills}</div><div class="l">殲滅敵軍</div></div>
+        <div class="stat-box"><div class="v">${Math.max(0, snap.waveIndex + 1)}/${snap.totalWaves}</div><div class="l">抵禦波次</div></div>
+      </div>
+      <button class="act-btn gold" id="btn-retry" style="width:100%;">⚔ 再戰一次</button>
+    `;
+    this.modalEl.querySelector('#btn-retry')?.addEventListener('click', () => {
+      this.lastResultKey = '';
+      this.sim.reset();
+    });
+  }
+
+  private startLoop(): void {
+    const tick = (nowMs: number) => {
+      if (!this.lastFrameMs) this.lastFrameMs = nowMs;
+      const dt = Math.min(0.05, (nowMs - this.lastFrameMs) / 1000);
+      this.lastFrameMs = nowMs;
+      this.sim.update(dt);
+      this.stageView.renderFrame(dt);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+}

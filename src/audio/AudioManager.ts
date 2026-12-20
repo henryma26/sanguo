@@ -1,0 +1,297 @@
+export type SfxId = 'clash' | 'arrow' | 'thunder' | 'explosion' | 'horn' | 'drum' | 'victory' | 'upgrade' | 'hit';
+
+/**
+ * Commercial Web Audio Manager:
+ * - Streaming compressed MP3/OGG BGM playback with browser autoplay unlock & smooth loop
+ * - Lazy AudioBuffer caching for external SFX files + zero-latency procedural Web Audio fallback
+ * - Automatic pitch & volume micro-randomization to eliminate ear fatigue during dense TD waves
+ */
+export class AudioManager {
+  private ctx: AudioContext | null = null;
+  private bufferCache = new Map<string, AudioBuffer>();
+  private bgmAudio: HTMLAudioElement | null = null;
+  private bgmUrl: string | null = null;
+
+  public bgmEnabled = true;
+  public sfxEnabled = true;
+  public bgmVolume = 0.42;
+  public sfxVolume = 0.85;
+
+  private resolveAssetUrl(path: string): string {
+    if (/^(https?:|data:|blob:)/.test(path)) return path;
+    const base = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './';
+    const cleanBase = base.endsWith('/') ? base : `${base}/`;
+    const cleanPath = path.startsWith('/') ? path.slice(1) : path;
+    return `${cleanBase}${cleanPath}`;
+  }
+
+  private ensureContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
+    if (!this.ctx) {
+      const AudioCtx =
+        window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return null;
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  }
+
+  public setBgmTrack(path: string, volume = 0.42): void {
+    const resolved = this.resolveAssetUrl(path);
+    this.bgmVolume = volume;
+    if (this.bgmUrl === resolved && this.bgmAudio) {
+      this.bgmAudio.volume = volume;
+      return;
+    }
+    if (this.bgmAudio) {
+      this.bgmAudio.pause();
+      this.bgmAudio.src = '';
+    }
+    this.bgmUrl = resolved;
+    const audio = new Audio(resolved);
+    audio.loop = true;
+    audio.preload = 'auto';
+    audio.volume = volume;
+    this.bgmAudio = audio;
+  }
+
+  public unlockAndPlayBgm(): void {
+    this.ensureContext();
+    if (!this.bgmEnabled || !this.bgmAudio) return;
+    this.bgmAudio.volume = this.bgmVolume;
+    if (!this.bgmAudio.paused) return;
+    const p = this.bgmAudio.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch(() => {
+        // Autoplay policy blocked; next user gesture will unlock cleanly
+      });
+    }
+  }
+
+  public isBgmPlaying(): boolean {
+    return Boolean(this.bgmAudio && !this.bgmAudio.paused);
+  }
+
+  public toggleBgm(): boolean {
+    this.bgmEnabled = !this.bgmEnabled;
+    if (!this.bgmAudio) return this.bgmEnabled;
+    if (this.bgmEnabled) {
+      this.unlockAndPlayBgm();
+    } else {
+      this.bgmAudio.pause();
+    }
+    return this.bgmEnabled;
+  }
+
+  public async preloadSfxBuffer(id: string, path: string): Promise<void> {
+    if (this.bufferCache.has(id)) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const res = await fetch(this.resolveAssetUrl(path));
+    if (!res.ok) return;
+    const ab = await res.arrayBuffer();
+    const decoded = await ctx.decodeAudioData(ab);
+    this.bufferCache.set(id, decoded);
+  }
+
+  public playSfx(id: SfxId | string, volumeScale = 1): void {
+    if (!this.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    const pitchJitter = 0.92 + Math.random() * 0.16;
+    const volJitter = (0.9 + Math.random() * 0.2) * this.sfxVolume * volumeScale;
+
+    const cached = this.bufferCache.get(id);
+    if (cached) {
+      const src = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      src.buffer = cached;
+      src.playbackRate.value = pitchJitter;
+      gain.gain.value = volJitter;
+      src.connect(gain);
+      gain.connect(ctx.destination);
+      src.start();
+      return;
+    }
+
+    const now = ctx.currentTime;
+    switch (id) {
+      case 'arrow':
+        this.synthArrow(ctx, now, pitchJitter, volJitter);
+        break;
+      case 'thunder':
+        this.synthThunder(ctx, now, pitchJitter, volJitter);
+        break;
+      case 'explosion':
+        this.synthExplosion(ctx, now, volJitter);
+        break;
+      case 'horn':
+        this.synthHorn(ctx, now, volJitter);
+        break;
+      case 'drum':
+        this.synthDrum(ctx, now, pitchJitter, volJitter);
+        break;
+      case 'upgrade':
+        this.synthChime(ctx, now, [523.25, 659.25, 783.99, 1046.5], volJitter);
+        break;
+      case 'victory':
+        this.synthChime(ctx, now, [293.66, 369.99, 440.0, 587.33, 739.99], volJitter * 1.15);
+        break;
+      case 'hit':
+        this.synthHit(ctx, now, pitchJitter, volJitter);
+        break;
+      case 'clash':
+      default:
+        this.synthClash(ctx, now, pitchJitter, volJitter);
+        break;
+    }
+  }
+
+  private synthClash(ctx: AudioContext, now: number, pitch: number, vol: number): void {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(940 * pitch, now);
+    osc.frequency.exponentialRampToValueAtTime(320 * pitch, now + 0.065);
+    gain.gain.setValueAtTime(0.055 * vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.075);
+  }
+
+  private synthHit(ctx: AudioContext, now: number, pitch: number, vol: number): void {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(240 * pitch, now);
+    osc.frequency.exponentialRampToValueAtTime(75, now + 0.08);
+    gain.gain.setValueAtTime(0.09 * vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.09);
+  }
+
+  private synthArrow(ctx: AudioContext, now: number, pitch: number, vol: number): void {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(920 * pitch, now);
+    osc.frequency.exponentialRampToValueAtTime(310 * pitch, now + 0.075);
+    gain.gain.setValueAtTime(0.065 * vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.085);
+  }
+
+  private synthExplosion(ctx: AudioContext, now: number, vol: number): void {
+    const dur = 0.34;
+    const len = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.5);
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(620, now);
+    filter.frequency.exponentialRampToValueAtTime(110, now + dur);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.22 * vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start(now);
+  }
+
+  private synthThunder(ctx: AudioContext, now: number, pitch: number, vol: number): void {
+    this.synthExplosion(ctx, now, vol * 0.85);
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(1260 * pitch, now);
+    osc.frequency.exponentialRampToValueAtTime(150, now + 0.24);
+    gain.gain.setValueAtTime(0.11 * vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.28);
+  }
+
+  private synthHorn(ctx: AudioContext, now: number, vol: number): void {
+    [293.66, 369.99, 440.0].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+      osc.type = 'sawtooth';
+      filter.type = 'lowpass';
+      filter.frequency.value = 960;
+      const t0 = now + idx * 0.055;
+      osc.frequency.setValueAtTime(freq, t0);
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.linearRampToValueAtTime(0.08 * vol, t0 + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.38);
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.4);
+    });
+  }
+
+  private synthDrum(ctx: AudioContext, now: number, pitch: number, vol: number): void {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(125 * pitch, now);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 0.22);
+    gain.gain.setValueAtTime(0.24 * vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.26);
+  }
+
+  private synthChime(ctx: AudioContext, now: number, freqs: number[], vol: number): void {
+    freqs.forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      const t0 = now + idx * 0.08;
+      osc.frequency.setValueAtTime(f, t0);
+      gain.gain.setValueAtTime(0.11 * vol, t0);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.42);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.44);
+    });
+  }
+
+  public dispose(): void {
+    if (this.bgmAudio) {
+      this.bgmAudio.pause();
+      this.bgmAudio.src = '';
+      this.bgmAudio = null;
+    }
+    this.bufferCache.clear();
+    if (this.ctx) {
+      this.ctx.close().catch(() => {});
+      this.ctx = null;
+    }
+  }
+}
