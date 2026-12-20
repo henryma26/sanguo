@@ -16,10 +16,91 @@ export class SoundEngine {
   private bgmTimer: number | null = null;
   private stepIdx = 0;
 
+  private customBattleAudio: HTMLAudioElement | null = null;
+  private customBattleBlobUrl: string | null = null;
+  private bgmVolume = 0.42;
+
   // D Major Pentatonic scale frequencies across 3 octaves (D3..D5)
   private readonly PENTA_WORLD = [293.66, 329.63, 369.99, 440.0, 493.88, 587.33, 659.25, 739.99];
   private readonly WORLD_MELODY = [0, 3, 4, 5, 4, 3, 2, 1, 0, 2, 3, 5, 6, 5, 4, 3];
   private readonly BATTLE_MELODY = [0, 0, 3, 4, 5, 4, 3, 2, 3, 5, 6, 5, 4, 3, 2, 0];
+
+  /** Configure a custom looping MP3 BGM track from a base64 payload (decoded to Blob URL for reliable mobile/Safari playback) */
+  public setBattleBgmBase64(base64: string, volume = 0.42): void {
+    if (typeof window === 'undefined' || !base64) return;
+    this.bgmVolume = volume;
+    this.cleanupCustomAudio();
+    let src = `data:audio/mpeg;base64,${base64}`;
+    try {
+      const binary = window.atob(base64);
+      const len = binary.length;
+      const bytes = new Uint8Array(len);
+      for (let i = 0; i < len; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      const blob = new Blob([bytes], { type: 'audio/mpeg' });
+      this.customBattleBlobUrl = URL.createObjectURL(blob);
+      src = this.customBattleBlobUrl;
+    } catch {
+      // Fallback to data URI if Blob/URL is unavailable
+    }
+    this.attachCustomBattleAudio(src);
+  }
+
+  /** Configure a custom looping MP3 BGM track from a URL/path */
+  public setBattleBgmUrl(url: string, volume = 0.42): void {
+    if (typeof window === 'undefined' || !url) return;
+    this.bgmVolume = volume;
+    this.cleanupCustomAudio();
+    this.attachCustomBattleAudio(url);
+  }
+
+  private attachCustomBattleAudio(src: string): void {
+    const audio = new Audio(src);
+    audio.loop = true;
+    audio.preload = 'auto';
+    audio.volume = this.bgmVolume;
+    this.customBattleAudio = audio;
+    if (this.bgmMode === 'battle' && this.bgmEnabled && !this.muted) {
+      this.tryPlayCustomBattleBgm();
+    }
+  }
+
+  private cleanupCustomAudio(): void {
+    if (this.customBattleAudio) {
+      this.customBattleAudio.pause();
+      this.customBattleAudio.src = '';
+      this.customBattleAudio = null;
+    }
+    if (this.customBattleBlobUrl) {
+      try {
+        URL.revokeObjectURL(this.customBattleBlobUrl);
+      } catch {
+        // ignore
+      }
+      this.customBattleBlobUrl = null;
+    }
+  }
+
+  private tryPlayCustomBattleBgm(): void {
+    const audio = this.customBattleAudio;
+    if (!audio || !this.bgmEnabled || this.muted || this.bgmMode !== 'battle') return;
+    audio.volume = this.bgmVolume;
+    if (!audio.paused) return;
+    const p = audio.play();
+    if (p && typeof p.catch === 'function') {
+      p.catch(() => {
+        // Blocked until next user gesture; unlock listener will retry automatically
+      });
+    }
+  }
+
+  public isBattleBgmPlaying(): boolean {
+    if (this.customBattleAudio && this.bgmMode === 'battle') {
+      return !this.customBattleAudio.paused && this.customBattleAudio.currentTime >= 0;
+    }
+    return this.ctx?.state === 'running' && this.bgmTimer !== null;
+  }
 
   private ensureCtx(): AudioContext | null {
     if (this.muted) return null;
@@ -38,30 +119,64 @@ export class SoundEngine {
   public unlockAndStartBgm(mode: BgmMode): void {
     this.setBgmMode(mode);
     this.ensureCtx();
+    if (mode === 'battle' && this.customBattleAudio && this.bgmEnabled && !this.muted) {
+      this.tryPlayCustomBattleBgm();
+    }
   }
 
   public setBgmMode(mode: BgmMode): void {
-    if (this.bgmMode === mode && this.bgmTimer !== null) return;
+    const sameMode = this.bgmMode === mode;
     this.bgmMode = mode;
-    this.stepIdx = 0;
+    if (!sameMode) {
+      this.stepIdx = 0;
+    }
+    if (this.customBattleAudio) {
+      if (mode === 'battle' && this.bgmEnabled && !this.muted) {
+        if (this.bgmTimer !== null) {
+          window.clearInterval(this.bgmTimer);
+          this.bgmTimer = null;
+        }
+        this.tryPlayCustomBattleBgm();
+        return;
+      } else {
+        this.customBattleAudio.pause();
+      }
+    }
+    if (sameMode && this.bgmTimer !== null) return;
     this.restartBgmScheduler();
   }
 
   public setBattleIntense(intense: boolean): void {
     if (this.battleIntense === intense) return;
     this.battleIntense = intense;
-    if (this.bgmMode === 'battle') {
+    if (this.bgmMode === 'battle' && !this.customBattleAudio) {
       this.restartBgmScheduler();
     }
   }
 
   public toggleMute(): boolean {
     this.muted = !this.muted;
+    if (this.customBattleAudio) {
+      if (this.muted) {
+        this.customBattleAudio.pause();
+      } else if (this.bgmEnabled && this.bgmMode === 'battle') {
+        this.tryPlayCustomBattleBgm();
+      }
+    }
     return this.muted;
   }
 
   public toggleBgm(): boolean {
     this.bgmEnabled = !this.bgmEnabled;
+    if (this.customBattleAudio && this.bgmMode === 'battle') {
+      if (this.bgmEnabled && !this.muted) {
+        this.ensureCtx();
+        this.tryPlayCustomBattleBgm();
+      } else {
+        this.customBattleAudio.pause();
+      }
+      return this.bgmEnabled;
+    }
     if (this.bgmEnabled) {
       this.restartBgmScheduler();
     } else if (this.bgmTimer !== null) {
@@ -78,6 +193,10 @@ export class SoundEngine {
       this.bgmTimer = null;
     }
     if (this.bgmMode === 'none' || !this.bgmEnabled) return;
+    if (this.bgmMode === 'battle' && this.customBattleAudio) {
+      this.tryPlayCustomBattleBgm();
+      return;
+    }
 
     const intervalMs =
       this.bgmMode === 'world' ? 460 : this.battleIntense ? 205 : 255;

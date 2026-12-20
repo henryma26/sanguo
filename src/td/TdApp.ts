@@ -1,5 +1,6 @@
 import { SoundEngine } from '../engine/audio';
 import { ENEMY_SPAWN_POS, STAGE1_HERO_PEDESTALS, TD_HERO_LIST, TD_HEROES } from './data';
+import { STAGE1_BATTLE_BGM_BASE64 } from './stageBgm';
 import { StylishAtlas } from './StylishAtlas';
 import { STYLISH_SPRITES } from './stylishSprites';
 import { TdEngine } from './TdEngine';
@@ -39,6 +40,8 @@ export class ThreeKingdomsTdApp {
 
   constructor(root: HTMLElement) {
     this.root = root;
+    this.sound.setBattleBgmBase64(STAGE1_BATTLE_BGM_BASE64, 0.42);
+    this.sound.setBgmMode('battle');
     this.mountDom();
     this.engine = new TdEngine(this.sound, (snap) => this.syncUi(snap));
     this.renderer = new TdRenderer(this.canvasEl, this.atlas);
@@ -121,11 +124,19 @@ export class ThreeKingdomsTdApp {
   }
 
   private bindEvents(): void {
-    const unlockOnce = () => {
+    const tryUnlockBgm = (ev?: Event) => {
+      if (ev?.target instanceof Element && ev.target.closest('#btn-td-bgm')) return;
+      if (!this.sound.bgmEnabled) return;
       this.sound.unlockAndStartBgm('battle');
-      window.removeEventListener('pointerdown', unlockOnce);
+      if (this.sound.isBattleBgmPlaying()) {
+        window.removeEventListener('pointerdown', tryUnlockBgm);
+        window.removeEventListener('click', tryUnlockBgm);
+        window.removeEventListener('keydown', tryUnlockBgm);
+      }
     };
-    window.addEventListener('pointerdown', unlockOnce, { passive: true });
+    window.addEventListener('pointerdown', tryUnlockBgm, { passive: true });
+    window.addEventListener('click', tryUnlockBgm, { passive: true });
+    window.addEventListener('keydown', tryUnlockBgm);
 
     this.root.querySelector('#btn-route-wei')?.addEventListener('click', () => {
       this.engine.showBanner('曹魏路線（曹操・夏侯惇・張遼・郭嘉）將於你確認本關風格後擴展！', 3.5);
