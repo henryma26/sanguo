@@ -20,6 +20,7 @@ export class EnemyPixiView {
   private readonly hitFilter = new ColorMatrixFilter();
 
   private boundArchetypeId = '';
+  private boundFrameKey = '';
 
   constructor(private readonly atlas: LoadedCutoutAtlas | null) {
     this.hitFilter.brightness(2.8, false);
@@ -31,21 +32,31 @@ export class EnemyPixiView {
     this.view.position.set(e.pos.x, e.pos.y);
     this.view.zIndex = Math.round(e.pos.y);
 
-    // Bind sprite texture from atlas once per enemy
-    if (this.boundArchetypeId !== e.archetypeId && this.atlas) {
-      this.boundArchetypeId = e.archetypeId;
-      const tex = this.atlas.frames.get(e.archetypeId);
-      const piv = this.atlas.pivots.get(e.archetypeId) ?? { x: 0.5, y: 0.94 };
-      if (tex) {
-        this.sprite.texture = tex;
-        this.sprite.anchor.set(piv.x, piv.y);
-      }
-    }
-
     const isCav = e.def.weapon === 'cavalry';
     const isBoss = e.def.isBoss;
     const baseScale = (isBoss ? 0.52 : isCav ? 0.48 : 0.46) * e.def.scale;
     const phase = e.walkPhase;
+    // Sync 4-frame cycle speed cleanly to world movement speed (no gliding, no manic flicker)
+    const stridePhase = phase * (isCav ? 2.6 : 2.3);
+    const normCycle = (((stridePhase / (Math.PI * 2)) % 1) + 1) % 1;
+    const frameIdx = Math.floor(normCycle * 4);
+
+    // Bind sprite texture from multi-frame atlas (falls back to single-frame key cleanly)
+    if (this.atlas && (e.alive || this.boundArchetypeId !== e.archetypeId)) {
+      const candidateKey = `${e.archetypeId}_${frameIdx}`;
+      const frameKey = this.atlas.frames.has(candidateKey) ? candidateKey : e.archetypeId;
+      if (this.boundFrameKey !== frameKey) {
+        this.boundArchetypeId = e.archetypeId;
+        this.boundFrameKey = frameKey;
+        const tex = this.atlas.frames.get(frameKey);
+        const piv = this.atlas.pivots.get(frameKey) ?? { x: 0.5, y: 0.94 };
+        if (tex) {
+          this.sprite.texture = tex;
+          this.sprite.anchor.set(piv.x, piv.y);
+        }
+      }
+    }
+
     const deathProgress = e.alive ? 0 : Math.min(1, 1 - e.deathTimer / DEATH_DURATION);
 
     // Death staging: topple with accelerating fall -> landing squash -> settle -> only then fade
@@ -55,14 +66,14 @@ export class EnemyPixiView {
     const alpha = e.alive ? 1 : 1 - fadeT;
     const landBounce = Math.sin(landT * Math.PI);
 
-    // Energetic 60 FPS stride bounce, squash & stretch, and forward run lean
-    const sinP = e.alive ? Math.sin(phase) : 0;
+    // Subtle grounded weight transfer complementing the true 4-frame leg stride
+    const sinP = e.alive ? Math.sin(stridePhase) : 0;
     const absSin = Math.abs(sinP);
-    const hopY = e.alive ? absSin * (isCav ? 6.2 : 4.6) : 0;
-    const squashX = e.alive ? 1 + (0.5 - absSin) * 0.08 : 1 + landBounce * 0.16;
-    const squashY = e.alive ? 1 + (absSin - 0.5) * 0.09 : 1 - landBounce * 0.2;
+    const hopY = e.alive ? absSin * (isCav ? 2.8 : 1.4) : 0;
+    const squashX = e.alive ? 1 + (0.5 - absSin) * 0.028 : 1 + landBounce * 0.16;
+    const squashY = e.alive ? 1 + (absSin - 0.5) * 0.032 : 1 - landBounce * 0.2;
     const runTilt = e.alive
-      ? (isCav ? Math.sin(phase * 1.15) * 0.13 : sinP * 0.095) + (e.hitFlash > 0.01 ? -0.18 : 0.045)
+      ? (isCav ? sinP * 0.045 : sinP * 0.024) + (e.hitFlash > 0.01 ? -0.18 : 0.02)
       : fallT * fallT * 1.52;
 
     this.spriteWrap.alpha = alpha;

@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
-Extracts all 6 hand-painted Yellow Turban enemy sprites from the 3x2 sheet
-using border flood-fill + clean interior pocket removal, packs them into
-`public/assets/enemies/yellow_turban_enemies.png` + `.json`, and saves the
-upgraded layout-locked AAA canyon map to `public/assets/maps/stage1_twilight_canyon.webp`.
+Extracts 4-frame hand-painted walk/gallop cycles for all 6 Yellow Turban enemies
+from their 4x1 horizontal animation strips using 2D connected-component clustering
+(so diagonally overlapping spear tips, axe heads, horse tails, and floating magic
+wisps are NEVER clipped across vertical cuts!), packs all 24 frames into
+`public/assets/enemies/yellow_turban_enemies.png` + `yellow_turban_enemies.json`.
 """
 
 import collections
@@ -12,12 +13,17 @@ import os
 from PIL import Image
 
 ARTIFACT_DIR = "/home/antigravity/.gemini/jetski/brain/v1/default/jetski_remote_agents_3p_devbox/4a34928b-17d3-4a99-a978-0d45db00cf9b"
-ENEMY_SHEET = os.path.join(ARTIFACT_DIR, "ur_enemies_yellow_turban_1797823522234.jpg")
-AAA_MAP = os.path.join(ARTIFACT_DIR, "map_twilight_aaa_unified_1797823523144.jpg")
-
 OUT_ENEMY_DIR = os.path.join("public", "assets", "enemies")
-OUT_MAP_PATH = os.path.join("public", "assets", "maps", "stage1_twilight_canyon.webp")
 os.makedirs(OUT_ENEMY_DIR, exist_ok=True)
+
+WALK_SHEETS = [
+    ("yt_infantry", "walk4_yt_infantry_1797871312617.jpg", 124, True),
+    ("yt_shield", "walk4_yt_shield_1797871311262.jpg", 130, True),
+    ("yt_cavalry", "walk4_yt_cavalry_1797871324735.jpg", 140, True),
+    ("yt_elite", "walk4_yt_elite_1797871322912.jpg", 136, True),
+    ("boss_zhangbao", "walk4_boss_zhangbao_1797871316034.jpg", 152, False),
+    ("boss_zhangjiao", "walk4_boss_zhangjiao_1797871325445.jpg", 158, False),
+]
 
 
 def remove_white_bg_clean(im_rgb: Image.Image, thresh: int = 236, clear_interior_pockets: bool = True) -> Image.Image:
@@ -58,7 +64,6 @@ def remove_white_bg_clean(im_rgb: Image.Image, thresh: int = 236, clear_interior
             if bg[y][x]:
                 pix[x, y] = (0, 0, 0, 0)
 
-    # Clear pure-white enclosed gaps (e.g. between legs, under spear arms, between horse legs)
     if clear_interior_pockets:
         for y in range(h):
             for x in range(w):
@@ -66,7 +71,6 @@ def remove_white_bg_clean(im_rgb: Image.Image, thresh: int = 236, clear_interior
                 if a > 0 and r >= 246 and g >= 246 and b >= 246 and (max(r, g, b) - min(r, g, b)) <= 8:
                     pix[x, y] = (0, 0, 0, 0)
 
-    # Softly de-fringe bright white anti-aliased edge pixels touching transparency
     for _pass in range(2):
         to_fade = []
         for y in range(1, h - 1):
@@ -94,59 +98,146 @@ def remove_white_bg_clean(im_rgb: Image.Image, thresh: int = 236, clear_interior
     return rgba
 
 
-def trim_alpha(im: Image.Image, pad: int = 2) -> Image.Image:
-    bbox = im.getbbox()
-    if not bbox:
-        return im
-    x0, y0, x1, y1 = bbox
-    return im.crop((max(0, x0 - pad), max(0, y0 - pad), min(im.width, x1 + pad), min(im.height, y1 + pad)))
+def extract_frames_by_connected_components(rgba: Image.Image, expected: int = 4) -> list[Image.Image]:
+    """
+    Find all 2D connected components, identify the 4 main character bodies,
+    assign detached wisps/particles (area >= 40 px) to their nearest body centroid
+    using horizontal center distance, and crop each frame cleanly with ZERO overlap!
+    """
+    w, h = rgba.size
+    pix = rgba.load()
+    visited = [[False] * w for _ in range(h)]
+    comps = []
+
+    for y in range(h):
+        for x in range(w):
+            if pix[x, y][3] > 20 and not visited[y][x]:
+                pts = []
+                q = collections.deque([(x, y)])
+                visited[y][x] = True
+                minx = maxx = x
+                miny = maxy = y
+                sumx = 0.0
+                while q:
+                    cx, cy = q.popleft()
+                    pts.append((cx, cy))
+                    sumx += cx
+                    if cx < minx:
+                        minx = cx
+                    if cx > maxx:
+                        maxx = cx
+                    if cy < miny:
+                        miny = cy
+                    if cy > maxy:
+                        maxy = cy
+                    for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+                        if 0 <= nx < w and 0 <= ny < h and not visited[ny][nx] and pix[nx, ny][3] > 20:
+                            visited[ny][nx] = True
+                            q.append((nx, ny))
+                if len(pts) >= 40:
+                    comps.append({
+                        "pts": pts,
+                        "area": len(pts),
+                        "cx": sumx / len(pts),
+                        "bbox": (minx, miny, maxx, maxy),
+                    })
+
+    # The 4 largest connected components are the 4 character bodies
+    comps.sort(key=lambda c: c["area"], reverse=True)
+    if len(comps) < expected:
+        raise RuntimeError(f"Expected at least {expected} components, found {len(comps)}")
+
+    bodies = sorted(comps[:expected], key=lambda c: c["cx"])
+    groups = [[b] for b in bodies]
+    body_centers = [b["cx"] for b in bodies]
+
+    # Attach any smaller detached wisps/aura pieces to the nearest character body
+    for extra in comps[expected:]:
+        best_idx = min(range(expected), key=lambda i: abs(extra["cx"] - body_centers[i]))
+        groups[best_idx].append(extra)
+
+    frames = []
+    for grp in groups:
+        minx = min(c["bbox"][0] for c in grp)
+        miny = min(c["bbox"][1] for c in grp)
+        maxx = max(c["bbox"][2] for c in grp)
+        maxy = max(c["bbox"][3] for c in grp)
+        pad = 2
+        fw = maxx - minx + 1 + pad * 2
+        fh = maxy - miny + 1 + pad * 2
+        out = Image.new("RGBA", (fw, fh), (0, 0, 0, 0))
+        opix = out.load()
+        for c in grp:
+            for cx, cy in c["pts"]:
+                opix[cx - minx + pad, cy - miny + pad] = pix[cx, cy]
+        frames.append(out)
+    return frames
 
 
-def fit_height(im: Image.Image, target_h: int) -> Image.Image:
-    scale = target_h / max(1, im.height)
-    return im.resize((max(1, int(round(im.width * scale))), target_h), Image.Resampling.LANCZOS)
+def compute_foot_pivot_x(im: Image.Image) -> float:
+    """Compute normalized X anchor from the lower 30% (legs/boots) center of mass."""
+    alpha = im.getchannel("A")
+    w, h = im.size
+    y0 = int(h * 0.68)
+    total = 0.0
+    xs = 0.0
+    pix = alpha.load()
+    for y in range(y0, h):
+        for x in range(w):
+            a = pix[x, y]
+            if a > 32:
+                total += a
+                xs += x * a
+    if total < 1:
+        return 0.5
+    return round(max(0.28, min(0.72, (xs / total) / max(1, w))), 3)
 
 
 def main():
-    # 1. Save upgraded AAA canyon map (1600x900 crisp WebP)
-    map_im = Image.open(AAA_MAP).convert("RGB").resize((1600, 900), Image.Resampling.LANCZOS)
-    map_im.save(OUT_MAP_PATH, "WEBP", quality=86)
-    print(f"Saved AAA map {OUT_MAP_PATH} ({os.path.getsize(OUT_MAP_PATH)//1024} KB)")
+    rows_data = []
+    pad = 8
 
-    # 2. Extract all 6 hand-painted enemies from 3x2 grid
-    sheet = Image.open(ENEMY_SHEET).convert("RGB")
-    sw, sh = sheet.size
-    cw, ch = sw // 3, sh // 2
+    for eid, filename, target_h, clear_pockets in WALK_SHEETS:
+        src = os.path.join(ARTIFACT_DIR, filename)
+        sheet_rgb = Image.open(src).convert("RGB")
+        cleaned_strip = remove_white_bg_clean(sheet_rgb, thresh=236, clear_interior_pockets=clear_pockets)
+        raw_frames = extract_frames_by_connected_components(cleaned_strip, expected=4)
 
-    layout = [
-        ("yt_infantry", (0, 0, cw, ch), 124, (0.42, 0.94), True),
-        ("yt_shield", (cw, 0, cw * 2, ch), 130, (0.48, 0.94), True),
-        ("yt_cavalry", (cw * 2, 0, sw, ch), 144, (0.50, 0.94), True),
-        ("yt_elite", (0, ch, cw, sh), 138, (0.44, 0.94), True),
-        ("boss_zhangbao", (cw, ch, cw * 2, sh), 152, (0.50, 0.94), False),
-        ("boss_zhangjiao", (cw * 2, ch, sw, sh), 158, (0.52, 0.94), False),
-    ]
+        heights = sorted(im.height for im in raw_frames)
+        ref_h = (heights[1] + heights[2]) / 2.0
+        scale = target_h / max(1.0, ref_h)
 
-    extracted = []
-    for eid, box, target_h, pivot, clear_pockets in layout:
-        cell = sheet.crop(box)
-        clean = trim_alpha(remove_white_bg_clean(cell, thresh=236, clear_interior_pockets=clear_pockets))
-        resized = fit_height(clean, target_h)
-        extracted.append((eid, resized, pivot))
+        row_frames = []
+        for idx, im in enumerate(raw_frames):
+            nw = max(1, int(round(im.width * scale)))
+            nh = max(1, int(round(im.height * scale)))
+            resized = im.resize((nw, nh), Image.Resampling.LANCZOS)
+            px = compute_foot_pivot_x(resized)
+            row_frames.append((f"{eid}_{idx}", resized, (px, 0.94)))
+        rows_data.append((eid, row_frames))
+        print(f"Extracted {eid}: 4 clean frames ({', '.join(f'{im.width}x{im.height}' for _, im, _ in row_frames)})")
 
-    pad = 10
-    total_w = sum(im.width + pad for _, im, _ in extracted) + pad
-    max_h = max(im.height for _, im, _ in extracted) + pad * 2
-    atlas = Image.new("RGBA", (total_w, max_h), (0, 0, 0, 0))
+    row_widths = [sum(im.width + pad for _, im, _ in rframes) + pad for _, rframes in rows_data]
+    row_heights = [max(im.height for _, im, _ in rframes) + pad for _, rframes in rows_data]
+    total_w = max(row_widths)
+    total_h = sum(row_heights) + pad
+
+    atlas = Image.new("RGBA", (total_w, total_h), (0, 0, 0, 0))
     frames = {}
-    x = pad
-    for eid, im, pivot in extracted:
-        atlas.paste(im, (x, pad), im)
-        frames[eid] = {
-            "frame": {"x": x, "y": pad, "w": im.width, "h": im.height},
-            "pivot": {"x": pivot[0], "y": pivot[1]},
-        }
-        x += im.width + pad
+    y = pad
+    for (eid, rframes), rh in zip(rows_data, row_heights):
+        x = pad
+        for idx, (fname, im, pivot) in enumerate(rframes):
+            atlas.paste(im, (x, y), im)
+            entry = {
+                "frame": {"x": x, "y": y, "w": im.width, "h": im.height},
+                "pivot": {"x": pivot[0], "y": pivot[1]},
+            }
+            frames[fname] = entry
+            if idx == 0:
+                frames[eid] = entry
+            x += im.width + pad
+        y += rh
 
     png_path = os.path.join(OUT_ENEMY_DIR, "yellow_turban_enemies.png")
     json_path = os.path.join(OUT_ENEMY_DIR, "yellow_turban_enemies.json")
@@ -156,6 +247,7 @@ def main():
             "image": "yellow_turban_enemies.png",
             "size": {"w": atlas.width, "h": atlas.height},
             "scale": 1,
+            "walkFrames": 4,
         },
         "frames": frames,
     }
