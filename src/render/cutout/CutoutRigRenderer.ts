@@ -187,8 +187,9 @@ export class CutoutRigRenderer implements ICharacterRenderer {
     const accentHex = parseInt(this.characterDef.visual.accentColor.replace('#', ''), 16);
     const tierBoost = renderState.level; // 1, 2, or 3
 
-    // Soft contact shadow directly under planted boots (0,0)
-    this.auraGfx.ellipse(0, 2, 24, 8.5).fill({ color: 0x050308, alpha: 0.56 });
+    // Soft double-layer grounded AO shadow directly under planted boots (0,0)
+    this.auraGfx.ellipse(0, 2.5, 29, 10.5).fill({ color: 0x050308, alpha: 0.32 });
+    this.auraGfx.ellipse(0, 2, 21, 7.5).fill({ color: 0x040206, alpha: 0.6 });
 
     // Ambient hero-class UR prestige aura
     const archId = this.archetypeDef.id;

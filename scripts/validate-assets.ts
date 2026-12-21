@@ -99,6 +99,7 @@ function main(): void {
     enemyIds.add(parsed.id);
     ok(`enemy "${parsed.id}" (HP=${parsed.hp})`);
   }
+  validateAtlas('assets/enemies/yellow_turban_enemies.json', 'yellow_turban_enemies');
 
   console.log('\n=== Validating Characters & Texture Atlases ===');
   const charDir = path.join(ROOT, 'src/data/characters');

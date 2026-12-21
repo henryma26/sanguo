@@ -153,7 +153,7 @@ export class GameApp {
             <div class="plaque">⚔ 波次 <span id="hud-wave">0 / 8</span></div>
           </div>
 
-          <div class="stage-title-pill">🐉 ${this.sim.stage.name}・UR 無雙 v4.3</div>
+          <div class="stage-title-pill">🐉 ${this.sim.stage.name}・AAA 統一版 v4.4</div>
 
           <div class="hud-group">
             <button class="hud-btn active" id="btn-backend" title="切換渲染後端：分件骨骼 vs 逐幀精靈表">🦴 分件骨骼</button>

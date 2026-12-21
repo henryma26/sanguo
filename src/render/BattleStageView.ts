@@ -53,6 +53,7 @@ export class BattleStageView {
   private readonly embers: EmberParticle[] = [];
 
   private pedestalTextures: [Texture, Texture, Texture] | null = null;
+  private enemyAtlas: import('../core/ResourceManager').LoadedCutoutAtlas | null = null;
   private gateBadgeText: Text | null = null;
 
   private worldScale = 1;
@@ -114,15 +115,17 @@ export class BattleStageView {
     this.pedestalLayer.addChild(this.pedestalGfx);
     this.app.stage.addChild(this.worldContainer);
 
-    // Stage-scoped Lazy Loading: map + Lv.1..3 painted pedestals + allowed stage heroes' cutout atlases
+    // Stage-scoped Lazy Loading: map + Lv.1..3 pedestals + stage enemy atlas + allowed heroes' cutout atlases
     const mapPromise = this.resources.acquireTexture(this.sim.stage.mapTexturePath);
     const ped1Promise = this.resources.acquireTexture('assets/ui/pedestal_lv1.webp');
     const ped2Promise = this.resources.acquireTexture('assets/ui/pedestal_lv2.webp');
     const ped3Promise = this.resources.acquireTexture('assets/ui/pedestal_lv3.webp');
+    const enemyAtlasPromise = this.resources.acquireCutoutAtlas('assets/enemies/yellow_turban_enemies.json');
     this.preloadedKeys.push(
       'tex:assets/ui/pedestal_lv1.webp',
       'tex:assets/ui/pedestal_lv2.webp',
-      'tex:assets/ui/pedestal_lv3.webp'
+      'tex:assets/ui/pedestal_lv3.webp',
+      'cutout:assets/enemies/yellow_turban_enemies.json'
     );
 
     const heroPreloads = this.sim.stage.allowedHeroIds.map(async (cid) => {
@@ -132,16 +135,18 @@ export class BattleStageView {
       this.preloadedKeys.push(`cutout:${def.visual.atlasPath}`);
     });
 
-    const [mapTex, p1, p2, p3] = await Promise.all([
+    const [mapTex, p1, p2, p3, enemyAtlas] = await Promise.all([
       mapPromise,
       ped1Promise,
       ped2Promise,
       ped3Promise,
+      enemyAtlasPromise,
       ...heroPreloads,
     ]);
     if (this.disposed) return;
 
     this.pedestalTextures = [p1, p2, p3];
+    this.enemyAtlas = enemyAtlas;
 
     const mapSprite = new Sprite(mapTex);
     mapSprite.width = this.sim.stage.worldWidth;
@@ -442,7 +447,7 @@ export class BattleStageView {
       aliveIds.add(enemy.id);
       let ev = this.enemyViews.get(enemy.id);
       if (!ev) {
-        ev = new EnemyPixiView();
+        ev = new EnemyPixiView(this.enemyAtlas);
         this.enemyViews.set(enemy.id, ev);
         this.actorLayer.addChild(ev.view);
       }
