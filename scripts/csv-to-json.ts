@@ -92,6 +92,7 @@ function main(): void {
         renderer: row.renderer || 'cutout',
         atlasPath: row.atlasPath,
         spritesheetAtlasPath: row.spritesheetAtlasPath || undefined,
+        portraitPath: row.portraitPath || undefined,
         scale: Number(row.scale || 1),
         accentColor: row.accentColor,
         parts: existingParts,

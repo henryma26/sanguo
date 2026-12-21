@@ -13,22 +13,23 @@
     "maxHp": 1600,
     "attack": 66,
     "attackSpeed": 1.15,
-    "range": 175,
+    "range": 148,
     "critChance": 0.22,
     "critMultiplier": 1.8,
     "armorPen": 0.15,
     "deployCost": 0,
     "upgradeCosts": [
-      120,
-      210
+      115,
+      185
     ]
   },
   "visual": {
     "renderer": "cutout",
     "atlasPath": "assets/characters/guan_yu_cutout.json",
     "spritesheetAtlasPath": "assets/spritesheets/guan_yu_atlas.json",
-    "scale": 1.08,
-    "accentColor": "#10b981",
+    "portraitPath": "assets/ui/portrait_guanyu.webp",
+    "scale": 0.78,
+    "accentColor": "#22c55e",
     "parts": {},
     "tierWeaponTints": [
       "#ffffff",

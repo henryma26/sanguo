@@ -1,296 +1,394 @@
 #!/usr/bin/env python3
 """
-Generates crisp, bold-ink (#0c0910), 2x supersampled cel-shaded transparent PNG
-Cutout Texture Atlases + JSON descriptors for the Three Kingdoms TD heroes:
+Studio-grade 3x supersampled cel-shaded Cutout Texture Atlas generator for:
   - guan_yu_cutout.png / guan_yu_cutout.json
   - huang_zhong_cutout.png / huang_zhong_cutout.json
   - zhuge_liang_cutout.png / zhuge_liang_cutout.json
 
-Design rules (matching user-approved visual direction):
-  - Compact 3-head Kingdom-Rush TD proportions
-  - Bold #0c0910 ink contours, vivid cel highlights & dark shading
-  - Helmets & caps raised cleanly above eyebrows & fierce eyes
-  - Guan Yu's crimson face fully visible with lowered slim beard
+Uses true linear/radial gradient shading, metallic specular highlights,
+GaussianBlur luminous weapon auras, and crisp bold #0c0910 ink outlines
+matching the approved Kingdom-Rush / Three Kingdoms TD art style.
 """
 
 import json
+import math
 import os
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 OUT_DIR = os.path.join("public", "assets", "characters")
 os.makedirs(OUT_DIR, exist_ok=True)
 
+S = 3  # 3x supersampling for razor-sharp anti-aliased ink & gradients
 INK = (12, 9, 16, 255)
 WHITE = (255, 255, 255, 255)
-GOLD = (245, 190, 62, 255)
-GOLD_HI = (254, 240, 138, 255)
-GOLD_SH = (168, 112, 24, 255)
-STEEL = (203, 213, 225, 255)
-STEEL_HI = (248, 250, 252, 255)
-STEEL_SH = (100, 116, 139, 255)
 
 
-def make_hi_canvas(w: int, h: int):
-    img = Image.new("RGBA", (w * 2, h * 2), (0, 0, 0, 0))
-    return img, ImageDraw.Draw(img)
+def px(v: float) -> int:
+    return int(round(v * S))
 
 
-def finish_part(img: Image.Image) -> Image.Image:
-    return img.resize((img.width // 2, img.height // 2), Image.Resampling.LANCZOS)
+def new_layer(w: int, h: int) -> Image.Image:
+    return Image.new("RGBA", (w * S, h * S), (0, 0, 0, 0))
 
 
-def draw_legs(boot_col, trim_col, robe_col):
-    img, d = make_hi_canvas(54, 40)
-    # Two planted armored boots + lower skirt hem
-    # Left boot
-    d.rounded_rectangle([14, 34, 42, 74], radius=10, fill=boot_col, outline=INK, width=5)
-    d.rounded_rectangle([12, 58, 48, 76], radius=8, fill=boot_col, outline=INK, width=5)
-    d.rectangle([16, 46, 40, 54], fill=trim_col, outline=INK, width=3)
-    # Right boot
-    d.rounded_rectangle([62, 34, 90, 74], radius=10, fill=boot_col, outline=INK, width=5)
-    d.rounded_rectangle([60, 58, 98, 76], radius=8, fill=boot_col, outline=INK, width=5)
-    d.rectangle([64, 46, 88, 54], fill=trim_col, outline=INK, width=3)
-    # Waist skirt plates over thighs
-    d.polygon([(16, 12), (92, 12), (98, 44), (10, 44)], fill=robe_col, outline=INK, width=5)
-    d.polygon([(46, 12), (62, 12), (66, 48), (42, 48)], fill=trim_col, outline=INK, width=4)
-    return finish_part(img)
+def downscale(img: Image.Image) -> Image.Image:
+    return img.resize((img.width // S, img.height // S), Image.Resampling.LANCZOS)
 
 
-def draw_cape(main_col, shade_col, edge_col):
-    img, d = make_hi_canvas(56, 72)
-    pts = [(66, 10), (96, 22), (82, 132), (24, 136), (10, 96), (34, 24)]
-    d.polygon(pts, fill=main_col, outline=INK, width=6)
-    d.polygon([(52, 22), (76, 30), (62, 122), (34, 118)], fill=shade_col)
-    d.line([(24, 134), (82, 130)], fill=edge_col, width=7)
-    return finish_part(img)
+def make_vgrad(w: int, h: int, top_rgba, bot_rgba) -> Image.Image:
+    """Create a smooth vertical RGBA gradient image."""
+    grad = Image.new("RGBA", (1, h))
+    gpx = grad.load()
+    for y in range(h):
+        t = y / max(1, h - 1)
+        gpx[0, y] = tuple(int(top_rgba[c] + (bot_rgba[c] - top_rgba[c]) * t) for c in range(4))
+    return grad.resize((w, h), Image.Resampling.BILINEAR)
 
 
-def draw_torso(armor_col, armor_hi, sash_col, belt_col, style="warrior"):
-    img, d = make_hi_canvas(64, 58)
+def fill_grad_shape(base: Image.Image, draw_mask_fn, top_rgba, bot_rgba, outline=INK, width=2.2):
+    """Fill an arbitrary shape with a vertical gradient and crisp dark ink contour."""
+    mask = Image.new("L", base.size, 0)
+    md = ImageDraw.Draw(mask)
+    draw_mask_fn(md)
+    grad = make_vgrad(base.width, base.height, top_rgba, bot_rgba)
+    shaped = Image.new("RGBA", base.size, (0, 0, 0, 0))
+    shaped.paste(grad, (0, 0), mask)
+    base.alpha_composite(shaped)
+    if outline and width > 0:
+        od = ImageDraw.Draw(base)
+        draw_mask_fn(od, outline=outline, width=px(width))
+
+
+def add_glow(base: Image.Image, draw_glow_fn, color_rgba, blur_radius=6.0):
+    """Add soft luminous aura bloom behind/over weapons & magic elements."""
+    glow = Image.new("RGBA", base.size, (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    draw_glow_fn(gd, color_rgba)
+    glow = glow.filter(ImageFilter.GaussianBlur(radius=blur_radius * S))
+    base.alpha_composite(glow)
+
+
+def draw_shaded_legs(boot_top, boot_bot, skirt_top, skirt_bot, trim_top, trim_bot):
+    w, h = 48, 34
+    img = new_layer(w, h)
+    # Left & right planted armored boots
+    for bx in (9, 27):
+        def boot_fn(d, bx=bx, outline=None, width=0):
+            d.rounded_rectangle([px(bx), px(14), px(bx + 12), px(31)], radius=px(4), fill=255 if outline is None else None, outline=outline, width=width)
+        fill_grad_shape(img, boot_fn, boot_top, boot_bot, width=2.0)
+        d = ImageDraw.Draw(img)
+        d.line([(px(bx + 2), px(24)), (px(bx + 10), px(24))], fill=trim_top, width=px(2.0))
+
+    # Tapered armored battle skirt hem
+    def skirt_fn(d, outline=None, width=0):
+        pts = [(px(10), px(4)), (px(38), px(4)), (px(42), px(23)), (px(6), px(23))]
+        d.polygon(pts, fill=255 if outline is None else None, outline=outline, width=width)
+    fill_grad_shape(img, skirt_fn, skirt_top, skirt_bot, width=2.1)
+
+    # Center armored waist tabard with gold trim
+    def tabard_fn(d, outline=None, width=0):
+        pts = [(px(20), px(4)), (px(28), px(4)), (px(30), px(25)), (px(24), px(28)), (px(18), px(25))]
+        d.polygon(pts, fill=255 if outline is None else None, outline=outline, width=width)
+    fill_grad_shape(img, tabard_fn, trim_top, trim_bot, width=1.8)
+    return downscale(img)
+
+
+def draw_shaded_cape(top_col, bot_col, trim_col):
+    w, h = 54, 68
+    img = new_layer(w, h)
+
+    def cape_fn(d, outline=None, width=0):
+        pts = [(px(34), px(6)), (px(48), px(12)), (px(42), px(61)), (px(12), px(63)), (px(6), px(42)), (px(18), px(14))]
+        d.polygon(pts, fill=255 if outline is None else None, outline=outline, width=width)
+
+    fill_grad_shape(img, cape_fn, top_col, bot_col, width=2.2)
+    d = ImageDraw.Draw(img)
+    # Soft fold shadow & gold hem
+    d.line([(px(26), px(14)), (px(18), px(58))], fill=(10, 6, 12, 95), width=px(2.5))
+    d.line([(px(13), px(60)), (px(41), px(58))], fill=trim_col, width=px(2.6))
+    return downscale(img)
+
+
+def draw_shaded_torso(armor_top, armor_bot, plate_top, plate_bot, sash_col, gold_top, gold_bot, style="warrior"):
+    w, h = 58, 52
+    img = new_layer(w, h)
     if style == "strategist":
-        # Scholarly white/gold crane robe with wide collar
-        d.polygon([(20, 14), (108, 14), (118, 104), (10, 104)], fill=armor_col, outline=INK, width=6)
-        # Diagonal robe lapel
-        d.line([(36, 14), (86, 84)], fill=INK, width=6)
-        d.line([(90, 14), (58, 60)], fill=INK, width=6)
-        d.line([(42, 18), (82, 76)], fill=sash_col, width=8)
-        # Gold waist belt + jade pendant
-        d.rounded_rectangle([18, 76, 110, 96], radius=6, fill=belt_col, outline=INK, width=5)
-        d.ellipse([54, 78, 74, 98], fill=armor_hi, outline=INK, width=4)
-        # Crane emblem
-        d.ellipse([48, 38, 80, 66], fill=armor_hi, outline=INK, width=4)
+        # Flowing ivory-blue Daoist war cloak with navy-gold outer trim
+        def outer_fn(d, outline=None, width=0):
+            pts = [(px(11), px(8)), (px(47), px(8)), (px(52), px(48)), (px(6), px(48))]
+            d.polygon(pts, fill=255 if outline is None else None, outline=outline, width=width)
+        fill_grad_shape(img, outer_fn, (30, 41, 59, 255), (15, 23, 42, 255), width=2.2)
+
+        def inner_fn(d, outline=None, width=0):
+            pts = [(px(17), px(8)), (px(41), px(8)), (px(44), px(47)), (px(14), px(47))]
+            d.polygon(pts, fill=255 if outline is None else None, outline=outline, width=width)
+        fill_grad_shape(img, inner_fn, armor_top, armor_bot, width=1.8)
+
+        # Glowing cyan Bagua chest orb
+        add_glow(img, lambda gd, c: gd.ellipse([px(21), px(18), px(37), px(34)], fill=c), (56, 189, 248, 170), 3.0)
+        d = ImageDraw.Draw(img)
+        d.line([(px(18), px(10)), (px(34), px(34))], fill=sash_col, width=px(2.4))
+        d.line([(px(40), px(10)), (px(28), px(26))], fill=sash_col, width=px(2.4))
+        d.ellipse([px(23), px(20), px(35), px(32)], fill=(224, 242, 254, 255), outline=INK, width=px(1.6))
+        d.ellipse([px(26), px(23), px(32), px(29)], fill=(56, 189, 248, 255))
+        # Gold silk sash
+        def belt_fn(d, outline=None, width=0):
+            d.rounded_rectangle([px(12), px(36), px(46), px(43)], radius=px(3), fill=255 if outline is None else None, outline=outline, width=width)
+        fill_grad_shape(img, belt_fn, gold_top, gold_bot, width=1.8)
     else:
-        # Armored lamellar breastplate + shoulder pauldrons
-        d.rounded_rectangle([18, 16, 110, 102], radius=22, fill=armor_col, outline=INK, width=6)
-        # Chest highlight plates
-        d.rounded_rectangle([30, 26, 98, 64], radius=12, fill=armor_hi, outline=INK, width=4)
-        d.line([(32, 45), (96, 45)], fill=INK, width=4)
-        # Center dragon/chest medallion
-        d.ellipse([52, 34, 76, 58], fill=GOLD, outline=INK, width=4)
-        d.ellipse([58, 40, 70, 52], fill=GOLD_HI)
-        # Belt & buckle
-        d.rounded_rectangle([16, 74, 112, 96], radius=8, fill=sash_col, outline=INK, width=5)
-        d.rounded_rectangle([50, 72, 78, 98], radius=6, fill=belt_col, outline=INK, width=4)
-        # Pauldron shoulder cap hints
-        d.ellipse([6, 10, 44, 44], fill=GOLD, outline=INK, width=5)
-        d.ellipse([84, 10, 122, 44], fill=GOLD, outline=INK, width=5)
-    return finish_part(img)
+        # Heroic tapered breastplate
+        def body_fn(d, outline=None, width=0):
+            pts = [(px(12), px(10)), (px(46), px(10)), (px(43), px(46)), (px(15), px(46))]
+            d.polygon(pts, fill=255 if outline is None else None, outline=outline, width=width)
+        fill_grad_shape(img, body_fn, armor_top, armor_bot, width=2.2)
+
+        # Sculpted chest plate highlight
+        def chest_fn(d, outline=None, width=0):
+            d.rounded_rectangle([px(17), px(13), px(41), px(31)], radius=px(6), fill=255 if outline is None else None, outline=outline, width=width)
+        fill_grad_shape(img, chest_fn, plate_top, plate_bot, width=1.6)
+
+        # Crimson war sash & golden dragon belt buckle
+        d = ImageDraw.Draw(img)
+        d.rounded_rectangle([px(13), px(33), px(45), px(42)], radius=px(3), fill=sash_col, outline=INK, width=px(1.8))
+        def buckle_fn(d, outline=None, width=0):
+            d.ellipse([px(23), px(32), px(35), px(43)], fill=255 if outline is None else None, outline=outline, width=width)
+        fill_grad_shape(img, buckle_fn, gold_top, gold_bot, width=1.6)
+
+        # Sculpted golden beast pauldrons on both shoulders
+        for sx in (4, 38):
+            def pauldron_fn(d, sx=sx, outline=None, width=0):
+                d.ellipse([px(sx), px(6), px(sx + 16), px(22)], fill=255 if outline is None else None, outline=outline, width=width)
+            fill_grad_shape(img, pauldron_fn, gold_top, gold_bot, width=2.0)
+            d = ImageDraw.Draw(img)
+            d.arc([px(sx + 2), px(8), px(sx + 14), px(18)], start=200, end=340, fill=(255, 255, 235, 210), width=px(1.6))
+
+    return downscale(img)
 
 
-def draw_arm(sleeve_col, cuff_col, skin_col, bracer_col, is_back=False):
-    img, d = make_hi_canvas(40, 46)
-    # Shoulder/upper sleeve
-    d.rounded_rectangle([10, 8, 56, 58], radius=18, fill=sleeve_col, outline=INK, width=5)
-    # Bracer / cuff
-    d.rounded_rectangle([24, 38, 66, 72], radius=12, fill=bracer_col, outline=INK, width=5)
-    d.line([(26, 48), (64, 48)], fill=cuff_col, width=5)
-    # Fist
-    d.ellipse([44, 52, 74, 82], fill=skin_col, outline=INK, width=5)
-    if is_back:
-        # Subtle shading tint for far arm
-        overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
-        img = Image.alpha_composite(img, overlay)
-    return finish_part(img)
+def draw_shaded_arm(sleeve_top, sleeve_bot, bracer_top, bracer_bot, skin_col):
+    w, h = 34, 36
+    img = new_layer(w, h)
+
+    def sleeve_fn(d, outline=None, width=0):
+        d.rounded_rectangle([px(4), px(4), px(22), px(22)], radius=px(7), fill=255 if outline is None else None, outline=outline, width=width)
+    fill_grad_shape(img, sleeve_fn, sleeve_top, sleeve_bot, width=1.9)
+
+    def bracer_fn(d, outline=None, width=0):
+        d.rounded_rectangle([px(11), px(14), px(27), px(28)], radius=px(5), fill=255 if outline is None else None, outline=outline, width=width)
+    fill_grad_shape(img, bracer_fn, bracer_top, bracer_bot, width=1.8)
+
+    d = ImageDraw.Draw(img)
+    d.ellipse([px(19), px(20), px(31), px(32)], fill=skin_col, outline=INK, width=px(1.9))
+    return downscale(img)
 
 
 def draw_guanyu_head():
-    img, d = make_hi_canvas(68, 86)
-    skin = (205, 86, 72, 255)  # Guan Yu's iconic crimson face
-    skin_hi = (232, 118, 102, 255)
-    green = (22, 130, 84, 255)
-    green_hi = (52, 211, 153, 255)
+    w, h = 54, 68
+    img = new_layer(w, h)
+    # Flowing dark beard starting cleanly at lower jaw (face 100% uncovered)
+    def beard_fn(d, outline=None, width=0):
+        pts = [(px(18), px(42)), (px(37), px(42)), (px(34), px(60)), (px(27), px(65)), (px(20), px(60))]
+        d.polygon(pts, fill=255 if outline is None else None, outline=outline, width=width)
+    fill_grad_shape(img, beard_fn, (36, 32, 42, 255), (14, 12, 18, 255), width=2.0)
 
-    # Flowing black long beard starting LOW at jaw (keeps crimson face & mustache clearly visible!)
-    d.polygon([(46, 104), (92, 104), (86, 152), (68, 168), (50, 150)], fill=(20, 18, 24, 255), outline=INK, width=5)
-    d.line([(60, 112), (60, 154)], fill=(58, 54, 68, 255), width=3)
-    d.line([(76, 112), (74, 154)], fill=(58, 54, 68, 255), width=3)
+    # Shaded iconic crimson warrior face
+    def face_fn(d, outline=None, width=0):
+        d.ellipse([px(12), px(19), px(42), px(46)], fill=255 if outline is None else None, outline=outline, width=width)
+    fill_grad_shape(img, face_fn, (228, 108, 90, 255), (186, 66, 54, 255), width=2.1)
 
-    # Round strong jaw / crimson face
-    d.ellipse([30, 44, 108, 116], fill=skin, outline=INK, width=6)
-    d.ellipse([44, 52, 92, 92], fill=skin_hi)
+    # Raised emerald silk war cap + gold headband cleanly ABOVE eyebrows!
+    def cap_fn(d, outline=None, width=0):
+        d.chord([px(10), px(8), px(44), px(34)], start=180, end=360, fill=255 if outline is None else None, outline=outline, width=width)
+    fill_grad_shape(img, cap_fn, (42, 198, 132, 255), (15, 118, 74, 255), width=2.1)
 
-    # Raised green silk war turban & golden crest (HIGH above eyebrows!)
-    d.rounded_rectangle([26, 18, 110, 56], radius=18, fill=green, outline=INK, width=6)
-    d.rounded_rectangle([34, 24, 102, 42], radius=10, fill=green_hi)
-    # Gold brow headband sitting cleanly ABOVE brows (y=46..54)
-    d.rounded_rectangle([28, 44, 108, 56], radius=5, fill=GOLD, outline=INK, width=4)
-    # Top dragon crest
-    d.polygon([(58, 4), (78, 4), (84, 28), (52, 28)], fill=GOLD, outline=INK, width=4)
-    d.ellipse([60, 10, 76, 24], fill=(220, 38, 38, 255), outline=INK, width=3)
-    # Flowing turban ribbons on back
-    d.polygon([(26, 36), (6, 60), (16, 74), (34, 52)], fill=green, outline=INK, width=4)
+    # Gold brow band + crimson plume crest
+    def band_fn(d, outline=None, width=0):
+        d.rounded_rectangle([px(11), px(18), px(43), px(23)], radius=px(2.5), fill=255 if outline is None else None, outline=outline, width=width)
+    fill_grad_shape(img, band_fn, (254, 240, 138, 255), (202, 138, 4, 255), width=1.6)
 
-    # Fierce phoenix eyebrows & eyes (100% uncovered below headband!)
-    d.line([(46, 66), (66, 72)], fill=INK, width=6)
-    d.line([(98, 65), (78, 72)], fill=INK, width=6)
-    # Eyes
-    d.ellipse([48, 74, 64, 86], fill=WHITE, outline=INK, width=3)
-    d.ellipse([78, 74, 94, 86], fill=WHITE, outline=INK, width=3)
-    d.ellipse([54, 76, 62, 84], fill=INK)
-    d.ellipse([84, 76, 92, 84], fill=INK)
-    # Nose & neat mustache
-    d.line([(72, 80), (74, 92)], fill=(138, 42, 34, 255), width=4)
-    d.arc([50, 92, 94, 110], start=195, end=345, fill=(20, 18, 24, 255), width=6)
-    return finish_part(img)
+    def plume_fn(d, outline=None, width=0):
+        pts = [(px(24), px(2)), (px(32), px(4)), (px(35), px(14)), (px(22), px(14))]
+        d.polygon(pts, fill=255 if outline is None else None, outline=outline, width=width)
+    fill_grad_shape(img, plume_fn, (248, 113, 113, 255), (185, 28, 28, 255), width=1.6)
+
+    # Sharp phoenix brows, bright fierce eyes, neat mustache
+    d = ImageDraw.Draw(img)
+    d.line([(px(17), px(27)), (px(25), px(30))], fill=INK, width=px(2.3))
+    d.line([(px(39), px(27)), (px(31), px(30))], fill=INK, width=px(2.3))
+    d.ellipse([px(18), px(30), px(25), px(35)], fill=WHITE, outline=INK, width=px(1.3))
+    d.ellipse([px(31), px(30), px(38), px(35)], fill=WHITE, outline=INK, width=px(1.3))
+    d.ellipse([px(21), px(31), px(24.5), px(34.5)], fill=INK)
+    d.ellipse([px(34), px(31), px(37.5), px(34.5)], fill=INK)
+    d.arc([px(19), px(37), px(36), px(44)], start=195, end=345, fill=(20, 18, 24, 255), width=px(2.3))
+    return downscale(img)
 
 
 def draw_guanyu_weapon():
-    img, d = make_hi_canvas(54, 136)
-    # Long golden/obsidian polearm shaft
-    d.line([(28, 256), (44, 74)], fill=INK, width=14)
-    d.line([(28, 256), (44, 74)], fill=(161, 98, 7, 255), width=8)
-    # Dragon collar hilt
-    d.ellipse([30, 62, 62, 92], fill=GOLD, outline=INK, width=5)
-    # Red tassel
-    d.polygon([(36, 86), (12, 118), (30, 126), (46, 94)], fill=(220, 38, 38, 255), outline=INK, width=4)
-    # Iconic Green Dragon Crescent Blade
-    blade_pts = [(42, 70), (50, 10), (76, 8), (96, 36), (92, 72), (66, 86), (44, 78)]
-    d.polygon(blade_pts, fill=STEEL, outline=INK, width=6)
-    # Razor edge highlight + jade dragon spine
-    d.polygon([(56, 16), (74, 14), (88, 38), (84, 66), (68, 74)], fill=STEEL_HI)
-    d.line([(48, 68), (58, 24)], fill=(16, 185, 129, 255), width=7)
-    # Bottom pommel spike
-    d.polygon([(20, 250), (36, 252), (26, 268)], fill=GOLD, outline=INK, width=4)
-    return finish_part(img)
+    w, h = 60, 118
+    img = new_layer(w, h)
+    # Soft luminous emerald dragon aura around the Crescent Blade!
+    add_glow(
+        img,
+        lambda gd, c: gd.polygon([(px(26), px(48)), (px(30), px(10)), (px(50), px(12)), (px(56), px(34)), (px(44), px(54))], fill=c),
+        (52, 211, 153, 195),
+        blur_radius=5.5,
+    )
+    # Long obsidian/gold polearm shaft
+    d = ImageDraw.Draw(img)
+    d.line([(px(16), px(110)), (px(32), px(46))], fill=INK, width=px(5.2))
+    d.line([(px(16), px(110)), (px(32), px(46))], fill=(180, 120, 28, 255), width=px(2.8))
+    # Red silk tassel
+    d.polygon([(px(26), px(50)), (px(10), px(64)), (px(20), px(68)), (px(32), px(54))], fill=(220, 38, 38, 255), outline=INK, width=px(1.5))
+    # Gold dragon hilt collar
+    def hilt_fn(d2, outline=None, width=0):
+        d2.ellipse([px(24), px(40), px(38), px(54)], fill=255 if outline is None else None, outline=outline, width=width)
+    fill_grad_shape(img, hilt_fn, (254, 240, 138, 255), (180, 114, 14, 255), width=1.8)
+    # Iconic glowing Jade-Steel Green Dragon Crescent Blade
+    def blade_fn(d2, outline=None, width=0):
+        pts = [(px(28), px(44)), (px(32), px(12)), (px(46), px(11)), (px(54), px(28)), (px(50), px(46)), (px(36), px(52))]
+        d2.polygon(pts, fill=255 if outline is None else None, outline=outline, width=width)
+    fill_grad_shape(img, blade_fn, (167, 243, 208, 255), (16, 185, 129, 255), width=2.0)
+    d = ImageDraw.Draw(img)
+    # Razor bright edge specular
+    d.line([(px(44), px(14)), (px(51), px(28)), (px(47), px(44))], fill=(240, 253, 244, 235), width=px(2.2))
+    return downscale(img)
 
 
 def draw_huangzhong_head():
-    img, d = make_hi_canvas(68, 80)
-    skin = (238, 192, 152, 255)
-    skin_hi = (250, 214, 180, 255)
-    white_hair = (241, 245, 249, 255)
-    hair_sh = (148, 163, 184, 255)
+    w, h = 54, 64
+    img = new_layer(w, h)
+    # Veteran silver-white beard
+    def beard_fn(d, outline=None, width=0):
+        pts = [(px(18), px(40)), (px(36), px(40)), (px(32), px(58)), (px(27), px(61)), (px(22), px(58))]
+        d.polygon(pts, fill=255 if outline is None else None, outline=outline, width=width)
+    fill_grad_shape(img, beard_fn, (248, 250, 252, 255), (180, 194, 212, 255), width=1.9)
 
-    # White veteran beard at chin
-    d.polygon([(46, 106), (92, 106), (82, 146), (68, 156), (54, 146)], fill=white_hair, outline=INK, width=5)
-    d.line([(62, 114), (64, 146)], fill=hair_sh, width=3)
-    d.line([(76, 114), (74, 146)], fill=hair_sh, width=3)
+    # Shaded warm veteran face
+    def face_fn(d, outline=None, width=0):
+        d.ellipse([px(13), px(19), px(41), px(45)], fill=255 if outline is None else None, outline=outline, width=width)
+    fill_grad_shape(img, face_fn, (248, 210, 174, 255), (218, 166, 126, 255), width=2.0)
 
-    # Face
-    d.ellipse([30, 46, 108, 116], fill=skin, outline=INK, width=6)
-    d.ellipse([44, 54, 92, 92], fill=skin_hi)
+    # Raised golden archer helmet + crimson plume (HIGH above brows!)
+    def plume_fn(d, outline=None, width=0):
+        pts = [(px(24), px(2)), (px(35), px(4)), (px(40), px(14)), (px(22), px(14))]
+        d.polygon(pts, fill=255 if outline is None else None, outline=outline, width=width)
+    fill_grad_shape(img, plume_fn, (248, 113, 113, 255), (185, 28, 28, 255), width=1.6)
 
-    # Raised golden archer helmet + crimson plume (HIGH above eyebrows!)
-    d.polygon([(58, 2), (82, 6), (96, 26), (52, 28)], fill=(220, 38, 38, 255), outline=INK, width=5)
-    d.chord([24, 18, 112, 74], start=180, end=360, fill=GOLD, outline=INK, width=6)
-    d.chord([34, 24, 102, 56], start=180, end=360, fill=GOLD_HI)
-    # Raised brow rim cleanly above eyes
-    d.rounded_rectangle([24, 44, 112, 56], radius=6, fill=GOLD_SH, outline=INK, width=4)
-    d.ellipse([60, 32, 78, 48], fill=(239, 68, 68, 255), outline=INK, width=3)
+    def helm_fn(d, outline=None, width=0):
+        d.chord([px(10), px(8), px(44), px(34)], start=180, end=360, fill=255 if outline is None else None, outline=outline, width=width)
+    fill_grad_shape(img, helm_fn, (254, 240, 138, 255), (202, 138, 4, 255), width=2.1)
 
-    # Thick white eyebrows & sharp sniper eyes (100% uncovered!)
-    d.line([(44, 66), (66, 72)], fill=white_hair, width=7)
-    d.line([(98, 66), (78, 72)], fill=white_hair, width=7)
-    d.line([(44, 64), (66, 70)], fill=INK, width=3)
-    d.line([(98, 64), (78, 70)], fill=INK, width=3)
-    d.ellipse([48, 75, 64, 86], fill=WHITE, outline=INK, width=3)
-    d.ellipse([78, 75, 94, 86], fill=WHITE, outline=INK, width=3)
-    d.ellipse([55, 77, 63, 84], fill=INK)
-    d.ellipse([85, 77, 93, 84], fill=INK)
-    # White mustache
-    d.arc([48, 94, 92, 112], start=195, end=345, fill=white_hair, width=7)
-    return finish_part(img)
+    def rim_fn(d, outline=None, width=0):
+        d.rounded_rectangle([px(10), px(18), px(44), px(23)], radius=px(2.5), fill=255 if outline is None else None, outline=outline, width=width)
+    fill_grad_shape(img, rim_fn, (217, 119, 6, 255), (146, 64, 14, 255), width=1.5)
+
+    # White brows & sharp sniper eyes (100% uncovered)
+    d = ImageDraw.Draw(img)
+    d.line([(px(16), px(27)), (px(25), px(29.5))], fill=WHITE, width=px(2.6))
+    d.line([(px(39), px(27)), (px(30), px(29.5))], fill=WHITE, width=px(2.6))
+    d.ellipse([px(18), px(30), px(25), px(35)], fill=WHITE, outline=INK, width=px(1.3))
+    d.ellipse([px(31), px(30), px(38), px(35)], fill=WHITE, outline=INK, width=px(1.3))
+    d.ellipse([px(21), px(31), px(24.5), px(34.5)], fill=INK)
+    d.ellipse([px(34), px(31), px(37.5), px(34.5)], fill=INK)
+    d.arc([px(19), px(36), px(35), px(43)], start=195, end=345, fill=WHITE, width=px(2.5))
+    return downscale(img)
 
 
 def draw_huangzhong_quiver_cape():
-    img, d = make_hi_canvas(58, 74)
-    # Flowing amber-red archer scarf/cape + back quiver with red-fletched arrows!
-    d.polygon([(64, 14), (96, 26), (82, 134), (24, 136), (12, 92), (34, 30)], fill=(180, 38, 38, 255), outline=INK, width=6)
-    # Quiver cylinder protruding diagonally behind shoulder
-    d.polygon([(18, 28), (44, 18), (64, 78), (38, 88)], fill=(120, 62, 24, 255), outline=INK, width=5)
-    d.line([(24, 42), (48, 32)], fill=GOLD, width=6)
-    # Red arrow fletchings sticking out
-    for ox in (0, 10, 20):
-        d.line([(24 + ox, 24), (16 + ox, 4)], fill=GOLD_HI, width=4)
-        d.polygon([(12 + ox, 4), (24 + ox, 2), (22 + ox, 16), (10 + ox, 16)], fill=(239, 68, 68, 255), outline=INK, width=3)
-    return finish_part(img)
+    w, h = 54, 68
+    img = new_layer(w, h)
+    # Crimson scarf/cape
+    def cape_fn(d, outline=None, width=0):
+        pts = [(px(34), px(10)), (px(48), px(16)), (px(42), px(62)), (px(12), px(63)), (px(8), px(42)), (px(18), px(18))]
+        d.polygon(pts, fill=255 if outline is None else None, outline=outline, width=width)
+    fill_grad_shape(img, cape_fn, (220, 38, 38, 255), (127, 29, 29, 255), width=2.1)
+
+    # Leather quiver with gold straps & red-fletched arrows
+    def quiv_fn(d, outline=None, width=0):
+        pts = [(px(10), px(16)), (px(24), px(12)), (px(34), px(42)), (px(20), px(46))]
+        d.polygon(pts, fill=255 if outline is None else None, outline=outline, width=width)
+    fill_grad_shape(img, quiv_fn, (161, 88, 34, 255), (92, 46, 16, 255), width=1.8)
+    d = ImageDraw.Draw(img)
+    for ox in (0, 5, 10):
+        d.line([(px(12 + ox), px(14)), (px(8 + ox), px(4))], fill=(254, 240, 138, 255), width=px(1.6))
+        d.polygon([(px(6 + ox), px(4)), (px(12 + ox), px(3)), (px(11 + ox), px(10)), (px(5 + ox), px(10))], fill=(239, 68, 68, 255), outline=INK, width=px(1.2))
+    return downscale(img)
 
 
 def draw_huangzhong_bow():
-    img, d = make_hi_canvas(48, 96)
-    # Recurve golden dragon warbow + taut string + fiery golden arrow
-    # Bowstring
-    d.line([(24, 16), (24, 176)], fill=(254, 243, 199, 255), width=4)
-    # Upper & lower recurve bow limbs
-    d.arc([-18, 12, 78, 180], start=275, end=85, fill=INK, width=18)
-    d.arc([-18, 12, 78, 180], start=275, end=85, fill=GOLD, width=10)
-    d.arc([-14, 18, 72, 174], start=282, end=78, fill=GOLD_HI, width=4)
-    # Grip
-    d.rounded_rectangle([62, 82, 78, 110], radius=4, fill=(185, 28, 28, 255), outline=INK, width=4)
-    # Nocked golden arrow
-    d.line([(22, 96), (92, 96)], fill=GOLD_HI, width=5)
-    d.polygon([(80, 86), (95, 96), (80, 106)], fill=STEEL_HI, outline=INK, width=3)
-    return finish_part(img)
+    w, h = 48, 86
+    img = new_layer(w, h)
+    # Warm golden bow aura
+    add_glow(img, lambda gd, c: gd.arc([px(-10), px(8), px(38), px(78)], start=275, end=85, fill=c, width=px(7)), (251, 191, 36, 175), 4.2)
+    d = ImageDraw.Draw(img)
+    # Taut luminous string
+    d.line([(px(11), px(10)), (px(11), px(76))], fill=(254, 243, 199, 255), width=px(1.6))
+    # Sculpted golden phoenix recurve bow
+    d.arc([px(-10), px(8), px(38), px(78)], start=274, end=86, fill=INK, width=px(7.4))
+    d.arc([px(-10), px(8), px(38), px(78)], start=276, end=84, fill=(245, 158, 11, 255), width=px(4.2))
+    d.arc([px(-8), px(11), px(35), px(75)], start=282, end=78, fill=(254, 240, 138, 255), width=px(1.8))
+    # Fiery nocked golden arrow
+    add_glow(img, lambda gd, c: gd.ellipse([px(32), px(36), px(46), px(50)], fill=c), (253, 224, 71, 210), 3.0)
+    d.line([(px(10), px(43)), (px(42), px(43))], fill=(254, 240, 138, 255), width=px(2.0))
+    d.polygon([(px(36), px(38)), (px(45), px(43)), (px(36), px(48))], fill=(255, 255, 255, 255), outline=INK, width=px(1.3))
+    return downscale(img)
 
 
 def draw_zhuge_head():
-    img, d = make_hi_canvas(68, 86)
-    skin = (246, 212, 186, 255)
-    skin_hi = (255, 232, 212, 255)
-    silk = (30, 41, 59, 255)
-    silk_hi = (51, 65, 85, 255)
+    w, h = 54, 68
+    img = new_layer(w, h)
+    # Scholarly neat goatee
+    d = ImageDraw.Draw(img)
+    d.polygon([(px(24), px(47)), (px(30), px(47)), (px(28), px(56)), (px(26), px(56))], fill=(24, 24, 34, 255), outline=INK, width=px(1.2))
 
-    # Scholarly goatee
-    d.polygon([(60, 112), (76, 112), (71, 134), (65, 134)], fill=(28, 25, 36, 255), outline=INK, width=3)
+    # Serene strategist face
+    def face_fn(d2, outline=None, width=0):
+        d2.ellipse([px(13), px(21), px(41), px(48)], fill=255 if outline is None else None, outline=outline, width=width)
+    fill_grad_shape(img, face_fn, (254, 226, 206, 255), (234, 188, 158, 255), width=2.0)
 
-    # Calm handsome strategist face
-    d.ellipse([30, 48, 106, 118], fill=skin, outline=INK, width=6)
-    d.ellipse([44, 56, 90, 96], fill=skin_hi)
+    # Tall black-navy Daoist crown (綸巾) cleanly raised above brow
+    def crown_fn(d2, outline=None, width=0):
+        pts = [(px(15), px(5)), (px(39), px(5)), (px(42), px(24)), (px(12), px(24))]
+        d2.polygon(pts, fill=255 if outline is None else None, outline=outline, width=width)
+    fill_grad_shape(img, crown_fn, (51, 65, 85, 255), (15, 23, 42, 255), width=2.0)
 
-    # Iconic Zhuge Liang tall Daoist silk crown (綸巾) — sits cleanly high above forehead
-    d.polygon([(36, 8), (100, 8), (106, 54), (30, 54)], fill=silk, outline=INK, width=6)
-    d.polygon([(44, 14), (92, 14), (96, 38), (40, 38)], fill=silk_hi)
-    # Gold crane headband & jade pin
-    d.rounded_rectangle([28, 44, 108, 56], radius=5, fill=GOLD, outline=INK, width=4)
-    d.ellipse([60, 26, 76, 42], fill=(56, 189, 248, 255), outline=INK, width=4)
-    # Flowing ribbons on back
-    d.polygon([(30, 44), (8, 82), (20, 90), (38, 58)], fill=silk, outline=INK, width=4)
+    # Gold brow band + luminous cyan jade centerpiece
+    def band_fn(d2, outline=None, width=0):
+        d2.rounded_rectangle([px(12), px(20), px(42), px(25)], radius=px(2), fill=255 if outline is None else None, outline=outline, width=width)
+    fill_grad_shape(img, band_fn, (254, 240, 138, 255), (180, 114, 14, 255), width=1.5)
+    add_glow(img, lambda gd, c: gd.ellipse([px(22), px(10), px(32), px(20)], fill=c), (56, 189, 248, 210), 2.5)
+    d = ImageDraw.Draw(img)
+    d.ellipse([px(24), px(12), px(30), px(18)], fill=(125, 211, 252, 255), outline=INK, width=px(1.3))
 
-    # Calm wise eyes & brows
-    d.line([(46, 68), (64, 70)], fill=INK, width=5)
-    d.line([(94, 68), (76, 70)], fill=INK, width=5)
-    d.ellipse([48, 75, 64, 86], fill=WHITE, outline=INK, width=3)
-    d.ellipse([76, 75, 92, 86], fill=WHITE, outline=INK, width=3)
-    d.ellipse([54, 77, 62, 84], fill=INK)
-    d.ellipse([82, 77, 90, 84], fill=INK)
-    # Slight serene smile
-    d.arc([58, 96, 80, 106], start=15, end=165, fill=(136, 68, 58, 255), width=4)
-    return finish_part(img)
+    # Calm wise eyes
+    d.line([(px(17), px(29)), (px(25), px(30))], fill=INK, width=px(2.0))
+    d.line([(px(37), px(29)), (px(29), px(30))], fill=INK, width=px(2.0))
+    d.ellipse([px(18), px(31), px(25), px(36)], fill=WHITE, outline=INK, width=px(1.2))
+    d.ellipse([px(30), px(31), px(37), px(36)], fill=WHITE, outline=INK, width=px(1.2))
+    d.ellipse([px(21), px(32), px(24), px(35)], fill=INK)
+    d.ellipse([px(33), px(32), px(36), px(35)], fill=INK)
+    return downscale(img)
 
 
 def draw_zhuge_fan():
-    img, d = make_hi_canvas(54, 64)
-    # Jade handle
-    d.line([(16, 114), (36, 74)], fill=INK, width=10)
-    d.line([(16, 114), (36, 74)], fill=GOLD, width=5)
-    # Luminous white crane feather fan with sky-blue lightning aura tips
-    d.pieslice([8, 8, 104, 104], start=205, end=355, fill=(248, 250, 252, 255), outline=INK, width=6)
-    d.pieslice([18, 18, 94, 94], start=215, end=345, fill=(224, 242, 254, 255))
-    # Feather ribs
-    for angle_end in [(34, 22), (56, 14), (78, 22), (92, 42)]:
-        d.line([(40, 74), angle_end], fill=(56, 189, 248, 255), width=4)
-    d.ellipse([30, 64, 48, 82], fill=GOLD, outline=INK, width=4)
-    return finish_part(img)
+    w, h = 48, 56
+    img = new_layer(w, h)
+    # Radiant sky-blue lightning aura behind the crane feather fan!
+    add_glow(img, lambda gd, c: gd.pieslice([px(6), px(6), px(44), px(44)], start=200, end=360, fill=c), (56, 189, 248, 210), 5.0)
+    d = ImageDraw.Draw(img)
+    # Gold jade handle
+    d.line([(px(10), px(50)), (px(20), px(32))], fill=INK, width=px(4.2))
+    d.line([(px(10), px(50)), (px(20), px(32))], fill=(250, 204, 21, 255), width=px(2.0))
+
+    # Luminous white-cyan crane feather fan
+    def fan_fn(d2, outline=None, width=0):
+        d2.pieslice([px(6), px(6), px(44), px(44)], start=205, end=355, fill=255 if outline is None else None, outline=outline, width=width)
+    fill_grad_shape(img, fan_fn, (248, 250, 252, 255), (186, 230, 253, 255), width=2.0)
+    d = ImageDraw.Draw(img)
+    for ex, ey in [(16, 10), (26, 8), (35, 13), (41, 22)]:
+        d.line([(px(22), px(32)), (px(ex), px(ey))], fill=(56, 189, 248, 230), width=px(1.6))
+    d.ellipse([px(17), px(28), px(25), px(36)], fill=(250, 204, 21, 255), outline=INK, width=px(1.4))
+    return downscale(img)
 
 
 def pack_atlas(hero_id: str, parts: dict):
@@ -325,17 +423,19 @@ def pack_atlas(hero_id: str, parts: dict):
 
 
 def main():
+    gold_top, gold_bot = (254, 240, 138, 255), (180, 114, 14, 255)
+
     # 1. Guan Yu (polearm)
     pack_atlas(
         "guan_yu",
         {
-            "legs": (draw_legs((30, 41, 34, 255), GOLD, (22, 118, 76, 255)), (0.5, 0.94)),
-            "cape": (draw_cape((185, 28, 28, 255), (127, 29, 29, 255), GOLD), (0.72, 0.14)),
-            "torso": (draw_torso((22, 118, 76, 255), (34, 165, 108, 255), (153, 27, 27, 255), GOLD), (0.5, 0.88)),
+            "legs": (draw_shaded_legs((42, 52, 46, 255), (18, 24, 20, 255), (28, 146, 92, 255), (14, 82, 50, 255), gold_top, gold_bot), (0.5, 0.94)),
+            "cape": (draw_shaded_cape((220, 38, 38, 255), (127, 29, 29, 255), (250, 204, 21, 255)), (0.72, 0.14)),
+            "torso": (draw_shaded_torso((30, 152, 98, 255), (14, 86, 54, 255), (52, 211, 153, 255), (20, 128, 82, 255), (165, 28, 28, 255), gold_top, gold_bot), (0.5, 0.88)),
             "head": (draw_guanyu_head(), (0.5, 0.72)),
-            "back_arm": (draw_arm((20, 96, 62, 255), GOLD, (205, 86, 72, 255), GOLD_SH, True), (0.25, 0.22)),
-            "front_arm": (draw_arm((22, 128, 82, 255), GOLD_HI, (205, 86, 72, 255), GOLD, False), (0.32, 0.22)),
-            "weapon": (draw_guanyu_weapon(), (0.34, 0.76)),
+            "back_arm": (draw_shaded_arm((24, 118, 76, 255), (14, 72, 46, 255), gold_top, gold_bot, (214, 92, 76, 255)), (0.25, 0.22)),
+            "front_arm": (draw_shaded_arm((34, 162, 104, 255), (18, 100, 64, 255), gold_top, gold_bot, (214, 92, 76, 255)), (0.32, 0.22)),
+            "weapon": (draw_guanyu_weapon(), (0.34, 0.72)),
         },
     )
 
@@ -343,12 +443,12 @@ def main():
     pack_atlas(
         "huang_zhong",
         {
-            "legs": (draw_legs((68, 44, 24, 255), GOLD, (180, 110, 24, 255)), (0.5, 0.94)),
+            "legs": (draw_shaded_legs((78, 52, 28, 255), (42, 26, 14, 255), (195, 52, 44, 255), (128, 26, 24, 255), gold_top, gold_bot), (0.5, 0.94)),
             "cape": (draw_huangzhong_quiver_cape(), (0.72, 0.2)),
-            "torso": (draw_torso((194, 120, 22, 255), (245, 178, 48, 255), (153, 27, 27, 255), GOLD_HI), (0.5, 0.88)),
-            "head": (draw_huangzhong_head(), (0.5, 0.76)),
-            "back_arm": (draw_arm((168, 96, 20, 255), GOLD, (238, 192, 152, 255), GOLD_SH, True), (0.2, 0.35)),
-            "front_arm": (draw_arm((208, 128, 24, 255), GOLD_HI, (238, 192, 152, 255), GOLD, False), (0.28, 0.32)),
+            "torso": (draw_shaded_torso((234, 158, 34, 255), (154, 88, 16, 255), (254, 240, 138, 255), (202, 132, 20, 255), (165, 28, 28, 255), gold_top, gold_bot), (0.5, 0.88)),
+            "head": (draw_huangzhong_head(), (0.5, 0.74)),
+            "back_arm": (draw_shaded_arm((196, 120, 22, 255), (124, 72, 14, 255), gold_top, gold_bot, (238, 192, 152, 255)), (0.2, 0.35)),
+            "front_arm": (draw_shaded_arm((234, 158, 34, 255), (160, 94, 18, 255), gold_top, gold_bot, (238, 192, 152, 255)), (0.28, 0.32)),
             "weapon": (draw_huangzhong_bow(), (0.45, 0.5)),
         },
     )
@@ -357,15 +457,12 @@ def main():
     pack_atlas(
         "zhuge_liang",
         {
-            "legs": (draw_legs((30, 41, 59, 255), (56, 189, 248, 255), (226, 232, 240, 255)), (0.5, 0.95)),
-            "cape": (draw_cape((226, 232, 240, 255), (186, 230, 253, 255), GOLD), (0.72, 0.16)),
-            "torso": (
-                draw_torso((241, 245, 249, 255), (186, 230, 253, 255), (30, 58, 138, 255), GOLD, style="strategist"),
-                (0.5, 0.88),
-            ),
-            "head": (draw_zhuge_head(), (0.5, 0.78)),
-            "back_arm": (draw_arm((203, 213, 225, 255), GOLD, (246, 212, 186, 255), (56, 189, 248, 255), True), (0.25, 0.25)),
-            "front_arm": (draw_arm((241, 245, 249, 255), GOLD_HI, (246, 212, 186, 255), GOLD, False), (0.3, 0.24)),
+            "legs": (draw_shaded_legs((30, 41, 59, 255), (15, 23, 42, 255), (241, 245, 249, 255), (186, 230, 253, 255), (56, 189, 248, 255), (14, 116, 144, 255)), (0.5, 0.95)),
+            "cape": (draw_shaded_cape((241, 245, 249, 255), (147, 197, 253, 255), (250, 204, 21, 255)), (0.72, 0.16)),
+            "torso": (draw_shaded_torso((248, 250, 252, 255), (203, 228, 248, 255), (224, 242, 254, 255), (125, 211, 252, 255), (30, 58, 138, 255), gold_top, gold_bot, style="strategist"), (0.5, 0.88)),
+            "head": (draw_zhuge_head(), (0.5, 0.76)),
+            "back_arm": (draw_shaded_arm((226, 232, 240, 255), (148, 163, 184, 255), (56, 189, 248, 255), (14, 116, 144, 255), (246, 212, 186, 255)), (0.25, 0.25)),
+            "front_arm": (draw_shaded_arm((248, 250, 252, 255), (186, 230, 253, 255), gold_top, gold_bot, (246, 212, 186, 255)), (0.3, 0.24)),
             "weapon": (draw_zhuge_fan(), (0.22, 0.76)),
         },
     )

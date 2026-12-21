@@ -11,23 +11,24 @@
   "ultimateSkillId": "huangzhong_ult_rain",
   "stats": {
     "maxHp": 1100,
-    "attack": 62,
-    "attackSpeed": 1.05,
-    "range": 315,
+    "attack": 56,
+    "attackSpeed": 1.25,
+    "range": 258,
     "critChance": 0.34,
     "critMultiplier": 1.95,
     "armorPen": 0.25,
-    "deployCost": 110,
+    "deployCost": 105,
     "upgradeCosts": [
-      130,
-      220
+      115,
+      185
     ]
   },
   "visual": {
     "renderer": "cutout",
     "atlasPath": "assets/characters/huang_zhong_cutout.json",
     "spritesheetAtlasPath": "assets/spritesheets/huang_zhong_atlas.json",
-    "scale": 1.06,
+    "portraitPath": "assets/ui/portrait_huangzhong.webp",
+    "scale": 0.78,
     "accentColor": "#f59e0b",
     "parts": {},
     "tierWeaponTints": [

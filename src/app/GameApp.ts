@@ -57,6 +57,14 @@ export class GameApp {
 
     const host = this.root.querySelector<HTMLElement>('#pixi-host')!;
     this.stageView = new BattleStageView(host, this.sim, this.resources);
+    // Preload tiny stage hero portraits so deploy cards & skill dock render immediately
+    for (const cid of this.sim.stage.allowedHeroIds) {
+      const p = this.data.characters.get(cid)?.visual.portraitPath;
+      if (p) {
+        const img = new Image();
+        img.src = `./${p}`;
+      }
+    }
     await this.stageView.init();
 
     this.bindEvents();
@@ -272,10 +280,15 @@ export class GameApp {
               const canBuy = !deployed && snap.gold >= def.stats.deployCost;
               return `
                 <button class="hero-card" style="--accent:${def.visual.accentColor}" data-deploy="${cid}" ${canBuy ? '' : 'disabled'}>
-                  <div class="hero-card-name" style="color:${def.visual.accentColor}">${def.name}・${def.title} <small>[${def.rarity}]</small></div>
-                  <div class="hero-card-meta">${deployed ? '✓ 已鎮守' : def.stats.deployCost === 0 ? '🎁 免費首發' : `💰 ${def.stats.deployCost}`} ｜ 射程 ${def.stats.range}</div>
+                  <div class="hero-card-top">
+                    ${def.visual.portraitPath ? `<img class="hero-portrait" src="./${def.visual.portraitPath}" alt="${def.name}" style="border-color:${def.visual.accentColor}" />` : ''}
+                    <div>
+                      <div class="hero-card-name" style="color:${def.visual.accentColor}">${def.name}・${def.title} <small>[${def.rarity}]</small></div>
+                      <div class="hero-card-meta">${deployed ? '✓ 已鎮守' : def.stats.deployCost === 0 ? '🎁 免費首發' : `💰 ${def.stats.deployCost}`} ｜ 射程 ${def.stats.range}</div>
+                    </div>
+                  </div>
                   <div class="hero-card-desc">
-                    <div>母版：${def.archetypeId}（${def.roleTag}）</div>
+                    <div>${def.roleTag}</div>
                     <div>普攻：${basic.icon}${basic.name}</div>
                     <div>無雙：${ult.icon}${ult.name}</div>
                   </div>
@@ -298,9 +311,12 @@ export class GameApp {
 
       this.popoverEl.innerHTML = `
         <div class="pop-head">
-          <div>
-            <div class="pop-title" style="color:${def.visual.accentColor}">${def.name}・${def.title} ${'★'.repeat(hero.level)} Lv.${hero.level}/3</div>
-            <div class="pop-sub">坐鎮【${ped.name}】｜攻擊 ${this.sim.getHeroEffectiveAttack(hero)} ｜射程 ${this.sim.getHeroEffectiveRange(hero)} ｜斬敵 ${hero.kills}</div>
+          <div style="display:flex;align-items:center;gap:10px;">
+            ${def.visual.portraitPath ? `<img class="hero-portrait" src="./${def.visual.portraitPath}" alt="${def.name}" style="border-color:${def.visual.accentColor}" />` : ''}
+            <div>
+              <div class="pop-title" style="color:${def.visual.accentColor}">${def.name}・${def.title} ${'★'.repeat(hero.level)} Lv.${hero.level}/3</div>
+              <div class="pop-sub">坐鎮【${ped.name}】｜攻擊 ${this.sim.getHeroEffectiveAttack(hero)} ｜射程 ${this.sim.getHeroEffectiveRange(hero)} ｜斬敵 ${hero.kills}</div>
+            </div>
           </div>
           <button class="pop-close" id="pop-x">×</button>
         </div>
@@ -338,15 +354,17 @@ export class GameApp {
     this.lastDockKey = key;
 
     if (snap.heroes.length === 0) {
-      this.heroDockEl.innerHTML = `<span class="dock-hint">⚔ 點擊地圖石台部署關羽（免費）、黃忠、諸葛亮！</span>`;
+      this.heroDockEl.innerHTML = `<span class="dock-hint">⚔ 點擊地圖石台【將】部署關羽（免費）、黃忠、諸葛亮！</span>`;
       return;
     }
 
     this.heroDockEl.innerHTML = snap.heroes
       .map((h, i) => {
         const ready = h.ultimateCooldown <= 0 && snap.status === 'playing';
+        const portrait = this.data.characters.get(h.characterId)?.visual.portraitPath;
         return `
           <div class="dock-hero-pill" style="border-color:${ready ? h.accentColor : 'rgba(255,255,255,0.18)'}">
+            ${portrait ? `<img class="dock-portrait" src="./${portrait}" alt="${h.name}" style="border-color:${h.accentColor}" />` : ''}
             <span style="font-size:12.5px;font-weight:900;color:${h.accentColor}">${h.name} ${'★'.repeat(h.level)}</span>
             <span style="font-size:11px;color:#a8a29e">斬 ${h.kills}</span>
             <button class="ult-btn" data-ult="${h.characterId}" ${ready ? '' : 'disabled'}>

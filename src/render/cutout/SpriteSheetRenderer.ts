@@ -66,11 +66,11 @@ export class SpriteSheetRenderer implements ICharacterRenderer {
     this.sprite.texture = entry.texture;
     this.sprite.anchor.set(entry.pivot.x, entry.pivot.y);
 
-    // Normalize cell heights (220px vs 384px spritesheets) so all characters match ~104px tall on pedestals
-    const targetHeight = 104 * this.characterDef.visual.scale;
+    // Normalize padded spritesheet cell heights (220px vs 384px) so visible hero matches ~72px on 1000x600 pedestals
+    const targetHeight = 148 * this.characterDef.visual.scale;
     const normScale = entry.texture.height > 0 ? targetHeight / entry.texture.height : 0.45;
     this.sprite.scale.set(normScale * renderState.facing, normScale);
-    this.sprite.position.set(0, 0);
+    this.sprite.position.set(0, 6);
 
     if (renderState.hitFlash > 0.01) {
       if (!this.sprite.filters || this.sprite.filters.length === 0) {

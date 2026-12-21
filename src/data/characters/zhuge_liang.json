@@ -11,23 +11,24 @@
   "ultimateSkillId": "zhuge_ult_storm",
   "stats": {
     "maxHp": 1050,
-    "attack": 52,
-    "attackSpeed": 0.95,
-    "range": 265,
+    "attack": 48,
+    "attackSpeed": 1,
+    "range": 220,
     "critChance": 0.18,
     "critMultiplier": 1.7,
     "armorPen": 0.3,
-    "deployCost": 130,
+    "deployCost": 125,
     "upgradeCosts": [
-      145,
-      240
+      130,
+      210
     ]
   },
   "visual": {
     "renderer": "cutout",
     "atlasPath": "assets/characters/zhuge_liang_cutout.json",
     "spritesheetAtlasPath": "assets/spritesheets/zhuge_liang_atlas.json",
-    "scale": 1.06,
+    "portraitPath": "assets/ui/portrait_zhuge.webp",
+    "scale": 0.78,
     "accentColor": "#38bdf8",
     "parts": {},
     "tierWeaponTints": [

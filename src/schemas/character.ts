@@ -37,6 +37,8 @@ export const CharacterVisualSchema = z.object({
   atlasPath: z.string().min(1),
   /** Optional alternate spritesheet atlas for comparing or switching backends */
   spritesheetAtlasPath: z.string().optional(),
+  /** Optional painted portrait path for deploy cards & hero skill dock */
+  portraitPath: z.string().optional(),
   /** Uniform display scale anchored at foot origin (0, 0) */
   scale: z.number().positive().default(1),
   /** Global optional tint */

@@ -117,6 +117,9 @@ function main(): void {
     if (ch.visual.spritesheetAtlasPath) {
       validateAtlas(ch.visual.spritesheetAtlasPath, `${ch.id} (spritesheet)`);
     }
+    if (ch.visual.portraitPath) {
+      assertPublicAsset(ch.visual.portraitPath, `${ch.id} portrait`);
+    }
   }
 
   console.log('\n=== Validating Stages ===');
