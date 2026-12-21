@@ -841,13 +841,13 @@ export class BattleStageView {
 
       if (hero) {
         if (sealTxt) sealTxt.visible = false;
-        if (pedSpr && this.pedestalTextures) {
-          pedSpr.texture = this.pedestalTextures[hero.level - 1];
-          pedSpr.visible = true;
+        // Map already includes hand-painted circular stone watchtower pedestals; keep duplicate sprite hidden
+        if (pedSpr) {
+          pedSpr.visible = false;
         }
-        // Architectural base AO shadow anchoring the octagonal stone pedestal onto the cliff terrace
-        sg.ellipse(ped.pos.x, ped.pos.y + 8, 44, 21).fill({ color: 0x04070e, alpha: 0.44 });
-        sg.ellipse(ped.pos.x, ped.pos.y + 6, 37, 17).fill({ color: 0x03050a, alpha: 0.62 });
+        // Subtle grounding halo anchoring the hero cleanly onto the built-in watchtower floor
+        sg.ellipse(ped.pos.x, ped.pos.y + 4, 26, 12).fill({ color: 0x04070e, alpha: 0.36 });
+        sg.ellipse(ped.pos.x, ped.pos.y + 2, 18, 8).fill({ color: 0x03050a, alpha: 0.48 });
 
         const accent = parseInt(hero.def.visual.accentColor.replace('#', ''), 16);
         const rimColor = selected ? 0xf3d58d : lerpRgb(0xc8a35a, accent, 0.5);
