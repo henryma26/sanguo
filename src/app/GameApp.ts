@@ -147,21 +147,37 @@ export class GameApp {
         <div id="pixi-host"></div>
 
         <header class="top-hud">
-          <div class="hud-group">
-            <div class="plaque gold">💰 軍費 <span id="hud-gold">240</span></div>
-            <div class="plaque" id="hud-lives-plaque">🏯 防線 <span id="hud-lives">10 / 10</span></div>
-            <div class="plaque">⚔ 波次 <span id="hud-wave">0 / 8</span></div>
+          <div class="status-slip" aria-label="戰場狀態">
+            <div class="slip-item gold">
+              <span class="slip-label">軍費</span>
+              <span class="slip-val" id="hud-gold">240</span>
+            </div>
+            <span class="slip-sep" aria-hidden="true"></span>
+            <div class="slip-item" id="hud-lives-plaque">
+              <span class="slip-label">防線</span>
+              <span class="slip-val" id="hud-lives">10 / 10</span>
+            </div>
+            <span class="slip-sep" aria-hidden="true"></span>
+            <div class="slip-item">
+              <span class="slip-label">波次</span>
+              <span class="slip-val" id="hud-wave">0 / 8</span>
+            </div>
           </div>
 
-          <div class="stage-title-pill">🐉 ${this.sim.stage.name}・AAA 統一版 v4.4</div>
+          <div class="stage-title-pill">${this.sim.stage.name}</div>
 
           <div class="hud-group">
-            <button class="hud-btn active" id="btn-backend" title="切換渲染後端：分件骨骼 vs 逐幀精靈表">🦴 分件骨骼</button>
-            <button class="hud-btn" id="btn-speed">1×</button>
-            <button class="hud-btn active" id="btn-bgm" title="背景音樂 (usualfight.mp3)">🎵</button>
-            <button class="hud-btn" id="btn-pause">⏸</button>
+            <button class="hud-btn" id="btn-speed" title="切換倍速">1×</button>
+            <button class="hud-btn active" id="btn-bgm" title="背景音樂">🎵</button>
+            <button class="hud-btn" id="btn-pause" title="暫停／繼續">⏸</button>
             <button class="hud-btn" id="btn-restart" title="重新開始">🔄</button>
-            <a class="hud-link" href="./workbench.html" title="開啟內部角色工廠與 Hit Frame 工具台">🛠 工作台</a>
+            <div class="tools-menu-wrap">
+              <button class="hud-btn hud-btn-subtle" id="btn-tools" title="選項與開發工具" aria-expanded="false">⚙</button>
+              <div class="tools-dropdown hidden" id="tools-dropdown">
+                <button class="tools-item" id="btn-backend" title="切換渲染後端：分件骨骼 vs 逐幀精靈表">🦴 渲染：分件骨骼</button>
+                <a class="tools-item" href="./workbench.html" title="開啟內部角色工廠與 Hit Frame 工具台">🛠 開啟角色工作台</a>
+              </div>
+            </div>
           </div>
         </header>
 
@@ -180,7 +196,7 @@ export class GameApp {
         <footer class="bottom-dock">
           <button class="wave-btn" id="btn-wave">⚔ 開始第 1 波</button>
           <div class="hero-dock" id="hero-dock">
-            <span class="dock-hint">⚔ 點擊發光點將台部署名將（關羽免費首發）！</span>
+            <span class="dock-hint">點擊石台「將」位部署名將（關羽免費首發）</span>
           </div>
         </footer>
 
@@ -238,15 +254,34 @@ export class GameApp {
       this.bgmBtnEl.classList.toggle('active', on);
       this.bgmBtnEl.textContent = on ? '🎵' : '🔇';
     });
+
+    const toolsBtn = this.root.querySelector<HTMLButtonElement>('#btn-tools');
+    const toolsDropdown = this.root.querySelector<HTMLElement>('#tools-dropdown');
+    toolsBtn?.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const willOpen = toolsDropdown?.classList.contains('hidden');
+      toolsDropdown?.classList.toggle('hidden');
+      toolsBtn.setAttribute('aria-expanded', String(Boolean(willOpen)));
+    });
+    window.addEventListener('pointerdown', (ev) => {
+      if (!toolsDropdown || toolsDropdown.classList.contains('hidden')) return;
+      if (ev.target instanceof Element && ev.target.closest('.tools-menu-wrap')) return;
+      toolsDropdown.classList.add('hidden');
+      toolsBtn?.setAttribute('aria-expanded', 'false');
+    });
+
     this.backendBtnEl.addEventListener('click', () => {
       this.backendMode = this.backendMode === 'cutout' ? 'spritesheet' : 'cutout';
       this.stageView.setRendererBackend(this.backendMode);
-      this.backendBtnEl.textContent = this.backendMode === 'cutout' ? '🦴 分件骨骼' : '🎞 精靈圖表';
+      this.backendBtnEl.textContent =
+        this.backendMode === 'cutout' ? '🦴 渲染：分件骨骼' : '🎞 渲染：精靈圖表';
+      toolsDropdown?.classList.add('hidden');
+      toolsBtn?.setAttribute('aria-expanded', 'false');
       this.sim.showBanner(
         this.backendMode === 'cutout'
-          ? '已切換為 CutoutRigRenderer（資料驅動分件骨骼＋職業母版）'
-          : '已切換為 SpriteSheetRenderer（直接載入逐幀圖集 *_atlas.json）',
-        2.5
+          ? '已切換為分件骨骼渲染'
+          : '已切換為逐幀精靈表渲染',
+        2.2
       );
     });
 
@@ -267,7 +302,7 @@ export class GameApp {
   private syncUi(snap: SimulationSnapshot): void {
     this.goldEl.textContent = String(snap.gold);
     this.livesEl.textContent = `${snap.lives} / ${snap.maxLives}`;
-    this.livesPlaqueEl.className = snap.lives <= 3 ? 'plaque danger' : 'plaque';
+    this.livesPlaqueEl.className = snap.lives <= 3 ? 'slip-item danger' : 'slip-item jade';
     this.waveEl.textContent = `${Math.max(0, snap.waveIndex + 1)} / ${snap.totalWaves}`;
 
     this.speedBtnEl.textContent = `${snap.speedMultiplier}×`;

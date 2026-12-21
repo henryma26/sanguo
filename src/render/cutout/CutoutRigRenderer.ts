@@ -25,6 +25,15 @@ interface BoneNode {
  * - Strictly anchors foot center at local (0, 0)
  * - Supports tier weapon glow/tint progression (Lv.1 -> Lv.2 -> Lv.3), hit-flash white & Workbench debug overlay
  */
+function multiplyTint(a: number, b: number): number {
+  if (a === 0xffffff) return b;
+  if (b === 0xffffff) return a;
+  const r = Math.round((((a >> 16) & 0xff) * ((b >> 16) & 0xff)) / 255);
+  const g = Math.round((((a >> 8) & 0xff) * ((b >> 8) & 0xff)) / 255);
+  const bl = Math.round(((a & 0xff) * (b & 0xff)) / 255);
+  return (r << 16) | (g << 8) | bl;
+}
+
 export class CutoutRigRenderer implements ICharacterRenderer {
   public readonly backend = 'cutout' as const;
   public readonly view = new Container();
@@ -163,7 +172,9 @@ export class CutoutRigRenderer implements ICharacterRenderer {
       this.rigRoot.filters = [];
     }
 
-    // Evaluate all bone keyframes for the current normalized time
+    // Evaluate all bone keyframes + stage environmental tinting (zero extra filters!)
+    const globalTint = parseHexColor(this.characterDef.visual.tint);
+    const envTint = renderState.envTint ?? 0xffffff;
     const tierTints = this.characterDef.visual.tierWeaponTints;
     for (const node of this.bones.values()) {
       const pose = evaluateBoneClip(clip, node.def.id, renderState.normalizedTime);
@@ -172,81 +183,95 @@ export class CutoutRigRenderer implements ICharacterRenderer {
       node.container.scale.set(node.def.scaleX * pose.scaleX, node.def.scaleY * pose.scaleY);
       node.container.alpha = pose.alpha;
 
-      // Apply Lv.1 / Lv.2 / Lv.3 weapon aura tint without changing hero body size!
-      if (node.def.slot === 'weapon' && node.sprite && tierTints) {
-        const tintHex = tierTints[renderState.level - 1];
-        if (tintHex) {
-          node.sprite.tint = parseHexColor(tintHex);
+      if (node.sprite) {
+        let basePartTint = node.override?.tint ? parseHexColor(node.override.tint) : globalTint;
+        // Apply Lv.1 / Lv.2 / Lv.3 weapon aura tint without changing hero body size!
+        if (node.def.slot === 'weapon' && tierTints) {
+          const tintHex = tierTints[renderState.level - 1];
+          if (tintHex) {
+            basePartTint = parseHexColor(tintHex);
+          }
         }
+        node.sprite.tint = renderState.hitFlash > 0.01 ? 0xffffff : multiplyTint(basePartTint, envTint);
       }
     }
 
-    // Ground contact shadow + Living UR Prestige Aura + Golden Upgrade Pillar (anchored at foot (0,0))
+    // Ground contact shadow + subtle warm torchlight bounce + refined UR aura (anchored at foot (0,0))
     this.auraGfx.clear();
     const nowT = performance.now() * 0.001;
     const accentHex = parseInt(this.characterDef.visual.accentColor.replace('#', ''), 16);
     const tierBoost = renderState.level; // 1, 2, or 3
+    const warmBounce = Math.max(0, Math.min(1, renderState.warmBounce ?? 0));
 
-    // Soft double-layer grounded AO shadow directly under planted boots (0,0)
-    this.auraGfx.ellipse(0, 2.5, 29, 10.5).fill({ color: 0x050308, alpha: 0.32 });
-    this.auraGfx.ellipse(0, 2, 21, 7.5).fill({ color: 0x040206, alpha: 0.6 });
+    // Warm brazier bounce light hugging the stone floor under the boots
+    if (warmBounce > 0.05) {
+      const bounceFlicker = 0.88 + 0.12 * Math.sin(nowT * 8.5);
+      this.auraGfx
+        .ellipse(0, 3.5, 34, 12.5)
+        .fill({ color: 0xf59e0b, alpha: 0.14 * warmBounce * bounceFlicker });
+    }
 
-    // Ambient hero-class UR prestige aura
+    // Deep grounded double-layer Contact Shadow (cool twilight indigo-charcoal) directly under planted boots
+    this.auraGfx.ellipse(0, 3, 31, 11.5).fill({ color: 0x050912, alpha: 0.42 });
+    this.auraGfx.ellipse(0, 2, 21.5, 7.6).fill({ color: 0x03050a, alpha: 0.78 });
+    this.auraGfx.ellipse(-6, 1.5, 7, 3).fill({ color: 0x020308, alpha: 0.55 });
+    this.auraGfx.ellipse(6, 1.5, 7, 3).fill({ color: 0x020308, alpha: 0.55 });
+
+    // Ambient hero-class UR prestige aura (restrained alpha so hero integrates cleanly into dusk valley)
     const archId = this.archetypeDef.id;
     if (archId === 'strategist') {
-      // Rotating geometric 8-trigram (Bagua) star array behind Zhuge Liang
-      const rad = 28 + tierBoost * 4;
-      const cy = -34;
-      this.auraGfx.circle(0, cy, rad).stroke({ width: 1.5, color: 0x38bdf8, alpha: 0.25 + tierBoost * 0.1 });
-      this.auraGfx.circle(0, cy, rad * 0.72).stroke({ width: 1.1, color: 0xe0f2fe, alpha: 0.22 + tierBoost * 0.08 });
+      // Subtle mystical Bagua array behind Zhuge Liang
+      const rad = 26 + tierBoost * 3.5;
+      const cy = -38;
+      this.auraGfx.circle(0, cy, rad).stroke({ width: 1.2, color: 0x7dd3fc, alpha: 0.16 + tierBoost * 0.06 });
+      this.auraGfx.circle(0, cy, rad * 0.72).stroke({ width: 0.9, color: 0xcffafe, alpha: 0.14 + tierBoost * 0.05 });
       for (let i = 0; i < 8; i++) {
-        const ang = nowT * 0.9 + (i * Math.PI) / 4;
-        const x1 = Math.cos(ang) * (rad * 0.74);
-        const y1 = cy + Math.sin(ang) * (rad * 0.74);
-        const x2 = Math.cos(ang) * (rad * 1.06);
-        const y2 = cy + Math.sin(ang) * (rad * 1.06);
-        this.auraGfx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 2.1, color: 0x7dd3fc, alpha: 0.45 + tierBoost * 0.12 });
+        const ang = nowT * 0.8 + (i * Math.PI) / 4;
+        const x1 = Math.cos(ang) * (rad * 0.75);
+        const y1 = cy + Math.sin(ang) * (rad * 0.75);
+        const x2 = Math.cos(ang) * (rad * 1.04);
+        const y2 = cy + Math.sin(ang) * (rad * 1.04);
+        this.auraGfx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 1.5, color: 0x7dd3fc, alpha: 0.24 + tierBoost * 0.08 });
       }
-      // Orbiting cyan lightning orbs
       for (let k = 0; k < 2; k++) {
-        const oa = nowT * 2.2 + k * Math.PI;
-        this.auraGfx.circle(Math.cos(oa) * (rad + 4), cy + Math.sin(oa) * (rad * 0.55), 2.8 + tierBoost * 0.5).fill({
+        const oa = nowT * 2.0 + k * Math.PI;
+        this.auraGfx.circle(Math.cos(oa) * (rad + 3), cy + Math.sin(oa) * (rad * 0.52), 2.2 + tierBoost * 0.4).fill({
           color: 0xe0f2fe,
-          alpha: 0.85,
+          alpha: 0.62,
         });
       }
     } else if (archId === 'polearm') {
-      // Rising Emerald Dragon Spirit Wisps around Guan Yu!
-      for (let i = 0; i < 3 + tierBoost; i++) {
-        const u = (nowT * 0.75 + i * 0.27) % 1;
-        const wx = Math.sin(u * Math.PI * 3 + i * 1.8) * (16 + tierBoost * 3);
-        const wy = -6 - u * (64 + tierBoost * 8);
-        const a = Math.sin(u * Math.PI) * (0.45 + tierBoost * 0.12);
-        this.auraGfx.circle(wx, wy, 3.2 + (1 - u) * 2.6).fill({ color: 0x34d399, alpha: a });
-        this.auraGfx.circle(wx, wy, 1.6).fill({ color: 0xfef08a, alpha: a });
+      // Rising Emerald Dragon Spirit Wisps around Guan Yu
+      for (let i = 0; i < 2 + tierBoost; i++) {
+        const u = (nowT * 0.72 + i * 0.29) % 1;
+        const wx = Math.sin(u * Math.PI * 3 + i * 1.8) * (17 + tierBoost * 3);
+        const wy = -6 - u * (68 + tierBoost * 8);
+        const a = Math.sin(u * Math.PI) * (0.3 + tierBoost * 0.09);
+        this.auraGfx.circle(wx, wy, 2.8 + (1 - u) * 2.2).fill({ color: 0x34d399, alpha: a });
+        this.auraGfx.circle(wx, wy, 1.3).fill({ color: 0xfef08a, alpha: a });
       }
     } else if (archId === 'archer') {
-      // Radiant Golden Phoenix Embers around Huang Zhong!
-      for (let i = 0; i < 3 + tierBoost; i++) {
-        const u = (nowT * 0.9 + i * 0.25) % 1;
+      // Subtle Golden Phoenix Embers around Huang Zhong
+      for (let i = 0; i < 2 + tierBoost; i++) {
+        const u = (nowT * 0.85 + i * 0.27) % 1;
         const wx = Math.cos(u * Math.PI * 2.6 + i * 2.1) * (18 + tierBoost * 3);
-        const wy = -8 - u * (60 + tierBoost * 7);
-        const a = Math.sin(u * Math.PI) * (0.48 + tierBoost * 0.12);
-        this.auraGfx.circle(wx, wy, 2.8 + (1 - u) * 2.0).fill({ color: 0xfbbf24, alpha: a });
+        const wy = -8 - u * (64 + tierBoost * 7);
+        const a = Math.sin(u * Math.PI) * (0.32 + tierBoost * 0.09);
+        this.auraGfx.circle(wx, wy, 2.4 + (1 - u) * 1.8).fill({ color: 0xfbbf24, alpha: a });
       }
     }
 
-    // Tier evolution pedestal halo ring (Lv.2 / Lv.3 intensify without enlarging hero!)
+    // Tier evolution pedestal halo ring (Lv.2 / Lv.3)
     if (renderState.level >= 2) {
-      const pulse = 0.2 + 0.15 * Math.sin(nowT * 4.2);
-      const r = renderState.level === 3 ? 30 : 25;
+      const pulse = 0.16 + 0.12 * Math.sin(nowT * 4.2);
+      const r = renderState.level === 3 ? 31 : 26;
       this.auraGfx
-        .ellipse(0, 1, r, r * 0.42)
-        .stroke({ width: renderState.level === 3 ? 2.8 : 1.8, color: accentHex, alpha: 0.65 + pulse });
+        .ellipse(0, 1.5, r, r * 0.4)
+        .stroke({ width: renderState.level === 3 ? 2.4 : 1.5, color: accentHex, alpha: 0.5 + pulse });
     }
     if (renderState.upgradeFlash > 0.01) {
       const u = renderState.upgradeFlash;
-      this.auraGfx.rect(-22, -108, 44, 108).fill({ color: 0xfef08a, alpha: u * 0.38 });
+      this.auraGfx.rect(-22, -114, 44, 114).fill({ color: 0xfef08a, alpha: u * 0.35 });
     }
 
     // Optional Workbench debug overlay showing (0,0) foot origin & bone pivots

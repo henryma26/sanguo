@@ -28,7 +28,7 @@
     "atlasPath": "assets/characters/zhuge_liang_cutout.json",
     "spritesheetAtlasPath": "assets/spritesheets/zhuge_liang_atlas.json",
     "portraitPath": "assets/ui/portrait_zhuge.webp",
-    "scale": 0.45,
+    "scale": 0.53,
     "accentColor": "#38bdf8",
     "parts": {},
     "tierWeaponTints": [

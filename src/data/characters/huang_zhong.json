@@ -28,7 +28,7 @@
     "atlasPath": "assets/characters/huang_zhong_cutout.json",
     "spritesheetAtlasPath": "assets/spritesheets/huang_zhong_atlas.json",
     "portraitPath": "assets/ui/portrait_huangzhong.webp",
-    "scale": 0.45,
+    "scale": 0.53,
     "accentColor": "#f59e0b",
     "parts": {},
     "tierWeaponTints": [

@@ -11,6 +11,10 @@ export interface CharacterRenderState {
   hitFlash: number;
   /** > 0 triggers golden ascension glow */
   upgradeFlash: number;
+  /** Optional stage environmental tint (hardware multiply, zero extra filter cost) */
+  envTint?: number;
+  /** Optional [0..1] warm torchlight proximity for ground rim-bounce lighting */
+  warmBounce?: number;
   /** Optional debug overlay: show foot origin (0,0) and bone pivots */
   showDebugBones?: boolean;
 }

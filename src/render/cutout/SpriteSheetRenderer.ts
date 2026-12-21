@@ -76,14 +76,29 @@ export class SpriteSheetRenderer implements ICharacterRenderer {
       if (!this.sprite.filters || this.sprite.filters.length === 0) {
         this.sprite.filters = [this.hitFilter];
       }
-    } else if (this.sprite.filters && this.sprite.filters.length > 0) {
-      this.sprite.filters = [];
+      this.sprite.tint = 0xffffff;
+    } else {
+      if (this.sprite.filters && this.sprite.filters.length > 0) {
+        this.sprite.filters = [];
+      }
+      this.sprite.tint = renderState.envTint ?? 0xffffff;
     }
 
+    const warmBounce = Math.max(0, Math.min(1, renderState.warmBounce ?? 0));
     this.shadowGfx.clear();
-    this.shadowGfx.ellipse(0, 2, 24 * this.characterDef.visual.scale, 8.5 * this.characterDef.visual.scale).fill({
-      color: 0x050308,
-      alpha: 0.55,
+    if (warmBounce > 0.05) {
+      this.shadowGfx.ellipse(0, 3, 30 * this.characterDef.visual.scale, 11 * this.characterDef.visual.scale).fill({
+        color: 0xf59e0b,
+        alpha: 0.14 * warmBounce,
+      });
+    }
+    this.shadowGfx.ellipse(0, 2.5, 29 * this.characterDef.visual.scale, 10.5 * this.characterDef.visual.scale).fill({
+      color: 0x050912,
+      alpha: 0.42,
+    });
+    this.shadowGfx.ellipse(0, 2, 20 * this.characterDef.visual.scale, 7 * this.characterDef.visual.scale).fill({
+      color: 0x03050a,
+      alpha: 0.76,
     });
 
     this.debugGfx.clear();

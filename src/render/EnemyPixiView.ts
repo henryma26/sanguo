@@ -25,7 +25,7 @@ export class EnemyPixiView {
     this.view.addChild(this.shadowGfx, this.spriteWrap, this.hpGfx);
   }
 
-  public sync(e: EnemyEntity): void {
+  public sync(e: EnemyEntity, envTint = 0xe8e4dc): void {
     this.view.position.set(e.pos.x, e.pos.y);
     this.view.zIndex = Math.round(e.pos.y);
 
@@ -42,7 +42,7 @@ export class EnemyPixiView {
 
     const isCav = e.def.weapon === 'cavalry';
     const isBoss = e.def.isBoss;
-    const baseScale = (isBoss ? 0.5 : isCav ? 0.46 : 0.44) * e.def.scale;
+    const baseScale = (isBoss ? 0.52 : isCav ? 0.48 : 0.46) * e.def.scale;
     const phase = e.walkPhase;
     const deathProgress = e.alive ? 0 : Math.min(1, 1 - e.deathTimer / 0.55);
     const alpha = e.alive ? 1 : Math.max(0, 1 - deathProgress * 1.15);
@@ -62,7 +62,7 @@ export class EnemyPixiView {
     this.spriteWrap.scale.set(e.facing * baseScale * squashX, baseScale * squashY);
     this.spriteWrap.rotation = runTilt * e.facing;
 
-    // Hit flash white / chill tint / warm firelit canyon color harmony
+    // Hit flash white / chill tint / dynamic canyon & brazier environmental tint
     if (e.hitFlash > 0.01) {
       if (!this.sprite.filters || this.sprite.filters.length === 0) {
         this.sprite.filters = [this.hitFilter];
@@ -73,20 +73,19 @@ export class EnemyPixiView {
         this.sprite.filters = [];
       }
       if (e.slowTimer > 0.05) {
-        this.sprite.tint = 0x93c5fd;
+        this.sprite.tint = 0x8cc0f4;
       } else {
-        // Warm dusk torchlight color grading to unify enemies seamlessly with the canyon road
-        this.sprite.tint = 0xfef4e4;
+        this.sprite.tint = envTint;
       }
     }
 
-    // Grounded double-layer AO shadow + kicking road dust puffs
+    // Grounded double-layer twilight AO + tight Contact Shadow
     const sg = this.shadowGfx;
     sg.clear();
     const shScale = 1 - hopY * 0.025;
-    const shRx = (isCav ? 24 : isBoss ? 22 : 16) * e.def.scale * shScale;
-    sg.ellipse(0, 2, shRx * 1.18, shRx * 0.42).fill({ color: 0x050308, alpha: 0.28 * alpha });
-    sg.ellipse(0, 1.5, shRx * 0.85, shRx * 0.3).fill({ color: 0x040206, alpha: 0.54 * alpha });
+    const shRx = (isCav ? 25 : isBoss ? 23 : 17) * e.def.scale * shScale;
+    sg.ellipse(0, 2.2, shRx * 1.24, shRx * 0.44).fill({ color: 0x050912, alpha: 0.34 * alpha });
+    sg.ellipse(0, 1.5, shRx * 0.86, shRx * 0.3).fill({ color: 0x03050a, alpha: 0.68 * alpha });
 
     // Boss menacing ground aura ring
     if (isBoss && e.alive) {

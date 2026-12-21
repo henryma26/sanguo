@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
+import { Application, ColorMatrixFilter, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import type { ResourceManager } from '../core/ResourceManager';
 import type { StageDef, Vec2 } from '../schemas';
 import type { TowerDefenseSimulation } from '../simulation/TowerDefenseSimulation';
@@ -16,13 +16,47 @@ interface EmberParticle {
   phase: number;
 }
 
+interface MistWisp {
+  sprite: Sprite;
+  baseX: number;
+  baseY: number;
+  speedX: number;
+  ampY: number;
+  phase: number;
+  baseAlpha: number;
+}
+
+interface HeroBadgeEntry {
+  /** Compact antique-gold star pip shown at pedestal rim during normal gameplay */
+  starPip: Text;
+  /** Translucent antique-bronze nameplate revealed on hover / select / recent deploy */
+  plate: Container;
+  revealTimer: number;
+}
+
+function lerpRgb(c1: number, c2: number, t: number): number {
+  const k = Math.max(0, Math.min(1, t));
+  const r1 = (c1 >> 16) & 0xff;
+  const g1 = (c1 >> 8) & 0xff;
+  const b1 = c1 & 0xff;
+  const r2 = (c2 >> 16) & 0xff;
+  const g2 = (c2 >> 8) & 0xff;
+  const b2 = c2 & 0xff;
+  const r = Math.round(r1 + (r2 - r1) * k);
+  const g = Math.round(g1 + (g2 - g1) * k);
+  const b = Math.round(b1 + (b2 - b1) * k);
+  return (r << 16) | (g << 8) | b;
+}
+
 /**
- * PixiJS v8 WebGL/WebGPU Battle Stage Renderer.
- * Matches exact 1000x600 map calibration with:
- * - Painted twilight canyon map + flickering volumetric fire braziers + rising glowing embers
- * - Painted Lv.1/Lv.2/Lv.3 octagonal hero pedestals + glowing golden 「將」 rune pads on empty terraces
- * - Entrance crimson glow + eastern 「防線」 defense gate badge
- * - Y-sorted Characters (ICharacterRenderer) + hero nameplates + Bagua aura + 2.5D articulated enemies
+ * PixiJS v8 WebGL/WebGPU Battle Stage Renderer (Commercial Render Pipeline):
+ * - Layer 0: Map base (softened contrast/brightness + edge vignette framing)
+ * - Layer 1: Grounded octagonal stone pedestals (AO base shadow + twilight stone tint) & carved bronze 「將」 seals
+ * - Layer 2: Ground firelight, brazier flames, entrance/gate aura & prep road cues
+ * - Layer 3: Y-sorted Heroes & Enemies (1 shared twilight ColorMatrixFilter + per-actor brazier proximity envTint)
+ * - Layer 3.5: Foreground volumetric firelight blooms & drifting twilight valley mist ABOVE actors
+ * - Layer 4: Projectiles, hit VFX & rising canyon embers
+ * - Layer 5: Restrained star pips & hover/selected translucent antique-bronze hero nameplates
  */
 export class BattleStageView {
   private readonly hostEl: HTMLElement;
@@ -38,16 +72,23 @@ export class BattleStageView {
   private readonly actorLayer = new Container();
   private readonly projectileGfx = new Graphics();
   private readonly vfx = new VfxSystem();
+  private readonly foregroundAtmosphereLayer = new Container();
   private readonly emberGfx = new Graphics();
   private readonly dimGfx = new Graphics();
   private readonly badgeLayer = new Container();
 
   private readonly heroViews = new Map<string, ICharacterRenderer>();
-  private readonly heroNameplates = new Map<string, Container>();
+  private readonly heroBadges = new Map<string, HeroBadgeEntry>();
   private readonly pedestalSprites = new Map<string, Sprite>();
   private readonly pedestalSealTexts = new Map<string, Text>();
   private readonly enemyViews = new Map<number, EnemyPixiView>();
+  private readonly pedestalShadowGfx = new Graphics();
   private readonly pedestalGfx = new Graphics();
+  private readonly brazierBloomSprites: Sprite[] = [];
+  private readonly mistWisps: MistWisp[] = [];
+  private spawnGlowSprite: Sprite | null = null;
+  private gateGlowSprite: Sprite | null = null;
+  private readonly generatedTextures: Texture[] = [];
   private readonly unsubs: Array<() => void> = [];
   private readonly preloadedKeys: string[] = [];
   private readonly embers: EmberParticle[] = [];
@@ -71,13 +112,13 @@ export class BattleStageView {
     this.sim = sim;
     this.resources = resources;
 
-    for (let i = 0; i < 34; i++) {
+    for (let i = 0; i < 32; i++) {
       this.embers.push({
         x: Math.random() * sim.stage.worldWidth,
         y: Math.random() * sim.stage.worldHeight,
-        vx: -5 + Math.random() * 12,
-        vy: 14 + Math.random() * 20,
-        size: 1.1 + Math.random() * 1.9,
+        vx: -4 + Math.random() * 10,
+        vy: 13 + Math.random() * 19,
+        size: 1.0 + Math.random() * 1.7,
         phase: Math.random() * Math.PI * 2,
       });
     }
@@ -86,7 +127,7 @@ export class BattleStageView {
   public async init(): Promise<void> {
     await this.app.init({
       resizeTo: this.hostEl,
-      backgroundColor: 0x09090d,
+      backgroundColor: 0x070a0f,
       antialias: true,
       resolution: Math.min(window.devicePixelRatio || 1, 2),
       autoDensity: true,
@@ -99,7 +140,19 @@ export class BattleStageView {
     this.app.canvas.style.height = '100%';
     this.app.canvas.style.touchAction = 'none';
 
+    // Layer 0 grading: slightly soften background contrast/brightness so road, heroes & enemies stand out clearly
+    const mapGrade = new ColorMatrixFilter();
+    mapGrade.contrast(-0.08, false);
+    mapGrade.brightness(0.94, true);
+    this.mapLayer.filters = [mapGrade];
+
+    // Layer 3 unified environmental grading: ONE shared filter across all heroes & enemies (zero per-actor overhead!)
+    const actorGrade = new ColorMatrixFilter();
+    actorGrade.saturate(-0.14, false);
+    actorGrade.brightness(0.95, true);
+    this.actorLayer.filters = [actorGrade];
     this.actorLayer.sortableChildren = true;
+
     this.worldContainer.addChild(
       this.mapLayer,
       this.atmosphereGfx,
@@ -109,10 +162,12 @@ export class BattleStageView {
       this.actorLayer,
       this.projectileGfx,
       this.vfx.view,
+      this.foregroundAtmosphereLayer,
       this.emberGfx,
       this.badgeLayer
     );
-    this.pedestalLayer.addChild(this.pedestalGfx);
+    // Pedestal shadows render underneath pedestal sprites; accent rings render on top of sprites
+    this.pedestalLayer.addChild(this.pedestalShadowGfx, this.pedestalGfx);
     this.app.stage.addChild(this.worldContainer);
 
     // Stage-scoped Lazy Loading: map + Lv.1..3 pedestals + stage enemy atlas + allowed heroes' cutout atlases
@@ -153,6 +208,8 @@ export class BattleStageView {
     mapSprite.height = this.sim.stage.worldHeight;
     this.mapLayer.addChild(mapSprite);
 
+    this.buildMapVignette(this.sim.stage);
+    this.buildForegroundAtmosphere(this.sim.stage);
     this.buildPedestalWidgets(this.sim.stage);
     this.buildGateBadge(this.sim.stage);
     this.bindSimulationEvents();
@@ -166,27 +223,195 @@ export class BattleStageView {
     this.updateViewportTransform();
   };
 
+  /** Computes [0..1] firelight warmth from proximity to the stage's 6 bronze braziers */
+  private computeBrazierWarmth(pos: Vec2): number {
+    let warmth = 0;
+    for (const b of this.sim.stage.braziers) {
+      const d = Math.hypot(pos.x - b.x, pos.y - b.y);
+      const local = Math.max(0, 1 - d / 195);
+      warmth = Math.max(warmth, local * local);
+    }
+    return warmth;
+  }
+
+  /** Hardware multiply tint blending cool twilight valley shadow ↔ warm torchlight */
+  private computeEnvTint(pos: Vec2, isHero: boolean): { tint: number; warmth: number } {
+    const warmth = this.computeBrazierWarmth(pos);
+    // Cool dusk valley ambient keeps bright whites/reds from popping like stickers;
+    // torches gently warm nearby armor & robes
+    const coolAmbient = isHero ? 0xd8e2ec : 0xdde4ec;
+    const warmTorch = isHero ? 0xfce7ca : 0xfde8cd;
+    return {
+      tint: lerpRgb(coolAmbient, warmTorch, warmth * 0.85),
+      warmth,
+    };
+  }
+
+  private createRadialTexture(
+    size: number,
+    stops: Array<[number, string]>
+  ): Texture {
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d')!;
+    const half = size * 0.5;
+    const grad = ctx.createRadialGradient(half, half, 0, half, half, half);
+    for (const [offset, color] of stops) {
+      grad.addColorStop(offset, color);
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+    const tex = Texture.from(canvas);
+    this.generatedTextures.push(tex);
+    return tex;
+  }
+
+  private buildMapVignette(stage: StageDef): void {
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 307;
+    const ctx = canvas.getContext('2d')!;
+    const cx = canvas.width * 0.5;
+    const cy = canvas.height * 0.5;
+    const grad = ctx.createRadialGradient(cx, cy, canvas.width * 0.28, cx, cy, canvas.width * 0.58);
+    grad.addColorStop(0, 'rgba(6, 10, 16, 0)');
+    grad.addColorStop(0.68, 'rgba(6, 10, 16, 0.14)');
+    grad.addColorStop(1, 'rgba(5, 8, 14, 0.62)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Extra soft feather along left/right edges so map blends cleanly into viewport frame
+    const edgeL = ctx.createLinearGradient(0, 0, 34, 0);
+    edgeL.addColorStop(0, 'rgba(7, 10, 15, 0.72)');
+    edgeL.addColorStop(1, 'rgba(7, 10, 15, 0)');
+    ctx.fillStyle = edgeL;
+    ctx.fillRect(0, 0, 34, canvas.height);
+
+    const edgeR = ctx.createLinearGradient(canvas.width - 34, 0, canvas.width, 0);
+    edgeR.addColorStop(0, 'rgba(7, 10, 15, 0)');
+    edgeR.addColorStop(1, 'rgba(7, 10, 15, 0.72)');
+    ctx.fillStyle = edgeR;
+    ctx.fillRect(canvas.width - 34, 0, 34, canvas.height);
+
+    const tex = Texture.from(canvas);
+    this.generatedTextures.push(tex);
+    const vignette = new Sprite(tex);
+    vignette.width = stage.worldWidth;
+    vignette.height = stage.worldHeight;
+    this.mapLayer.addChild(vignette);
+  }
+
+  /**
+   * Layer 3.5 (ABOVE actors): soft pre-baked firelight bloom + drifting valley mist wisps
+   * so heroes and enemies feel immersed inside the mountain air & warm torchlight.
+   */
+  private buildForegroundAtmosphere(stage: StageDef): void {
+    const fireTex = this.createRadialTexture(128, [
+      [0, 'rgba(255, 214, 130, 0.75)'],
+      [0.32, 'rgba(249, 145, 42, 0.36)'],
+      [0.68, 'rgba(217, 95, 22, 0.10)'],
+      [1, 'rgba(217, 95, 22, 0)'],
+    ]);
+
+    for (const b of stage.braziers) {
+      const bloom = new Sprite(fireTex);
+      bloom.anchor.set(0.5, 0.5);
+      bloom.position.set(b.x, b.y - 12);
+      bloom.width = 165;
+      bloom.height = 140;
+      bloom.blendMode = 'add';
+      bloom.alpha = 0.16;
+      this.foregroundAtmosphereLayer.addChild(bloom);
+      this.brazierBloomSprites.push(bloom);
+    }
+
+    // Soft radial entrance (crimson) & defense gate (jade) atmospheric glows on ground layer
+    const sp = stage.spawnPos ?? stage.path[0];
+    const gp = stage.gatePos ?? stage.path[stage.path.length - 1];
+    const spawnTex = this.createRadialTexture(128, [
+      [0, 'rgba(220, 38, 38, 0.55)'],
+      [0.45, 'rgba(185, 28, 28, 0.22)'],
+      [1, 'rgba(185, 28, 28, 0)'],
+    ]);
+    const gateTex = this.createRadialTexture(128, [
+      [0, 'rgba(16, 185, 129, 0.48)'],
+      [0.45, 'rgba(16, 185, 129, 0.18)'],
+      [1, 'rgba(16, 185, 129, 0)'],
+    ]);
+    this.spawnGlowSprite = new Sprite(spawnTex);
+    this.spawnGlowSprite.anchor.set(0.5, 0.5);
+    this.spawnGlowSprite.position.set(sp.x + 14, sp.y);
+    this.spawnGlowSprite.width = 128;
+    this.spawnGlowSprite.height = 110;
+    this.spawnGlowSprite.blendMode = 'screen';
+    this.mapLayer.addChild(this.spawnGlowSprite);
+
+    this.gateGlowSprite = new Sprite(gateTex);
+    this.gateGlowSprite.anchor.set(0.5, 0.5);
+    this.gateGlowSprite.position.set(gp.x - 14, gp.y);
+    this.gateGlowSprite.width = 124;
+    this.gateGlowSprite.height = 108;
+    this.gateGlowSprite.blendMode = 'screen';
+    this.mapLayer.addChild(this.gateGlowSprite);
+
+    const mistTex = this.createRadialTexture(128, [
+      [0, 'rgba(130, 175, 195, 0.42)'],
+      [0.45, 'rgba(95, 142, 165, 0.20)'],
+      [1, 'rgba(70, 110, 135, 0)'],
+    ]);
+
+    const mistConfigs = [
+      { x: 240, y: 240, w: 340, h: 120, speedX: 7, ampY: 6, alpha: 0.14 },
+      { x: 640, y: 510, w: 380, h: 135, speedX: -6, ampY: 7, alpha: 0.16 },
+      { x: 480, y: 90, w: 320, h: 110, speedX: 5, ampY: 5, alpha: 0.12 },
+      { x: 820, y: 245, w: 300, h: 115, speedX: -5, ampY: 6, alpha: 0.12 },
+    ];
+    for (let i = 0; i < mistConfigs.length; i++) {
+      const mc = mistConfigs[i];
+      const spr = new Sprite(mistTex);
+      spr.anchor.set(0.5, 0.5);
+      spr.position.set(mc.x, mc.y);
+      spr.width = mc.w;
+      spr.height = mc.h;
+      spr.blendMode = 'screen';
+      spr.alpha = mc.alpha;
+      this.foregroundAtmosphereLayer.addChild(spr);
+      this.mistWisps.push({
+        sprite: spr,
+        baseX: mc.x,
+        baseY: mc.y,
+        speedX: mc.speedX,
+        ampY: mc.ampY,
+        phase: i * 1.6,
+        baseAlpha: mc.alpha,
+      });
+    }
+  }
+
   private buildPedestalWidgets(stage: StageDef): void {
     for (const ped of stage.pedestals) {
-      // Painted pedestal sprite (shown when occupied)
+      // Painted octagonal stone pedestal sprite (shown when occupied, grounded & stone-tinted to match map)
       const pedSpr = new Sprite(this.pedestalTextures![0]);
       pedSpr.anchor.set(0.5, 0.56);
-      pedSpr.position.set(ped.pos.x, ped.pos.y + 4);
-      pedSpr.width = 76;
-      pedSpr.height = 54;
+      pedSpr.position.set(ped.pos.x, ped.pos.y + 3);
+      pedSpr.width = 84;
+      pedSpr.height = 59;
       pedSpr.visible = false;
+      const { tint } = this.computeEnvTint(ped.pos, false);
+      pedSpr.tint = tint;
       this.pedestalLayer.addChild(pedSpr);
       this.pedestalSprites.set(ped.id, pedSpr);
 
-      // Golden 「將」 seal on empty painted stone circle
+      // Embossed antique-bronze 「將」 seal on empty carved stone circle
       const seal = new Text({
         text: '將',
         style: {
           fontFamily: '"Noto Serif TC", "Songti TC", "PingFang HK", serif',
-          fontSize: 16,
+          fontSize: 15,
           fontWeight: '900',
-          fill: 0xfef08a,
-          stroke: { color: 0x0c0910, width: 3.5 },
+          fill: 0xe6c87a,
+          stroke: { color: 0x11151d, width: 3 },
         },
       });
       seal.anchor.set(0.5, 0.5);
@@ -194,23 +419,26 @@ export class BattleStageView {
       this.pedestalLayer.addChild(seal);
       this.pedestalSealTexts.set(ped.id, seal);
     }
+    // Keep accent graphics above pedestal sprites
+    this.pedestalLayer.setChildIndex(this.pedestalGfx, this.pedestalLayer.children.length - 1);
   }
 
   private buildGateBadge(stage: StageDef): void {
     const gp = stage.gatePos ?? { x: stage.worldWidth - 36, y: stage.worldHeight * 0.5 };
     const pill = new Container();
-    pill.position.set(gp.x - 42, gp.y - 42);
+    pill.position.set(gp.x - 42, gp.y - 38);
     const bg = new Graphics();
-    bg.roundRect(-48, -12, 96, 24, 12)
-      .fill({ color: 0x0b1614, alpha: 0.88 })
-      .stroke({ width: 1.5, color: 0x34d399, alpha: 0.85 });
+    bg.roundRect(-44, -10.5, 88, 21, 5)
+      .fill({ color: 0x0b1214, alpha: 0.72 })
+      .stroke({ width: 1.1, color: 0x7cb89a, alpha: 0.65 });
     const txt = new Text({
-      text: `🏯 防線 ${this.sim.lives}/${stage.maxLives}`,
+      text: `防線 ${this.sim.lives}/${stage.maxLives}`,
       style: {
-        fontFamily: 'system-ui, -apple-system, "PingFang HK", sans-serif',
-        fontSize: 11,
+        fontFamily: '"Noto Serif TC", "Songti TC", "PingFang HK", serif',
+        fontSize: 10.5,
         fontWeight: '800',
-        fill: 0xa7f3d0,
+        fill: 0xc2e8d6,
+        letterSpacing: 0.6,
       },
     });
     txt.anchor.set(0.5, 0.5);
@@ -227,7 +455,7 @@ export class BattleStageView {
       }),
       this.sim.events.on('heroUpgraded', ({ hero }) => {
         this.vfx.spawnBurst({ x: hero.pos.x, y: hero.pos.y - 20 }, '#fef08a', 26);
-        this.refreshHeroNameplate(hero.pedestalId);
+        this.refreshHeroBadge(hero.pedestalId, 2.4);
       }),
       this.sim.events.on('heroRecalled', ({ pedestalId }) => {
         this.unmountHeroRenderer(pedestalId);
@@ -259,7 +487,7 @@ export class BattleStageView {
       const wp = this.screenToWorld(ev.clientX, ev.clientY);
       let found: string | null = null;
       for (const ped of this.sim.stage.pedestals) {
-        if (Math.hypot(wp.x - ped.pos.x, wp.y - ped.pos.y) <= 38) {
+        if (Math.hypot(wp.x - ped.pos.x, wp.y - ped.pos.y) <= 40) {
           found = ped.id;
           break;
         }
@@ -271,7 +499,7 @@ export class BattleStageView {
     canvas.addEventListener('pointerdown', (ev) => {
       const wp = this.screenToWorld(ev.clientX, ev.clientY);
       for (const ped of this.sim.stage.pedestals) {
-        if (Math.hypot(wp.x - ped.pos.x, wp.y - ped.pos.y) <= 40) {
+        if (Math.hypot(wp.x - ped.pos.x, wp.y - ped.pos.y) <= 42) {
           const next = this.sim.selectedPedestalId === ped.id ? null : ped.id;
           this.sim.selectPedestal(next);
           return;
@@ -298,48 +526,74 @@ export class BattleStageView {
     this.unmountHeroRenderer(pedestalId);
     const renderer = createCharacterRenderer(hero.def, arch, this.resources, this.rendererOverride);
     this.heroViews.set(pedestalId, renderer);
-    renderer.view.position.set(hero.pos.x, hero.pos.y - 3);
+    renderer.view.position.set(hero.pos.x, hero.pos.y - 5);
     renderer.view.zIndex = Math.round(hero.pos.y);
     this.actorLayer.addChild(renderer.view);
-    this.refreshHeroNameplate(pedestalId);
+    this.refreshHeroBadge(pedestalId, 1.4);
     await renderer.load();
   }
 
-  private refreshHeroNameplate(pedestalId: string): void {
-    const old = this.heroNameplates.get(pedestalId);
+  /**
+   * Commercial minimalist nameplate strategy:
+   * - Normal gameplay: only a tiny embossed antique-gold star pip at the stone pedestal front rim (keeps 3D steps visible!)
+   * - Hover / Selected / Newly Deployed: reveals a refined translucent antique-bronze nameplate
+   */
+  private refreshHeroBadge(pedestalId: string, revealSeconds = 0): void {
+    const old = this.heroBadges.get(pedestalId);
     if (old) {
-      this.badgeLayer.removeChild(old);
-      old.destroy({ children: true });
-      this.heroNameplates.delete(pedestalId);
+      this.badgeLayer.removeChild(old.starPip, old.plate);
+      old.starPip.destroy();
+      old.plate.destroy({ children: true });
+      this.heroBadges.delete(pedestalId);
     }
     const hero = this.sim.heroes.get(pedestalId);
     if (!hero) return;
 
-    const pill = new Container();
-    pill.position.set(hero.pos.x, hero.pos.y + 24);
-    const accent = parseInt(hero.def.visual.accentColor.replace('#', ''), 16);
     const stars = '★'.repeat(hero.level);
+    const starPip = new Text({
+      text: stars,
+      style: {
+        fontFamily: '"Noto Serif TC", "PingFang HK", serif',
+        fontSize: 9.5,
+        fontWeight: '900',
+        fill: 0xe6c87a,
+        stroke: { color: 0x090d14, width: 2.6 },
+        letterSpacing: 1,
+      },
+    });
+    starPip.anchor.set(0.5, 0.5);
+    starPip.position.set(hero.pos.x, hero.pos.y + 23);
+
+    const plate = new Container();
+    plate.position.set(hero.pos.x, hero.pos.y + 25);
+    plate.alpha = 0;
+    const accent = parseInt(hero.def.visual.accentColor.replace('#', ''), 16);
+    const bronzeRim = lerpRgb(0xc8a35a, accent, 0.35);
     const labelStr = `${hero.def.name} ${stars}`;
-    const w = Math.max(58, labelStr.length * 10 + 14);
+    const w = Math.max(58, labelStr.length * 10.2 + 14);
 
     const bg = new Graphics();
-    bg.roundRect(-w / 2, -9.5, w, 19, 9.5)
-      .fill({ color: 0x0c0a12, alpha: 0.88 })
-      .stroke({ width: 1.4, color: accent, alpha: 0.85 });
+    bg.roundRect(-w / 2, -9.5, w, 19, 4)
+      .fill({ color: 0x0d1218, alpha: 0.78 })
+      .stroke({ width: 1.15, color: bronzeRim, alpha: 0.82 });
+    // Tiny antique-gold corner ticks on nameplate
+    bg.moveTo(-w / 2 + 3, -6).lineTo(-w / 2 + 3, 6).stroke({ width: 1, color: bronzeRim, alpha: 0.45 });
+    bg.moveTo(w / 2 - 3, -6).lineTo(w / 2 - 3, 6).stroke({ width: 1, color: bronzeRim, alpha: 0.45 });
 
     const txt = new Text({
       text: labelStr,
       style: {
-        fontFamily: 'system-ui, -apple-system, "PingFang HK", sans-serif',
+        fontFamily: '"Noto Serif TC", "Songti TC", "PingFang HK", serif',
         fontSize: 10.5,
         fontWeight: '800',
-        fill: 0xfef3c7,
+        fill: 0xf5e8c8,
       },
     });
     txt.anchor.set(0.5, 0.5);
-    pill.addChild(bg, txt);
-    this.badgeLayer.addChild(pill);
-    this.heroNameplates.set(pedestalId, pill);
+    plate.addChild(bg, txt);
+
+    this.badgeLayer.addChild(starPip, plate);
+    this.heroBadges.set(pedestalId, { starPip, plate, revealTimer: revealSeconds });
   }
 
   private unmountHeroRenderer(pedestalId: string): void {
@@ -349,11 +603,12 @@ export class BattleStageView {
       existing.dispose();
       this.heroViews.delete(pedestalId);
     }
-    const plate = this.heroNameplates.get(pedestalId);
-    if (plate) {
-      this.badgeLayer.removeChild(plate);
-      plate.destroy({ children: true });
-      this.heroNameplates.delete(pedestalId);
+    const badge = this.heroBadges.get(pedestalId);
+    if (badge) {
+      this.badgeLayer.removeChild(badge.starPip, badge.plate);
+      badge.starPip.destroy();
+      badge.plate.destroy({ children: true });
+      this.heroBadges.delete(pedestalId);
     }
   }
 
@@ -408,16 +663,16 @@ export class BattleStageView {
     }
 
     if (this.gateBadgeText) {
-      this.gateBadgeText.text = `🏯 防線 ${this.sim.lives}/${this.sim.stage.maxLives}`;
+      this.gateBadgeText.text = `防線 ${this.sim.lives}/${this.sim.stage.maxLives}`;
     }
 
-    // 1. Volumetric brazier firelight, entrance mist & road hints
+    // 1. Ground brazier firelight, entrance mist & road hints (Layer 2)
     this.drawAtmosphere();
 
-    // 2. Painted pedestals, empty golden 「將」 rune rings & selected range
+    // 2. Grounded stone pedestals, carved bronze 「將」 rings & selected range (Layer 1)
     this.drawPedestalsAndRange();
 
-    // 3. Sync hero views
+    // 3. Sync hero views (Layer 3) + smooth hover/selected nameplate transitions (Layer 5)
     for (const pedId of Array.from(this.heroViews.keys())) {
       if (!this.sim.heroes.has(pedId)) {
         this.unmountHeroRenderer(pedId);
@@ -429,7 +684,8 @@ export class BattleStageView {
         this.mountHeroRenderer(hero.pedestalId).catch(() => {});
         continue;
       }
-      view.view.position.set(hero.pos.x, hero.pos.y - 3);
+      const { tint, warmth } = this.computeEnvTint(hero.pos, true);
+      view.view.position.set(hero.pos.x, hero.pos.y - 5);
       view.view.zIndex = Math.round(hero.pos.y);
       view.sync({
         state: hero.fsm.state,
@@ -438,10 +694,26 @@ export class BattleStageView {
         level: hero.level,
         hitFlash: hero.hitFlash,
         upgradeFlash: hero.upgradeFlash,
+        envTint: tint,
+        warmBounce: warmth,
       });
+
+      const badge = this.heroBadges.get(hero.pedestalId);
+      if (badge) {
+        if (badge.revealTimer > 0) badge.revealTimer = Math.max(0, badge.revealTimer - dt);
+        const showPlate =
+          this.sim.selectedPedestalId === hero.pedestalId ||
+          this.hoveredPedestalId === hero.pedestalId ||
+          badge.revealTimer > 0;
+        const targetAlpha = showPlate ? 1 : 0;
+        badge.plate.alpha += (targetAlpha - badge.plate.alpha) * Math.min(1, dt * 11);
+        badge.plate.visible = badge.plate.alpha > 0.02;
+        badge.starPip.alpha = Math.max(0, 0.85 - badge.plate.alpha);
+        badge.starPip.visible = badge.starPip.alpha > 0.05;
+      }
     }
 
-    // 4. Sync 2.5D articulated enemies
+    // 4. Sync 2.5D articulated enemies with dynamic brazier-to-canyon envTint (Layer 3)
     const aliveIds = new Set<number>();
     for (const enemy of this.sim.enemies) {
       aliveIds.add(enemy.id);
@@ -451,7 +723,8 @@ export class BattleStageView {
         this.enemyViews.set(enemy.id, ev);
         this.actorLayer.addChild(ev.view);
       }
-      ev.sync(enemy);
+      const { tint } = this.computeEnvTint(enemy.pos, false);
+      ev.sync(enemy, tint);
     }
     for (const [id, ev] of this.enemyViews) {
       if (!aliveIds.has(id)) {
@@ -461,7 +734,7 @@ export class BattleStageView {
       }
     }
 
-    // 5. Render glowing projectiles (blazing oversized phoenix arrows on 3rd-hit empowered!)
+    // 5. Render glowing projectiles (Layer 4)
     this.projectileGfx.clear();
     for (const p of this.sim.activeProjectiles) {
       const col = parseInt(p.vfxColor.replace('#', ''), 16);
@@ -483,7 +756,10 @@ export class BattleStageView {
       this.projectileGfx.circle(p.pos.x, p.pos.y, p.empowered ? 5.8 : 3.6).fill({ color: sec });
     }
 
-    // 6. Pooled combat VFX + drifting canyon embers
+    // 6. Layer 3.5 Foreground volumetric firelight blooms & drifting twilight mist
+    this.updateForegroundAtmosphere(dt);
+
+    // 7. Pooled combat VFX + drifting canyon embers
     this.vfx.update(dt);
     this.updateEmbers(dt);
   }
@@ -493,49 +769,68 @@ export class BattleStageView {
     g.clear();
     const t = this.sim.simTime;
 
-    // West enemy entrance crimson haze + East gate emerald protection glow
-    const sp = this.sim.stage.spawnPos ?? this.sim.stage.path[0];
-    const gp = this.sim.stage.gatePos ?? this.sim.stage.path[this.sim.stage.path.length - 1];
-    const pulse = 0.5 + 0.5 * Math.sin(t * 3.2);
-    g.circle(sp.x + 12, sp.y, 44).fill({ color: 0xef4444, alpha: 0.12 + pulse * 0.08 });
-    g.circle(gp.x - 10, gp.y, 42).fill({ color: 0x10b981, alpha: 0.12 + pulse * 0.06 });
+    // Gently pulse smooth radial entrance & defense gate glows
+    const pulse = 0.5 + 0.5 * Math.sin(t * 2.8);
+    if (this.spawnGlowSprite) this.spawnGlowSprite.alpha = 0.36 + pulse * 0.18;
+    if (this.gateGlowSprite) this.gateGlowSprite.alpha = 0.32 + pulse * 0.14;
 
-    // Subtle glowing route dots in prep mode so road alignment is unmistakable
+    // Subtle golden route dots in prep mode so road alignment is unmistakable
     if (this.sim.status === 'prep') {
       const path = this.sim.stage.path;
       for (let i = 1; i < path.length - 1; i++) {
         const pt = path[i];
-        const a = 0.18 + 0.15 * Math.sin(t * 4 - i * 0.45);
-        g.circle(pt.x, pt.y, 3.2).fill({ color: 0xfef08a, alpha: a });
+        const a = 0.14 + 0.12 * Math.sin(t * 3.8 - i * 0.45);
+        g.circle(pt.x, pt.y, 2.8).fill({ color: 0xe6c87a, alpha: a });
       }
     }
 
-    // Flickering volumetric firelight & dancing tongues on all 6 bronze braziers
+    // Flickering firelight & dancing tongues on all 6 bronze braziers
     for (let i = 0; i < this.sim.stage.braziers.length; i++) {
       const b = this.sim.stage.braziers[i];
-      const flick = 0.85 + 0.15 * Math.sin(t * 9.5 + i * 2.1);
-      const sway = Math.sin(t * 11 + i * 1.7) * 2.4;
-      g.circle(b.x, b.y - 6, 38 * flick).fill({ color: 0xf97316, alpha: 0.14 * flick });
-      g.circle(b.x, b.y - 8, 19 * flick).fill({ color: 0xfacc15, alpha: 0.22 * flick });
-      g.poly([b.x - 6, b.y - 4, b.x + sway, b.y - 22 * flick, b.x + 6, b.y - 4]).fill({
+      const flick = 0.86 + 0.14 * Math.sin(t * 9.5 + i * 2.1);
+      const sway = Math.sin(t * 11 + i * 1.7) * 2.2;
+      g.circle(b.x, b.y - 6, 40 * flick).fill({ color: 0xf97316, alpha: 0.12 * flick });
+      g.circle(b.x, b.y - 8, 19 * flick).fill({ color: 0xfbbf24, alpha: 0.2 * flick });
+      g.poly([b.x - 5.5, b.y - 4, b.x + sway, b.y - 21 * flick, b.x + 5.5, b.y - 4]).fill({
         color: 0xfb923c,
         alpha: 0.72,
       });
-      g.poly([b.x - 3, b.y - 4, b.x + sway * 0.6, b.y - 15 * flick, b.x + 3, b.y - 4]).fill({
+      g.poly([b.x - 2.8, b.y - 4, b.x + sway * 0.6, b.y - 14 * flick, b.x + 2.8, b.y - 4]).fill({
         color: 0xfef08a,
-        alpha: 0.88,
+        alpha: 0.86,
       });
     }
   }
 
+  private updateForegroundAtmosphere(dt: number): void {
+    const t = this.sim.simTime;
+    for (let i = 0; i < this.brazierBloomSprites.length; i++) {
+      const spr = this.brazierBloomSprites[i];
+      const flick = 0.88 + 0.12 * Math.sin(t * 8.2 + i * 2.3);
+      spr.alpha = 0.13 * flick;
+      spr.scale.set(1.22 * flick, 1.02 * flick);
+    }
+
+    const ww = this.sim.stage.worldWidth;
+    for (const m of this.mistWisps) {
+      m.baseX += m.speedX * dt;
+      if (m.baseX > ww + 180) m.baseX = -180;
+      if (m.baseX < -180) m.baseX = ww + 180;
+      m.sprite.position.set(m.baseX, m.baseY + Math.sin(t * 0.55 + m.phase) * m.ampY);
+      m.sprite.alpha = m.baseAlpha * (0.8 + 0.2 * Math.sin(t * 0.45 + m.phase));
+    }
+  }
+
   private drawPedestalsAndRange(): void {
+    const sg = this.pedestalShadowGfx;
+    sg.clear();
     const g = this.pedestalGfx;
     g.clear();
     const ov = this.overlayGfx;
     ov.clear();
 
     const t = this.sim.simTime;
-    const pulse = 0.5 + 0.5 * Math.sin(t * 3.6);
+    const pulse = 0.5 + 0.5 * Math.sin(t * 3.2);
 
     for (const ped of this.sim.stage.pedestals) {
       const hero = this.sim.heroes.get(ped.id);
@@ -550,47 +845,64 @@ export class BattleStageView {
           pedSpr.texture = this.pedestalTextures[hero.level - 1];
           pedSpr.visible = true;
         }
+        // Architectural base AO shadow anchoring the octagonal stone pedestal onto the cliff terrace
+        sg.ellipse(ped.pos.x, ped.pos.y + 8, 44, 21).fill({ color: 0x04070e, alpha: 0.44 });
+        sg.ellipse(ped.pos.x, ped.pos.y + 6, 37, 17).fill({ color: 0x03050a, alpha: 0.62 });
+
         const accent = parseInt(hero.def.visual.accentColor.replace('#', ''), 16);
-        g.ellipse(ped.pos.x, ped.pos.y + 4, 29, 13.5).stroke({
-          width: selected ? 2.8 : 1.6,
-          color: selected ? 0xfef08a : accent,
-          alpha: selected ? 0.95 : 0.45 + pulse * 0.2,
+        const rimColor = selected ? 0xf3d58d : lerpRgb(0xc8a35a, accent, 0.5);
+        g.ellipse(ped.pos.x, ped.pos.y + 2, 32, 14.5).stroke({
+          width: selected ? 2.4 : hovered ? 1.8 : 1.2,
+          color: rimColor,
+          alpha: selected ? 0.9 : hovered ? 0.68 : 0.28 + pulse * 0.14,
         });
 
-        // Rotating cyan Bagua ring for strategist heroes (Zhuge Liang!)
+        // Subtle strategist Bagua floor etching
         if (hero.def.archetypeId === 'strategist') {
-          g.ellipse(ped.pos.x, ped.pos.y + 2, 23, 10.5).stroke({
-            width: 1.5,
-            color: 0x38bdf8,
-            alpha: 0.45 + 0.25 * Math.sin(t * 5),
+          g.ellipse(ped.pos.x, ped.pos.y + 1, 24, 10.5).stroke({
+            width: 1.1,
+            color: 0x7dd3fc,
+            alpha: 0.28 + 0.16 * Math.sin(t * 4.5),
           });
         }
 
         if (selected) {
           const range = this.sim.getHeroEffectiveRange(hero);
           ov.circle(ped.pos.x, ped.pos.y, range)
-            .fill({ color: accent, alpha: 0.08 })
-            .stroke({ width: 2, color: 0xfef08a, alpha: 0.6 });
+            .fill({ color: accent, alpha: 0.065 })
+            .stroke({ width: 1.6, color: 0xe6c87a, alpha: 0.55 });
         }
       } else {
         if (pedSpr) pedSpr.visible = false;
         if (sealTxt) {
           sealTxt.visible = true;
-          sealTxt.alpha = selected || hovered ? 1 : 0.78 + pulse * 0.2;
+          sealTxt.alpha = selected || hovered ? 0.98 : 0.68 + pulse * 0.2;
         }
-        // Clean luminous golden seal ring directly over the painted stone pad (NO opaque black cover!)
-        g.ellipse(ped.pos.x, ped.pos.y, 26, 13)
-          .fill({ color: 0xfacc15, alpha: selected || hovered ? 0.22 : 0.07 + pulse * 0.05 })
+        // Carved antique-bronze Bagua-style stone seal integrated into the painted circular stone pad
+        const ringAlpha = selected ? 0.92 : hovered ? 0.78 : 0.34 + pulse * 0.18;
+        const ringColor = selected ? 0xf6df9b : 0xd4a957;
+
+        g.ellipse(ped.pos.x, ped.pos.y, 26, 13.5)
+          .fill({ color: 0xd4a957, alpha: selected || hovered ? 0.14 : 0.03 + pulse * 0.03 })
           .stroke({
-            width: selected ? 2.8 : hovered ? 2.2 : 1.6,
-            color: selected ? 0xfef08a : 0xfacc15,
-            alpha: selected || hovered ? 0.95 : 0.55 + pulse * 0.3,
+            width: selected ? 2.2 : hovered ? 1.8 : 1.2,
+            color: ringColor,
+            alpha: ringAlpha,
           });
-        g.ellipse(ped.pos.x, ped.pos.y, 18, 9).stroke({
-          width: 1.1,
-          color: 0xfef08a,
-          alpha: 0.35 + pulse * 0.25,
+        g.ellipse(ped.pos.x, ped.pos.y, 18.5, 9.5).stroke({
+          width: 0.95,
+          color: ringColor,
+          alpha: ringAlpha * 0.7,
         });
+        // 4 subtle cardinal bronze notches (evokes carved stone compass/Bagua terrace)
+        for (let k = 0; k < 4; k++) {
+          const a = (k * Math.PI) / 2;
+          const x1 = ped.pos.x + Math.cos(a) * 19;
+          const y1 = ped.pos.y + Math.sin(a) * 9.8;
+          const x2 = ped.pos.x + Math.cos(a) * 26;
+          const y2 = ped.pos.y + Math.sin(a) * 13.5;
+          g.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 1.1, color: ringColor, alpha: ringAlpha * 0.85 });
+        }
       }
     }
   }
@@ -602,14 +914,14 @@ export class BattleStageView {
     const wh = this.sim.stage.worldHeight;
     for (const em of this.embers) {
       em.y -= em.vy * dt;
-      em.x += (em.vx + Math.sin(this.sim.simTime * 2 + em.phase) * 8) * dt;
+      em.x += (em.vx + Math.sin(this.sim.simTime * 2 + em.phase) * 7) * dt;
       if (em.y < -8) {
         em.y = wh + 8;
         em.x = Math.random() * ww;
       }
       if (em.x < -8) em.x = ww + 8;
       if (em.x > ww + 8) em.x = -8;
-      const a = 0.25 + 0.45 * (0.5 + 0.5 * Math.sin(this.sim.simTime * 5 + em.phase));
+      const a = 0.22 + 0.38 * (0.5 + 0.5 * Math.sin(this.sim.simTime * 5 + em.phase));
       g.circle(em.x, em.y, em.size).fill({ color: 0xfdba74, alpha: a });
     }
   }
@@ -621,10 +933,15 @@ export class BattleStageView {
     for (const u of this.unsubs) u();
     for (const hv of this.heroViews.values()) hv.dispose();
     this.heroViews.clear();
-    for (const np of this.heroNameplates.values()) np.destroy({ children: true });
-    this.heroNameplates.clear();
+    for (const badge of this.heroBadges.values()) {
+      badge.starPip.destroy();
+      badge.plate.destroy({ children: true });
+    }
+    this.heroBadges.clear();
     for (const ev of this.enemyViews.values()) ev.dispose();
     this.enemyViews.clear();
+    for (const tex of this.generatedTextures) tex.destroy(true);
+    this.generatedTextures.length = 0;
     this.vfx.dispose();
     for (const k of this.preloadedKeys) {
       this.resources.release(k);
