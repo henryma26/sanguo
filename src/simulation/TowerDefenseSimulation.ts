@@ -756,7 +756,7 @@ export class TowerDefenseSimulation {
       enemy.hp = 0;
       enemy.alive = false;
       enemy.state = 'death';
-      enemy.deathTimer = 0.55;
+      enemy.deathTimer = 0.95;
       this.gold += enemy.def.reward;
       this.kills++;
       if (hero) hero.kills++;

@@ -9,6 +9,8 @@ import type { EnemyEntity } from '../simulation/types';
  *   cavalry gallop rock, kicking cobblestone dust puffs, grounded AO shadow, hit-flash white,
  *   chill tint, recoil knockback, and dramatic toppling death collapse!
  */
+const DEATH_DURATION = 0.95;
+
 export class EnemyPixiView {
   public readonly view = new Container();
   private readonly shadowGfx = new Graphics();
@@ -44,21 +46,27 @@ export class EnemyPixiView {
     const isBoss = e.def.isBoss;
     const baseScale = (isBoss ? 0.52 : isCav ? 0.48 : 0.46) * e.def.scale;
     const phase = e.walkPhase;
-    const deathProgress = e.alive ? 0 : Math.min(1, 1 - e.deathTimer / 0.55);
-    const alpha = e.alive ? 1 : Math.max(0, 1 - deathProgress * 1.15);
+    const deathProgress = e.alive ? 0 : Math.min(1, 1 - e.deathTimer / DEATH_DURATION);
+
+    // Death staging: topple with accelerating fall -> landing squash -> settle -> only then fade
+    const fallT = Math.min(1, deathProgress / 0.34);
+    const landT = Math.min(1, Math.max(0, (deathProgress - 0.34) / 0.14));
+    const fadeT = Math.min(1, Math.max(0, (deathProgress - 0.58) / 0.42));
+    const alpha = e.alive ? 1 : 1 - fadeT;
+    const landBounce = Math.sin(landT * Math.PI);
 
     // Energetic 60 FPS stride bounce, squash & stretch, and forward run lean
     const sinP = e.alive ? Math.sin(phase) : 0;
     const absSin = Math.abs(sinP);
-    const hopY = e.alive ? absSin * (isCav ? 5.2 : 3.4) : 0;
-    const squashX = e.alive ? 1 + (0.5 - absSin) * 0.065 : 1 + deathProgress * 0.1;
-    const squashY = e.alive ? 1 + (absSin - 0.5) * 0.075 : 1 - deathProgress * 0.12;
+    const hopY = e.alive ? absSin * (isCav ? 6.2 : 4.6) : 0;
+    const squashX = e.alive ? 1 + (0.5 - absSin) * 0.08 : 1 + landBounce * 0.16;
+    const squashY = e.alive ? 1 + (absSin - 0.5) * 0.09 : 1 - landBounce * 0.2;
     const runTilt = e.alive
-      ? (isCav ? Math.sin(phase * 1.15) * 0.11 : sinP * 0.065) + (e.hitFlash > 0.01 ? -0.18 : 0.03)
-      : deathProgress * 1.48;
+      ? (isCav ? Math.sin(phase * 1.15) * 0.13 : sinP * 0.095) + (e.hitFlash > 0.01 ? -0.18 : 0.045)
+      : fallT * fallT * 1.52;
 
     this.spriteWrap.alpha = alpha;
-    this.spriteWrap.position.set(e.hitFlash > 0.01 ? -e.facing * 2.5 : 0, -hopY);
+    this.spriteWrap.position.set(e.hitFlash > 0.01 ? -e.facing * 2.5 : 0, -hopY + (e.alive ? 0 : fadeT * 4));
     this.spriteWrap.scale.set(e.facing * baseScale * squashX, baseScale * squashY);
     this.spriteWrap.rotation = runTilt * e.facing;
 
