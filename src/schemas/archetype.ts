@@ -18,6 +18,8 @@ export const BoneDefSchema = z.object({
   scaleY: z.number().default(1),
   /** Rendering draw order (higher renders in front) */
   zIndex: z.number().default(0),
+  /** 'back' renders the part behind the whole body while its transform still follows the skeletal parent */
+  drawLayer: z.enum(['back']).optional(),
   /** Optional default sprite slot bound to this bone */
   slot: z.string().optional(),
   /** Normalized pivot [0..1] for the sprite on this bone */

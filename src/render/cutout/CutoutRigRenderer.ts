@@ -1,4 +1,4 @@
-import { ColorMatrixFilter, Container, Graphics, Sprite } from 'pixi.js';
+import { ColorMatrixFilter, Container, Graphics, Matrix, Sprite } from 'pixi.js';
 import type { LoadedCutoutAtlas, ResourceManager } from '../../core/ResourceManager';
 import type { ArchetypeDef, BoneDef, CharacterDef, PartOverride } from '../../schemas';
 import type { CharacterRenderState, ICharacterRenderer } from '../interfaces/ICharacterRenderer';
@@ -120,9 +120,14 @@ export class CutoutRigRenderer implements ICharacterRenderer {
       });
     }
 
-    // 2. Wire parent-child skeletal hierarchy
+    // 2. Wire parent-child skeletal hierarchy.
+    // 'back' drawLayer bones keep their skeletal parent for transforms (composed manually in sync)
+    // but mount directly under rigRoot behind the whole body (e.g. capes trailing behind the legs).
     for (const node of this.bones.values()) {
-      if (node.def.parent && this.bones.has(node.def.parent)) {
+      if (node.def.drawLayer === 'back') {
+        node.container.zIndex = -10;
+        this.rigRoot.addChild(node.container);
+      } else if (node.def.parent && this.bones.has(node.def.parent)) {
         this.bones.get(node.def.parent)!.container.addChild(node.container);
       } else {
         this.rigRoot.addChild(node.container);
@@ -194,6 +199,31 @@ export class CutoutRigRenderer implements ICharacterRenderer {
         }
         node.sprite.tint = renderState.hitFlash > 0.01 ? 0xffffff : multiplyTint(basePartTint, envTint);
       }
+    }
+
+    // Second pass: 'back' drawLayer bones live outside the skeletal subtree, so compose their
+    // world transform manually from the (already updated) parent chain, excluding rigRoot.
+    for (const node of this.bones.values()) {
+      if (node.def.drawLayer !== 'back') continue;
+      const pose = evaluateBoneClip(clip, node.def.id, renderState.normalizedTime);
+      const m = new Matrix();
+      const chain: Container[] = [];
+      let p: Container | null = node.def.parent ? (this.bones.get(node.def.parent)?.container ?? null) : null;
+      while (p && p !== this.rigRoot) {
+        chain.unshift(p);
+        p = p.parent;
+      }
+      for (const c of chain) {
+        m.translate(c.x, c.y).rotate(c.rotation).scale(c.scale.x, c.scale.y);
+      }
+      m
+        .translate(node.def.x + pose.x, node.def.y + pose.y)
+        .rotate((node.def.rotation + pose.rotation) * DEG_TO_RAD)
+        .scale(node.def.scaleX * pose.scaleX, node.def.scaleY * pose.scaleY);
+      node.container.position.set(m.tx, m.ty);
+      node.container.rotation = Math.atan2(m.b, m.a);
+      node.container.scale.set(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d));
+      node.container.alpha = pose.alpha;
     }
 
     // Ground contact shadow + subtle warm torchlight bounce + refined UR aura (anchored at foot (0,0))
