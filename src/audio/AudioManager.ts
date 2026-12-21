@@ -1,4 +1,18 @@
-export type SfxId = 'clash' | 'arrow' | 'thunder' | 'explosion' | 'horn' | 'drum' | 'victory' | 'upgrade' | 'hit';
+export type SfxId =
+  | 'clash'
+  | 'arrow'
+  | 'thunder'
+  | 'explosion'
+  | 'horn'
+  | 'drum'
+  | 'victory'
+  | 'upgrade'
+  | 'hit'
+  | 'heavy_slash'
+  | 'heavy_arrow'
+  | 'heavy_thunder'
+  | 'ultimate_roar'
+  | 'coin';
 
 /**
  * Commercial Web Audio Manager:
@@ -140,6 +154,24 @@ export class AudioManager {
         break;
       case 'victory':
         this.synthChime(ctx, now, [293.66, 369.99, 440.0, 587.33, 739.99], volJitter * 1.15);
+        break;
+      case 'heavy_slash':
+        this.synthClash(ctx, now, pitchJitter * 0.72, volJitter * 1.4);
+        this.synthDrum(ctx, now, 0.85, volJitter * 0.8);
+        break;
+      case 'heavy_arrow':
+        this.synthArrow(ctx, now, pitchJitter * 1.25, volJitter * 1.3);
+        this.synthExplosion(ctx, now + 0.04, volJitter * 0.55);
+        break;
+      case 'heavy_thunder':
+        this.synthThunder(ctx, now, pitchJitter * 0.85, volJitter * 1.35);
+        break;
+      case 'ultimate_roar':
+        this.synthDrum(ctx, now, 0.65, volJitter * 1.25);
+        this.synthHorn(ctx, now + 0.03, volJitter * 1.3);
+        break;
+      case 'coin':
+        this.synthChime(ctx, now, [1318.5, 1760.0], volJitter * 0.52);
         break;
       case 'hit':
         this.synthHit(ctx, now, pitchJitter, volJitter);

@@ -29,7 +29,7 @@
       "atlasPath": "assets/characters/guan_yu_cutout.json",
       "spritesheetAtlasPath": "assets/spritesheets/guan_yu_atlas.json",
       "portraitPath": "assets/ui/portrait_guanyu.webp",
-      "scale": 0.78,
+      "scale": 0.45,
       "accentColor": "#22c55e",
       "parts": {},
       "tierWeaponTints": [
@@ -74,7 +74,7 @@
       "atlasPath": "assets/characters/huang_zhong_cutout.json",
       "spritesheetAtlasPath": "assets/spritesheets/huang_zhong_atlas.json",
       "portraitPath": "assets/ui/portrait_huangzhong.webp",
-      "scale": 0.78,
+      "scale": 0.45,
       "accentColor": "#f59e0b",
       "parts": {},
       "tierWeaponTints": [
@@ -119,7 +119,7 @@
       "atlasPath": "assets/characters/zhuge_liang_cutout.json",
       "spritesheetAtlasPath": "assets/spritesheets/zhuge_liang_atlas.json",
       "portraitPath": "assets/ui/portrait_zhuge.webp",
-      "scale": 0.78,
+      "scale": 0.45,
       "accentColor": "#38bdf8",
       "parts": {},
       "tierWeaponTints": [

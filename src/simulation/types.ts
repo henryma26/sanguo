@@ -24,6 +24,7 @@ export interface HeroEntity {
   level: 1 | 2 | 3;
   totalSpent: number;
   kills: number;
+  comboCount: number;
   attackCooldown: number;
   ultimateCooldown: number;
   upgradeFlash: number;
@@ -65,6 +66,7 @@ export interface ProjectileEntity {
   speed: number;
   damage: number;
   isCrit: boolean;
+  empowered: boolean;
   aoeRadius: number;
   pierceLeft: number;
   hitEnemyIds: Set<number>;
@@ -80,14 +82,17 @@ export interface SimulationEventMap extends Record<string, unknown> {
   heroDeployed: { hero: HeroEntity };
   heroUpgraded: { hero: HeroEntity };
   heroRecalled: { pedestalId: string; characterId: string };
-  heroHitFrame: { hero: HeroEntity; skill: SkillDef; targetPos: Vec2 };
+  ultimateCast: { hero: HeroEntity; skill: SkillDef };
+  heroHitFrame: { hero: HeroEntity; skill: SkillDef; targetPos: Vec2; empowered: boolean };
   skillVfx: {
     skill: SkillDef;
     from: Vec2;
     to: Vec2;
     chainPoints?: Vec2[];
     facing: 1 | -1;
+    empowered: boolean;
   };
+  cameraShake: { intensity: number; duration: number };
   damageDealt: {
     enemyId: number;
     pos: Vec2;

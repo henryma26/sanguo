@@ -39,6 +39,7 @@ export class BattleStageView {
   private readonly projectileGfx = new Graphics();
   private readonly vfx = new VfxSystem();
   private readonly emberGfx = new Graphics();
+  private readonly dimGfx = new Graphics();
   private readonly badgeLayer = new Container();
 
   private readonly heroViews = new Map<string, ICharacterRenderer>();
@@ -57,6 +58,9 @@ export class BattleStageView {
   private worldScale = 1;
   private worldOffsetX = 0;
   private worldOffsetY = 0;
+  private shakeIntensity = 0;
+  private shakeTimer = 0;
+  private ultDimTimer = 0;
   private hoveredPedestalId: string | null = null;
   private rendererOverride: 'cutout' | 'spritesheet' | 'spine' | undefined = undefined;
   private disposed = false;
@@ -100,6 +104,7 @@ export class BattleStageView {
       this.atmosphereGfx,
       this.pedestalLayer,
       this.overlayGfx,
+      this.dimGfx,
       this.actorLayer,
       this.projectileGfx,
       this.vfx.view,
@@ -213,23 +218,32 @@ export class BattleStageView {
     this.unsubs.push(
       this.sim.events.on('heroDeployed', ({ hero }) => {
         this.mountHeroRenderer(hero.pedestalId).catch((e) => console.error(e));
-        this.vfx.spawnBurst(hero.pos, hero.def.visual.accentColor, 18);
+        this.vfx.spawnBurst(hero.pos, hero.def.visual.accentColor, 20);
       }),
       this.sim.events.on('heroUpgraded', ({ hero }) => {
-        this.vfx.spawnBurst({ x: hero.pos.x, y: hero.pos.y - 20 }, '#fef08a', 24);
+        this.vfx.spawnBurst({ x: hero.pos.x, y: hero.pos.y - 20 }, '#fef08a', 26);
         this.refreshHeroNameplate(hero.pedestalId);
       }),
       this.sim.events.on('heroRecalled', ({ pedestalId }) => {
         this.unmountHeroRenderer(pedestalId);
       }),
-      this.sim.events.on('skillVfx', ({ skill, from, to, chainPoints, facing }) => {
-        this.vfx.spawnSkillVfx(skill, from, to, facing, chainPoints);
+      this.sim.events.on('ultimateCast', ({ hero }) => {
+        this.ultDimTimer = 0.48;
+        this.vfx.spawnBurst({ x: hero.pos.x, y: hero.pos.y - 24 }, hero.def.visual.accentColor, 30);
+      }),
+      this.sim.events.on('cameraShake', ({ intensity, duration }) => {
+        this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
+        this.shakeTimer = Math.max(this.shakeTimer, duration);
+      }),
+      this.sim.events.on('skillVfx', ({ skill, from, to, chainPoints, facing, empowered }) => {
+        this.vfx.spawnSkillVfx(skill, from, to, facing, chainPoints, empowered);
       }),
       this.sim.events.on('damageDealt', ({ pos, amount, isCrit, color }) => {
         this.vfx.spawnDamageNumber(pos, amount, isCrit, color);
       }),
       this.sim.events.on('enemyDied', ({ enemy }) => {
-        this.vfx.spawnBurst({ x: enemy.pos.x, y: enemy.pos.y - 14 }, '#f59e0b', 12);
+        this.vfx.spawnBurst({ x: enemy.pos.x, y: enemy.pos.y - 14 }, '#f59e0b', 14);
+        this.vfx.spawnFlyingCoins({ x: enemy.pos.x, y: enemy.pos.y - 16 }, { x: 68, y: 24 }, enemy.def.isBoss ? 8 : 3);
       })
     );
   }
@@ -366,6 +380,28 @@ export class BattleStageView {
     if (this.disposed) return;
     this.updateViewportTransform();
 
+    // Smooth damped camera shake on crits, 3rd-hit finishers & Ultimates
+    if (this.shakeTimer > 0) {
+      this.shakeTimer = Math.max(0, this.shakeTimer - dt);
+      const sx = (Math.random() - 0.5) * 2 * this.shakeIntensity;
+      const sy = (Math.random() - 0.5) * 2 * this.shakeIntensity;
+      this.worldContainer.position.set(this.worldOffsetX + sx, this.worldOffsetY + sy);
+      this.shakeIntensity *= 0.88;
+    } else {
+      this.shakeIntensity = 0;
+    }
+
+    // Dramatic dark battle veil during Ultimate Cut-in
+    this.dimGfx.clear();
+    if (this.ultDimTimer > 0) {
+      this.ultDimTimer = Math.max(0, this.ultDimTimer - dt);
+      const dimAlpha = Math.min(0.42, (this.ultDimTimer / 0.48) * 0.45);
+      this.dimGfx.rect(0, 0, this.sim.stage.worldWidth, this.sim.stage.worldHeight).fill({
+        color: 0x05030a,
+        alpha: dimAlpha,
+      });
+    }
+
     if (this.gateBadgeText) {
       this.gateBadgeText.text = `🏯 防線 ${this.sim.lives}/${this.sim.stage.maxLives}`;
     }
@@ -420,19 +456,26 @@ export class BattleStageView {
       }
     }
 
-    // 5. Render glowing projectiles
+    // 5. Render glowing projectiles (blazing oversized phoenix arrows on 3rd-hit empowered!)
     this.projectileGfx.clear();
     for (const p of this.sim.activeProjectiles) {
       const col = parseInt(p.vfxColor.replace('#', ''), 16);
       const sec = parseInt(p.vfxSecondaryColor.replace('#', ''), 16);
       const ang = Math.atan2(p.targetPos.y - p.pos.y, p.targetPos.x - p.pos.x);
-      const tailX = p.pos.x - Math.cos(ang) * 18;
-      const tailY = p.pos.y - Math.sin(ang) * 18;
+      const tailLen = p.empowered ? 32 : 18;
+      const tailX = p.pos.x - Math.cos(ang) * tailLen;
+      const tailY = p.pos.y - Math.sin(ang) * tailLen;
+      if (p.empowered) {
+        this.projectileGfx
+          .moveTo(tailX, tailY)
+          .lineTo(p.pos.x, p.pos.y)
+          .stroke({ width: 9, color: 0xf97316, alpha: 0.45 });
+      }
       this.projectileGfx
         .moveTo(tailX, tailY)
         .lineTo(p.pos.x, p.pos.y)
-        .stroke({ width: 3.5, color: col, alpha: 0.92 });
-      this.projectileGfx.circle(p.pos.x, p.pos.y, 3.6).fill({ color: sec });
+        .stroke({ width: p.empowered ? 4.8 : 3.4, color: col, alpha: 0.96 });
+      this.projectileGfx.circle(p.pos.x, p.pos.y, p.empowered ? 5.8 : 3.6).fill({ color: sec });
     }
 
     // 6. Pooled combat VFX + drifting canyon embers

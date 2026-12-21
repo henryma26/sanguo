@@ -31,12 +31,16 @@ export class GameApp {
   private backendBtnEl!: HTMLButtonElement;
   private overlayEl!: HTMLElement;
   private modalEl!: HTMLElement;
+  private cutinEl!: HTMLElement;
 
   private backendMode: 'cutout' | 'spritesheet' = 'cutout';
+  private portraitUrls = new Map<string, string>();
   private lastPopoverKey = '';
   private lastDockKey = '';
   private lastResultKey = '';
   private lastFrameMs = 0;
+  private cutinTimeoutId: number | null = null;
+  private cutinFadeTimeoutId: number | null = null;
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -51,25 +55,90 @@ export class GameApp {
     this.sim.events.on('sfx', ({ id, volume }) => {
       this.audio.playSfx(id, volume ?? 1);
     });
+    this.sim.events.on('ultimateCast', ({ hero, skill }) => {
+      this.triggerUltimateCutin(
+        hero.characterId,
+        hero.def.name,
+        hero.def.title,
+        hero.def.rarity,
+        skill.name,
+        hero.def.visual.accentColor,
+        hero.def.visual.portraitPath
+      );
+    });
     this.sim.events.on('snapshot', (snap) => {
       this.syncUi(snap);
     });
 
     const host = this.root.querySelector<HTMLElement>('#pixi-host')!;
     this.stageView = new BattleStageView(host, this.sim, this.resources);
-    // Preload tiny stage hero portraits so deploy cards & skill dock render immediately
-    for (const cid of this.sim.stage.allowedHeroIds) {
+
+    // Preload & cache stage hero UR portraits as Blob URLs so UI cards, dock & Cut-in render instantaneously
+    const portraitPreloads = this.sim.stage.allowedHeroIds.map(async (cid) => {
       const p = this.data.characters.get(cid)?.visual.portraitPath;
-      if (p) {
-        const img = new Image();
-        img.src = `./${p}`;
+      if (!p) return;
+      try {
+        const res = await fetch(`./${p}`);
+        if (res.ok) {
+          const blob = await res.blob();
+          this.portraitUrls.set(cid, URL.createObjectURL(blob));
+        }
+      } catch {
+        // fallback to direct path
       }
-    }
-    await this.stageView.init();
+    });
+
+    await Promise.all([this.stageView.init(), ...portraitPreloads]);
 
     this.bindEvents();
     this.syncUi(this.sim.getSnapshot());
     this.startLoop();
+  }
+
+  private getPortraitSrc(characterId: string, fallbackPath?: string): string | null {
+    const cached = this.portraitUrls.get(characterId);
+    if (cached) return cached;
+    return fallbackPath ? `./${fallbackPath}` : null;
+  }
+
+  private triggerUltimateCutin(
+    characterId: string,
+    heroName: string,
+    heroTitle: string,
+    rarity: string,
+    skillName: string,
+    accent: string,
+    portraitPath?: string
+  ): void {
+    if (this.cutinTimeoutId !== null) {
+      window.clearTimeout(this.cutinTimeoutId);
+      this.cutinTimeoutId = null;
+    }
+    if (this.cutinFadeTimeoutId !== null) {
+      window.clearTimeout(this.cutinFadeTimeoutId);
+      this.cutinFadeTimeoutId = null;
+    }
+    const imgSrc = this.getPortraitSrc(characterId, portraitPath);
+    this.cutinEl.style.setProperty('--cutin-accent', accent);
+    this.cutinEl.innerHTML = `
+      <div class="cutin-band">
+        ${imgSrc ? `<img class="cutin-art" src="${imgSrc}" alt="${heroName}" />` : ''}
+        <div class="cutin-copy">
+          <div class="cutin-meta"><span class="rarity-badge rarity-${rarity.toLowerCase()}">${rarity}</span> ${heroName}・${heroTitle}</div>
+          <div class="cutin-skill">${skillName}！</div>
+        </div>
+      </div>
+    `;
+    this.cutinEl.classList.remove('hidden', 'fade-out', 'active');
+    void this.cutinEl.offsetWidth;
+    this.cutinEl.classList.add('active');
+    this.cutinFadeTimeoutId = window.setTimeout(() => {
+      this.cutinEl.classList.add('fade-out');
+    }, 1150);
+    this.cutinTimeoutId = window.setTimeout(() => {
+      this.cutinEl.classList.add('hidden');
+      this.cutinEl.classList.remove('active', 'fade-out');
+    }, 1450);
   }
 
   private mountDom(): void {
@@ -79,12 +148,12 @@ export class GameApp {
 
         <header class="top-hud">
           <div class="hud-group">
-            <div class="plaque gold">💰 軍費 <span id="hud-gold">260</span></div>
+            <div class="plaque gold">💰 軍費 <span id="hud-gold">240</span></div>
             <div class="plaque" id="hud-lives-plaque">🏯 防線 <span id="hud-lives">10 / 10</span></div>
             <div class="plaque">⚔ 波次 <span id="hud-wave">0 / 8</span></div>
           </div>
 
-          <div class="stage-title-pill">🐉 ${this.sim.stage.name}・資料驅動 v4</div>
+          <div class="stage-title-pill">🐉 ${this.sim.stage.name}・UR 無雙 v4.3</div>
 
           <div class="hud-group">
             <button class="hud-btn active" id="btn-backend" title="切換渲染後端：分件骨骼 vs 逐幀精靈表">🦴 分件骨骼</button>
@@ -105,6 +174,7 @@ export class GameApp {
         </div>
 
         <div class="banner hidden" id="hud-banner"></div>
+        <div class="ult-cutin hidden" id="ult-cutin"></div>
         <div class="popover hidden" id="hud-popover"></div>
 
         <footer class="bottom-dock">
@@ -138,6 +208,7 @@ export class GameApp {
     this.backendBtnEl = this.root.querySelector('#btn-backend')!;
     this.overlayEl = this.root.querySelector('#result-overlay')!;
     this.modalEl = this.root.querySelector('#result-modal')!;
+    this.cutinEl = this.root.querySelector('#ult-cutin')!;
   }
 
   private bindEvents(): void {
@@ -278,12 +349,13 @@ export class GameApp {
               const ult = this.data.skills.get(def.ultimateSkillId)!;
               const deployed = this.sim.isHeroDeployed(cid);
               const canBuy = !deployed && snap.gold >= def.stats.deployCost;
+              const imgSrc = this.getPortraitSrc(cid, def.visual.portraitPath);
               return `
                 <button class="hero-card" style="--accent:${def.visual.accentColor}" data-deploy="${cid}" ${canBuy ? '' : 'disabled'}>
                   <div class="hero-card-top">
-                    ${def.visual.portraitPath ? `<img class="hero-portrait" src="./${def.visual.portraitPath}" alt="${def.name}" style="border-color:${def.visual.accentColor}" />` : ''}
+                    ${imgSrc ? `<img class="hero-portrait" src="${imgSrc}" alt="${def.name}" style="border-color:${def.visual.accentColor}" />` : ''}
                     <div>
-                      <div class="hero-card-name" style="color:${def.visual.accentColor}">${def.name}・${def.title} <small>[${def.rarity}]</small></div>
+                      <div class="hero-card-name" style="color:${def.visual.accentColor}"><span class="rarity-badge rarity-${def.rarity.toLowerCase()}">${def.rarity}</span> ${def.name}・${def.title}</div>
                       <div class="hero-card-meta">${deployed ? '✓ 已鎮守' : def.stats.deployCost === 0 ? '🎁 免費首發' : `💰 ${def.stats.deployCost}`} ｜ 射程 ${def.stats.range}</div>
                     </div>
                   </div>
@@ -308,13 +380,14 @@ export class GameApp {
       const ult = this.data.skills.get(def.ultimateSkillId)!;
       const nextCost = hero.level < 3 ? def.stats.upgradeCosts[hero.level - 1] : null;
       const refund = Math.round(hero.totalSpent * 0.8);
+      const imgSrc = this.getPortraitSrc(hero.characterId, def.visual.portraitPath);
 
       this.popoverEl.innerHTML = `
         <div class="pop-head">
           <div style="display:flex;align-items:center;gap:10px;">
-            ${def.visual.portraitPath ? `<img class="hero-portrait" src="./${def.visual.portraitPath}" alt="${def.name}" style="border-color:${def.visual.accentColor}" />` : ''}
+            ${imgSrc ? `<img class="hero-portrait" src="${imgSrc}" alt="${def.name}" style="border-color:${def.visual.accentColor}" />` : ''}
             <div>
-              <div class="pop-title" style="color:${def.visual.accentColor}">${def.name}・${def.title} ${'★'.repeat(hero.level)} Lv.${hero.level}/3</div>
+              <div class="pop-title" style="color:${def.visual.accentColor}"><span class="rarity-badge rarity-${def.rarity.toLowerCase()}">${def.rarity}</span> ${def.name}・${def.title} ${'★'.repeat(hero.level)} Lv.${hero.level}/3</div>
               <div class="pop-sub">坐鎮【${ped.name}】｜攻擊 ${this.sim.getHeroEffectiveAttack(hero)} ｜射程 ${this.sim.getHeroEffectiveRange(hero)} ｜斬敵 ${hero.kills}</div>
             </div>
           </div>
@@ -361,10 +434,11 @@ export class GameApp {
     this.heroDockEl.innerHTML = snap.heroes
       .map((h, i) => {
         const ready = h.ultimateCooldown <= 0 && snap.status === 'playing';
-        const portrait = this.data.characters.get(h.characterId)?.visual.portraitPath;
+        const portraitPath = this.data.characters.get(h.characterId)?.visual.portraitPath;
+        const imgSrc = this.getPortraitSrc(h.characterId, portraitPath);
         return `
           <div class="dock-hero-pill" style="border-color:${ready ? h.accentColor : 'rgba(255,255,255,0.18)'}">
-            ${portrait ? `<img class="dock-portrait" src="./${portrait}" alt="${h.name}" style="border-color:${h.accentColor}" />` : ''}
+            ${imgSrc ? `<img class="dock-portrait" src="${imgSrc}" alt="${h.name}" style="border-color:${h.accentColor}" />` : ''}
             <span style="font-size:12.5px;font-weight:900;color:${h.accentColor}">${h.name} ${'★'.repeat(h.level)}</span>
             <span style="font-size:11px;color:#a8a29e">斬 ${h.kills}</span>
             <button class="ult-btn" data-ult="${h.characterId}" ${ready ? '' : 'disabled'}>

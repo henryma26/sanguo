@@ -18,12 +18,24 @@ interface Particle {
   maxLife: number;
 }
 
+interface FlyingCoin {
+  sx: number;
+  sy: number;
+  cx: number;
+  cy: number;
+  tx: number;
+  ty: number;
+  elapsed: number;
+  duration: number;
+}
+
 interface EffectInstance {
   type: SkillDef['vfx']['type'];
   from: Vec2;
   to: Vec2;
   chainPoints?: Vec2[];
   facing: 1 | -1;
+  empowered: boolean;
   primaryColor: number;
   secondaryColor: number;
   size: number;
@@ -36,13 +48,17 @@ interface FloatingTextItem {
   x: number;
   y: number;
   vy: number;
+  isCrit: boolean;
   life: number;
   maxLife: number;
 }
 
 /**
- * Data-driven PixiJS VFX System using ObjectPools for particles & floating combat text.
- * Supports slash arcs, arrow trails, chain lightning, dragon waves, arrow rain, shockwaves, & meteors.
+ * Commercial Pooled PixiJS VFX System:
+ * - Multi-layered glowing slash smears & 3rd-hit whirlwind shockwaves
+ * - Sky-to-ground empowered lightning pillars & jagged chains
+ * - Blazing phoenix arrow bursts & 18-arrow golden rain
+ * - Elastic bouncy crit numbers & flying gold coins arcing into HUD gold counter
  */
 export class VfxSystem {
   public readonly view = new Container();
@@ -51,6 +67,7 @@ export class VfxSystem {
 
   private readonly effects: EffectInstance[] = [];
   private readonly particles: Particle[] = [];
+  private readonly coins: FlyingCoin[] = [];
   private readonly activeTexts: FloatingTextItem[] = [];
 
   private readonly particlePool: ObjectPool<Particle>;
@@ -64,8 +81,8 @@ export class VfxSystem {
       (p) => {
         p.life = 0;
       },
-      64,
-      400
+      96,
+      500
     );
 
     this.textPool = new ObjectPool<FloatingTextItem>(
@@ -83,14 +100,14 @@ export class VfxSystem {
         text.anchor.set(0.5, 0.5);
         text.visible = false;
         this.textLayer.addChild(text);
-        return { text, x: 0, y: 0, vy: -42, life: 0, maxLife: 0.65 };
+        return { text, x: 0, y: 0, vy: -48, isCrit: false, life: 0, maxLife: 0.65 };
       },
       (item) => {
         item.text.visible = false;
         item.life = 0;
       },
-      16,
-      96
+      20,
+      110
     );
   }
 
@@ -99,7 +116,8 @@ export class VfxSystem {
     from: Vec2,
     to: Vec2,
     facing: 1 | -1,
-    chainPoints?: Vec2[]
+    chainPoints?: Vec2[],
+    empowered = false
   ): void {
     const primary = hexToNum(skill.vfx.primaryColor);
     const secondary = hexToNum(skill.vfx.secondaryColor);
@@ -110,63 +128,83 @@ export class VfxSystem {
       to: { ...to },
       chainPoints: chainPoints ? chainPoints.map((p) => ({ ...p })) : undefined,
       facing,
+      empowered,
       primaryColor: primary,
       secondaryColor: secondary,
-      size: skill.vfx.size,
+      size: skill.vfx.size * (empowered ? 1.42 : 1.0),
       elapsed: 0,
-      duration: skill.vfx.duration,
+      duration: skill.vfx.duration * (empowered ? 1.25 : 1.0),
     });
 
-    const count = skill.vfx.particleCount;
+    const count = Math.round(skill.vfx.particleCount * (empowered ? 1.8 : 1.0));
     for (let i = 0; i < count; i++) {
       const p = this.particlePool.acquire();
       const ang = Math.random() * Math.PI * 2;
-      const spd = 45 + Math.random() * 140;
+      const spd = (55 + Math.random() * 155) * (empowered ? 1.25 : 1);
       p.x = to.x + (Math.random() - 0.5) * 18;
       p.y = to.y + (Math.random() - 0.5) * 18;
       p.vx = Math.cos(ang) * spd;
-      p.vy = Math.sin(ang) * spd - 35;
-      p.gravity = 220;
-      p.size = (2.5 + Math.random() * 3.5) * skill.vfx.size;
-      p.color = i % 2 === 0 ? primary : secondary;
-      p.maxLife = 0.25 + Math.random() * 0.3;
+      p.vy = Math.sin(ang) * spd - 42;
+      p.gravity = 230;
+      p.size = (2.4 + Math.random() * 3.6) * skill.vfx.size;
+      p.color = i % 3 === 0 ? 0xffffff : i % 2 === 0 ? primary : secondary;
+      p.maxLife = 0.28 + Math.random() * 0.34;
       p.life = p.maxLife;
       this.particles.push(p);
     }
   }
 
-  public spawnBurst(pos: Vec2, colorHex: string, count = 10): void {
+  public spawnBurst(pos: Vec2, colorHex: string, count = 12): void {
     const color = hexToNum(colorHex);
     for (let i = 0; i < count; i++) {
       const p = this.particlePool.acquire();
       const ang = Math.random() * Math.PI * 2;
-      const spd = 35 + Math.random() * 110;
+      const spd = 40 + Math.random() * 120;
       p.x = pos.x;
       p.y = pos.y;
       p.vx = Math.cos(ang) * spd;
-      p.vy = Math.sin(ang) * spd - 40;
+      p.vy = Math.sin(ang) * spd - 45;
       p.gravity = 260;
-      p.size = 2.5 + Math.random() * 3;
-      p.color = color;
-      p.maxLife = 0.3 + Math.random() * 0.25;
+      p.size = 2.4 + Math.random() * 3.2;
+      p.color = i % 3 === 0 ? 0xfef08a : color;
+      p.maxLife = 0.32 + Math.random() * 0.25;
       p.life = p.maxLife;
       this.particles.push(p);
+    }
+  }
+
+  public spawnFlyingCoins(from: Vec2, to: Vec2, count = 3): void {
+    for (let i = 0; i < count; i++) {
+      const midX = (from.x + to.x) * 0.5 + (Math.random() - 0.5) * 120;
+      const midY = Math.min(from.y, to.y) - 60 - Math.random() * 55;
+      this.coins.push({
+        sx: from.x + (Math.random() - 0.5) * 16,
+        sy: from.y + (Math.random() - 0.5) * 12,
+        cx: midX,
+        cy: midY,
+        tx: to.x,
+        ty: to.y,
+        elapsed: -i * 0.055,
+        duration: 0.58 + Math.random() * 0.14,
+      });
     }
   }
 
   public spawnDamageNumber(pos: Vec2, amount: number, isCrit: boolean, colorHex: string): void {
     const item = this.textPool.acquire();
-    item.text.text = isCrit ? `${amount}!` : `${amount}`;
-    item.text.style.fontSize = isCrit ? 21 : 15;
-    item.text.style.fill = hexToNum(colorHex);
-    item.x = pos.x + (Math.random() - 0.5) * 18;
+    item.text.text = isCrit ? `💥${amount}` : `${amount}`;
+    item.text.style.fontSize = isCrit ? 22 : 14.5;
+    item.text.style.fill = isCrit ? 0xfef08a : hexToNum(colorHex);
+    item.text.style.stroke = { color: isCrit ? 0x7f1d1d : 0x0c0910, width: isCrit ? 5 : 3.8 };
+    item.x = pos.x + (Math.random() - 0.5) * 20;
     item.y = pos.y;
-    item.vy = isCrit ? -68 : -48;
-    item.maxLife = isCrit ? 0.78 : 0.6;
+    item.vy = isCrit ? -78 : -50;
+    item.isCrit = isCrit;
+    item.maxLife = isCrit ? 0.85 : 0.6;
     item.life = item.maxLife;
     item.text.position.set(item.x, item.y);
     item.text.alpha = 1;
-    item.text.scale.set(isCrit ? 1.2 : 1);
+    item.text.scale.set(isCrit ? 1.55 : 1.0);
     item.text.visible = true;
     this.activeTexts.push(item);
   }
@@ -174,7 +212,7 @@ export class VfxSystem {
   public update(dt: number): void {
     this.fxGfx.clear();
 
-    // Update & render active skill VFX
+    // 1. Active skill VFX
     for (let i = this.effects.length - 1; i >= 0; i--) {
       const fx = this.effects[i];
       fx.elapsed += dt;
@@ -187,7 +225,7 @@ export class VfxSystem {
       this.drawEffect(fx, t, alpha);
     }
 
-    // Update & render pooled particles
+    // 2. Pooled particles
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.life -= dt;
@@ -200,10 +238,29 @@ export class VfxSystem {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       const a = Math.max(0, p.life / p.maxLife);
-      this.fxGfx.circle(p.x, p.y, p.size * a).fill({ color: p.color, alpha: a * 0.9 });
+      this.fxGfx.circle(p.x, p.y, p.size * a).fill({ color: p.color, alpha: a * 0.92 });
     }
 
-    // Update pooled floating text
+    // 3. Flying kill gold coins arcing to HUD gold counter
+    for (let i = this.coins.length - 1; i >= 0; i--) {
+      const c = this.coins[i];
+      c.elapsed += dt;
+      if (c.elapsed < 0) continue;
+      if (c.elapsed >= c.duration) {
+        this.coins.splice(i, 1);
+        continue;
+      }
+      const u = c.elapsed / c.duration;
+      const ease = u * u * (3 - 2 * u);
+      const inv = 1 - ease;
+      const x = inv * inv * c.sx + 2 * inv * ease * c.cx + ease * ease * c.tx;
+      const y = inv * inv * c.sy + 2 * inv * ease * c.cy + ease * ease * c.ty;
+      const spinW = 2.2 + 3.2 * Math.abs(Math.cos(c.elapsed * 22));
+      this.fxGfx.ellipse(x, y, spinW, 5.2).fill({ color: 0xfacc15, alpha: 0.95 }).stroke({ width: 1.3, color: 0x78350f });
+      this.fxGfx.circle(x - 0.8, y - 1.2, 1.4).fill({ color: 0xfef9c3 });
+    }
+
+    // 4. Elastic floating damage text
     for (let i = this.activeTexts.length - 1; i >= 0; i--) {
       const item = this.activeTexts[i];
       item.life -= dt;
@@ -213,10 +270,12 @@ export class VfxSystem {
         continue;
       }
       item.y += item.vy * dt;
-      item.vy *= 0.94;
-      const ratio = item.life / item.maxLife;
+      item.vy *= 0.92;
+      const age = 1 - item.life / item.maxLife;
+      const sc = item.isCrit ? 1.05 + Math.max(0, 0.55 * (1 - age * 3.5)) : 1.0;
       item.text.position.set(item.x, item.y);
-      item.text.alpha = Math.min(1, ratio * 1.6);
+      item.text.scale.set(sc);
+      item.text.alpha = Math.min(1, (item.life / item.maxLife) * 1.7);
     }
   }
 
@@ -224,78 +283,109 @@ export class VfxSystem {
     const g = this.fxGfx;
     switch (fx.type) {
       case 'slash_arc': {
-        const radius = (42 + t * 24) * fx.size;
-        const startAng = fx.facing > 0 ? -1.15 : Math.PI - 1.15;
-        const endAng = fx.facing > 0 ? 0.95 : Math.PI + 0.95;
+        const radius = (44 + t * 28) * fx.size;
+        const sweep = fx.empowered ? 2.15 : 1.15;
+        const startAng = fx.facing > 0 ? -sweep : Math.PI - sweep;
+        const endAng = fx.facing > 0 ? sweep * 0.92 : Math.PI + sweep * 0.92;
+        // Wide luminous blade smear
         g.arc(fx.from.x, fx.from.y, radius, startAng, endAng)
-          .stroke({ width: (12 * (1 - t * 0.6)) * fx.size, color: fx.primaryColor, alpha: alpha * 0.85 });
-        g.arc(fx.from.x, fx.from.y, radius * 0.9, startAng + 0.15, endAng - 0.1)
-          .stroke({ width: (5 * (1 - t * 0.5)) * fx.size, color: fx.secondaryColor, alpha });
+          .stroke({ width: (fx.empowered ? 20 : 14) * (1 - t * 0.55), color: fx.primaryColor, alpha: alpha * 0.72 });
+        g.arc(fx.from.x, fx.from.y, radius * 0.92, startAng + 0.12, endAng - 0.08)
+          .stroke({ width: (fx.empowered ? 10 : 6.5) * (1 - t * 0.45), color: fx.secondaryColor, alpha: alpha * 0.95 });
+        g.arc(fx.from.x, fx.from.y, radius * 0.86, startAng + 0.2, endAng - 0.14)
+          .stroke({ width: 3.2, color: 0xffffff, alpha });
+        if (fx.empowered) {
+          // 3rd-hit Green Dragon shockwave ring!
+          const sr = (26 + t * 76) * fx.size;
+          g.ellipse(fx.to.x, fx.to.y + 12, sr, sr * 0.44).stroke({ width: 5 * alpha, color: fx.primaryColor, alpha: alpha * 0.9 });
+          g.ellipse(fx.to.x, fx.to.y + 12, sr * 0.72, sr * 0.32).fill({ color: fx.secondaryColor, alpha: alpha * 0.22 });
+        }
         break;
       }
       case 'dragon_wave': {
-        const curX = fx.from.x + (fx.to.x - fx.from.x) * Math.min(1, t * 1.4);
-        const curY = fx.from.y + (fx.to.y - fx.from.y) * Math.min(1, t * 1.4);
-        const r = (36 + t * 52) * fx.size;
-        g.circle(curX, curY, r).stroke({ width: 8 * alpha, color: fx.primaryColor, alpha: alpha * 0.9 });
-        g.circle(curX, curY, r * 0.72).fill({ color: fx.secondaryColor, alpha: alpha * 0.28 });
+        const curX = fx.from.x + (fx.to.x - fx.from.x) * Math.min(1, t * 1.35);
+        const curY = fx.from.y + (fx.to.y - fx.from.y) * Math.min(1, t * 1.35);
+        const r = (42 + t * 88) * fx.size;
+        g.circle(curX, curY, r).fill({ color: fx.primaryColor, alpha: alpha * 0.24 });
+        g.circle(curX, curY, r).stroke({ width: 12 * alpha, color: fx.primaryColor, alpha: alpha * 0.92 });
+        g.circle(curX, curY, r * 0.84).stroke({ width: 5 * alpha, color: 0xffffff, alpha });
+        // Sweeping twin dragon energy arcs
+        g.arc(curX, curY, r * 1.08, -1.6 + t * 2, 0.8 + t * 2).stroke({ width: 9 * alpha, color: fx.secondaryColor, alpha });
+        g.arc(curX, curY, r * 1.08, 1.5 + t * 2, 3.9 + t * 2).stroke({ width: 9 * alpha, color: fx.primaryColor, alpha });
         break;
       }
       case 'lightning_bolt': {
         const pts = fx.chainPoints && fx.chainPoints.length >= 2 ? fx.chainPoints : [fx.from, fx.to];
+        // Empowered 3rd-hit / Ultimate vertical Sky-to-Ground Thunder Pillar!
+        if (fx.empowered) {
+          const tx = fx.to.x;
+          const ty = fx.to.y;
+          const colW = (28 * (1 - t * 0.65)) * fx.size;
+          g.rect(tx - colW * 0.5, ty - 280, colW, 290).fill({ color: fx.primaryColor, alpha: alpha * 0.45 });
+          g.rect(tx - colW * 0.2, ty - 280, colW * 0.4, 290).fill({ color: 0xffffff, alpha: alpha * 0.9 });
+          g.ellipse(tx, ty + 14, (36 + t * 60) * fx.size, (16 + t * 26) * fx.size).stroke({
+            width: 5 * alpha,
+            color: fx.secondaryColor,
+            alpha,
+          });
+        }
         for (let s = 0; s < pts.length - 1; s++) {
           const a = pts[s];
           const b = pts[s + 1];
-          const midX = (a.x + b.x) * 0.5 + (Math.random() - 0.5) * 26;
-          const midY = (a.y + b.y) * 0.5 + (Math.random() - 0.5) * 26;
+          const midX = (a.x + b.x) * 0.5 + (Math.random() - 0.5) * 28;
+          const midY = (a.y + b.y) * 0.5 + (Math.random() - 0.5) * 28;
           g.moveTo(a.x, a.y)
             .lineTo(midX, midY)
             .lineTo(b.x, b.y)
-            .stroke({ width: 7 * fx.size * alpha, color: fx.primaryColor, alpha: alpha * 0.75 });
+            .stroke({ width: 8.5 * fx.size * alpha, color: fx.primaryColor, alpha: alpha * 0.78 });
           g.moveTo(a.x, a.y)
             .lineTo(midX, midY)
             .lineTo(b.x, b.y)
-            .stroke({ width: 2.8 * fx.size, color: fx.secondaryColor, alpha });
-          g.circle(b.x, b.y, 12 * fx.size * alpha).fill({ color: fx.secondaryColor, alpha: alpha * 0.55 });
+            .stroke({ width: 3.2 * fx.size, color: 0xffffff, alpha });
+          g.circle(b.x, b.y, 14 * fx.size * alpha).fill({ color: fx.secondaryColor, alpha: alpha * 0.6 });
         }
         break;
       }
       case 'arrow_rain': {
-        const rad = 85 * fx.size;
-        g.ellipse(fx.to.x, fx.to.y, rad, rad * 0.45).stroke({
-          width: 3,
-          color: fx.primaryColor,
-          alpha: alpha * 0.75,
-        });
-        for (let k = 0; k < 10; k++) {
-          const ox = Math.sin(k * 2.1) * rad * 0.78;
-          const oy = Math.cos(k * 1.7) * rad * 0.34;
-          const drop = (1 - t) * 140 + (k % 3) * 18;
+        const rad = 82 * fx.size;
+        g.ellipse(fx.to.x, fx.to.y, rad, rad * 0.46)
+          .fill({ color: fx.primaryColor, alpha: alpha * 0.16 })
+          .stroke({ width: 3.5 * alpha, color: fx.secondaryColor, alpha: alpha * 0.85 });
+        for (let k = 0; k < 18; k++) {
+          const ox = Math.sin(k * 2.35) * rad * 0.82;
+          const oy = Math.cos(k * 1.9) * rad * 0.36;
+          const drop = (1 - t) * 175 + (k % 4) * 22;
           const ax = fx.to.x + ox;
           const ay = fx.to.y + oy - drop;
-          g.moveTo(ax - 10, ay - 26)
+          g.moveTo(ax - 12, ay - 30)
             .lineTo(ax, ay)
-            .stroke({ width: 2.8, color: fx.secondaryColor, alpha: alpha * 0.95 });
+            .stroke({ width: 3.2, color: k % 2 === 0 ? fx.secondaryColor : fx.primaryColor, alpha: alpha * 0.96 });
+          if (t > 0.35) {
+            g.circle(fx.to.x + ox, fx.to.y + oy, 6 * alpha).fill({ color: 0xfef08a, alpha: alpha * 0.65 });
+          }
         }
         break;
       }
       case 'meteor_burst':
       case 'shockwave': {
-        const r = (22 + t * 88) * fx.size;
-        g.ellipse(fx.to.x, fx.to.y, r, r * 0.52).fill({ color: fx.primaryColor, alpha: alpha * 0.25 });
-        g.ellipse(fx.to.x, fx.to.y, r, r * 0.52).stroke({
-          width: 6 * alpha,
-          color: fx.secondaryColor,
-          alpha: alpha * 0.9,
-        });
+        const r = (24 + t * 92) * fx.size;
+        g.ellipse(fx.to.x, fx.to.y, r, r * 0.5).fill({ color: fx.primaryColor, alpha: alpha * 0.26 });
+        g.ellipse(fx.to.x, fx.to.y, r, r * 0.5).stroke({ width: 6.5 * alpha, color: fx.secondaryColor, alpha: alpha * 0.92 });
         break;
       }
       case 'arrow_trail':
       default: {
         g.moveTo(fx.from.x, fx.from.y)
           .lineTo(fx.to.x, fx.to.y)
-          .stroke({ width: 3 * fx.size, color: fx.primaryColor, alpha });
-        g.circle(fx.to.x, fx.to.y, 8 * fx.size * alpha).fill({ color: fx.secondaryColor, alpha });
+          .stroke({ width: (fx.empowered ? 5.5 : 3) * fx.size, color: fx.primaryColor, alpha });
+        g.circle(fx.to.x, fx.to.y, (fx.empowered ? 18 : 8) * fx.size * alpha).fill({
+          color: fx.secondaryColor,
+          alpha: alpha * 0.85,
+        });
+        if (fx.empowered) {
+          const br = (16 + t * 44) * fx.size;
+          g.circle(fx.to.x, fx.to.y, br).stroke({ width: 4.5 * alpha, color: 0xf97316, alpha });
+        }
         break;
       }
     }
@@ -304,6 +394,7 @@ export class VfxSystem {
   public dispose(): void {
     this.effects.length = 0;
     this.particles.length = 0;
+    this.coins.length = 0;
     this.activeTexts.length = 0;
     this.particlePool.clear();
     this.textPool.clear();

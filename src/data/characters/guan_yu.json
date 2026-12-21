@@ -28,7 +28,7 @@
     "atlasPath": "assets/characters/guan_yu_cutout.json",
     "spritesheetAtlasPath": "assets/spritesheets/guan_yu_atlas.json",
     "portraitPath": "assets/ui/portrait_guanyu.webp",
-    "scale": 0.78,
+    "scale": 0.45,
     "accentColor": "#22c55e",
     "parts": {},
     "tierWeaponTints": [

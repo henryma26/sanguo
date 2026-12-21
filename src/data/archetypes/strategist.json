@@ -6,13 +6,13 @@
   "bones": [
     { "id": "root", "parent": null, "x": 0, "y": 0, "rotation": 0, "scaleX": 1, "scaleY": 1, "zIndex": 0 },
     { "id": "legs", "parent": "root", "x": 0, "y": 0, "rotation": 0, "scaleX": 1, "scaleY": 1, "zIndex": 10, "slot": "legs", "pivotX": 0.5, "pivotY": 0.95 },
-    { "id": "waist", "parent": "root", "x": 0, "y": -23, "rotation": 0, "scaleX": 1, "scaleY": 1, "zIndex": 20 },
-    { "id": "cape", "parent": "waist", "x": -9, "y": -21, "rotation": 3, "scaleX": 1, "scaleY": 1, "zIndex": 5, "slot": "cape", "pivotX": 0.72, "pivotY": 0.16 },
-    { "id": "back_arm", "parent": "waist", "x": 10, "y": -21, "rotation": 6, "scaleX": 1, "scaleY": 1, "zIndex": 15, "slot": "back_arm", "pivotX": 0.25, "pivotY": 0.25 },
-    { "id": "torso", "parent": "waist", "x": 0, "y": -2, "rotation": 0, "scaleX": 1, "scaleY": 1, "zIndex": 25, "slot": "torso", "pivotX": 0.5, "pivotY": 0.88 },
-    { "id": "head", "parent": "torso", "x": 0, "y": -27, "rotation": 0, "scaleX": 1, "scaleY": 1, "zIndex": 35, "slot": "head", "pivotX": 0.5, "pivotY": 0.78 },
-    { "id": "front_arm", "parent": "torso", "x": -9, "y": -22, "rotation": 6, "scaleX": 1, "scaleY": 1, "zIndex": 45, "slot": "front_arm", "pivotX": 0.3, "pivotY": 0.24 },
-    { "id": "weapon", "parent": "front_arm", "x": 14, "y": 8, "rotation": -18, "scaleX": 1, "scaleY": 1, "zIndex": 50, "slot": "weapon", "pivotX": 0.22, "pivotY": 0.76 }
+    { "id": "waist", "parent": "root", "x": 0, "y": -56, "rotation": 0, "scaleX": 1, "scaleY": 1, "zIndex": 20 },
+    { "id": "cape", "parent": "waist", "x": -8, "y": -56, "rotation": 3, "scaleX": 1, "scaleY": 1, "zIndex": 5, "slot": "cape", "pivotX": 0.64, "pivotY": 0.14 },
+    { "id": "back_arm", "parent": "waist", "x": 18, "y": -44, "rotation": 10, "scaleX": 1, "scaleY": 1, "zIndex": 15, "slot": "back_arm", "pivotX": 0.28, "pivotY": 0.22 },
+    { "id": "torso", "parent": "waist", "x": 0, "y": 4, "rotation": 0, "scaleX": 1, "scaleY": 1, "zIndex": 25, "slot": "torso", "pivotX": 0.5, "pivotY": 0.86 },
+    { "id": "head", "parent": "torso", "x": 0, "y": -64, "rotation": 0, "scaleX": 1, "scaleY": 1, "zIndex": 35, "slot": "head", "pivotX": 0.52, "pivotY": 0.72 },
+    { "id": "front_arm", "parent": "torso", "x": -20, "y": -44, "rotation": 8, "scaleX": 1, "scaleY": 1, "zIndex": 45, "slot": "front_arm", "pivotX": 0.28, "pivotY": 0.22 },
+    { "id": "weapon", "parent": "front_arm", "x": 40, "y": 14, "rotation": -14, "scaleX": 1, "scaleY": 1, "zIndex": 50, "slot": "weapon", "pivotX": 0.26, "pivotY": 0.78 }
   ],
   "clips": {
     "idle": {
@@ -20,18 +20,18 @@
       "loop": true,
       "keyframes": [
         { "time": 0, "easing": "easeInOut", "bones": { "waist": { "y": 0 }, "front_arm": { "rotation": 0 }, "weapon": { "rotation": 0 }, "cape": { "rotation": 0 } } },
-        { "time": 0.5, "easing": "easeInOut", "bones": { "waist": { "y": -2.4 }, "front_arm": { "rotation": -7 }, "weapon": { "rotation": -10 }, "cape": { "rotation": 6 } } },
+        { "time": 0.5, "easing": "easeInOut", "bones": { "waist": { "y": -4.6 }, "front_arm": { "rotation": -8 }, "weapon": { "rotation": -12 }, "cape": { "rotation": 7 } } },
         { "time": 1, "easing": "easeInOut", "bones": { "waist": { "y": 0 }, "front_arm": { "rotation": 0 }, "weapon": { "rotation": 0 }, "cape": { "rotation": 0 } } }
       ]
     },
     "attack": {
-      "duration": 0.66,
+      "duration": 0.64,
       "loop": false,
-      "hitFrame": 0.5,
+      "hitFrame": 0.48,
       "keyframes": [
         { "time": 0, "easing": "easeOut", "bones": { "waist": { "rotation": 0 }, "front_arm": { "rotation": 0 }, "weapon": { "rotation": 0 } } },
-        { "time": 0.26, "easing": "easeOut", "bones": { "waist": { "rotation": -8, "y": -3 }, "front_arm": { "rotation": -52 }, "weapon": { "rotation": -28 }, "cape": { "rotation": -8 } } },
-        { "time": 0.52, "easing": "backOut", "bones": { "waist": { "rotation": 10, "x": 4 }, "front_arm": { "rotation": 34 }, "weapon": { "rotation": 38 }, "cape": { "rotation": 16 } } },
+        { "time": 0.26, "easing": "easeOut", "bones": { "waist": { "rotation": -8, "y": -6 }, "front_arm": { "rotation": -48 }, "weapon": { "rotation": -28 }, "cape": { "rotation": -10 } } },
+        { "time": 0.52, "easing": "backOut", "bones": { "waist": { "rotation": 10, "x": 8 }, "front_arm": { "rotation": 34 }, "weapon": { "rotation": 38 }, "cape": { "rotation": 18 } } },
         { "time": 1, "easing": "easeInOut", "bones": { "waist": { "rotation": 0, "x": 0, "y": 0 }, "front_arm": { "rotation": 0 }, "weapon": { "rotation": 0 }, "cape": { "rotation": 0 } } }
       ]
     },
@@ -41,8 +41,8 @@
       "hitFrame": 0.54,
       "keyframes": [
         { "time": 0, "easing": "easeOut", "bones": { "waist": { "y": 0 }, "front_arm": { "rotation": 0 }, "back_arm": { "rotation": 0 } } },
-        { "time": 0.38, "easing": "easeOut", "bones": { "waist": { "y": -10, "rotation": -5 }, "front_arm": { "rotation": -88 }, "back_arm": { "rotation": -62 }, "weapon": { "rotation": -32 }, "cape": { "rotation": 22 } } },
-        { "time": 0.6, "easing": "backOut", "bones": { "waist": { "y": -4, "rotation": 10 }, "front_arm": { "rotation": 24 }, "back_arm": { "rotation": -20 }, "weapon": { "rotation": 30 }, "cape": { "rotation": 30 } } },
+        { "time": 0.38, "easing": "easeOut", "bones": { "waist": { "y": -18, "rotation": -6 }, "front_arm": { "rotation": -82 }, "back_arm": { "rotation": -58 }, "weapon": { "rotation": -32 }, "cape": { "rotation": 24 } } },
+        { "time": 0.6, "easing": "backOut", "bones": { "waist": { "y": -6, "rotation": 12 }, "front_arm": { "rotation": 24 }, "back_arm": { "rotation": -20 }, "weapon": { "rotation": 32 }, "cape": { "rotation": 32 } } },
         { "time": 1, "easing": "easeInOut", "bones": { "waist": { "y": 0, "rotation": 0 }, "front_arm": { "rotation": 0 }, "back_arm": { "rotation": 0 }, "weapon": { "rotation": 0 }, "cape": { "rotation": 0 } } }
       ]
     },
@@ -51,7 +51,7 @@
       "loop": false,
       "keyframes": [
         { "time": 0, "easing": "easeOut", "bones": { "waist": { "rotation": 0 } } },
-        { "time": 0.4, "easing": "easeOut", "bones": { "waist": { "rotation": -9, "x": -4 } } },
+        { "time": 0.4, "easing": "easeOut", "bones": { "waist": { "rotation": -9, "x": -8 } } },
         { "time": 1, "easing": "easeInOut", "bones": { "waist": { "rotation": 0, "x": 0 } } }
       ]
     },
@@ -60,7 +60,7 @@
       "loop": false,
       "keyframes": [
         { "time": 0, "easing": "easeIn", "bones": { "root": { "rotation": 0, "alpha": 1 } } },
-        { "time": 1, "easing": "easeOut", "bones": { "root": { "rotation": -82, "y": 10, "alpha": 0 } } }
+        { "time": 1, "easing": "easeOut", "bones": { "root": { "rotation": -82, "y": 18, "alpha": 0 } } }
       ]
     }
   }

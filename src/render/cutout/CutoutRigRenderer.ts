@@ -181,24 +181,71 @@ export class CutoutRigRenderer implements ICharacterRenderer {
       }
     }
 
-    // Ground contact shadow + tier aura + golden upgrade pillar (anchored at foot (0,0))
+    // Ground contact shadow + Living UR Prestige Aura + Golden Upgrade Pillar (anchored at foot (0,0))
     this.auraGfx.clear();
-    // Soft contact shadow directly under planted boots (0,0)
-    this.auraGfx.ellipse(0, 2, 24 * baseScale, 8.5 * baseScale).fill({ color: 0x050308, alpha: 0.55 });
+    const nowT = performance.now() * 0.001;
+    const accentHex = parseInt(this.characterDef.visual.accentColor.replace('#', ''), 16);
+    const tierBoost = renderState.level; // 1, 2, or 3
 
-    const accentHex = parseHexColor(this.characterDef.visual.accentColor);
+    // Soft contact shadow directly under planted boots (0,0)
+    this.auraGfx.ellipse(0, 2, 24, 8.5).fill({ color: 0x050308, alpha: 0.56 });
+
+    // Ambient hero-class UR prestige aura
+    const archId = this.archetypeDef.id;
+    if (archId === 'strategist') {
+      // Rotating geometric 8-trigram (Bagua) star array behind Zhuge Liang
+      const rad = 28 + tierBoost * 4;
+      const cy = -34;
+      this.auraGfx.circle(0, cy, rad).stroke({ width: 1.5, color: 0x38bdf8, alpha: 0.25 + tierBoost * 0.1 });
+      this.auraGfx.circle(0, cy, rad * 0.72).stroke({ width: 1.1, color: 0xe0f2fe, alpha: 0.22 + tierBoost * 0.08 });
+      for (let i = 0; i < 8; i++) {
+        const ang = nowT * 0.9 + (i * Math.PI) / 4;
+        const x1 = Math.cos(ang) * (rad * 0.74);
+        const y1 = cy + Math.sin(ang) * (rad * 0.74);
+        const x2 = Math.cos(ang) * (rad * 1.06);
+        const y2 = cy + Math.sin(ang) * (rad * 1.06);
+        this.auraGfx.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 2.1, color: 0x7dd3fc, alpha: 0.45 + tierBoost * 0.12 });
+      }
+      // Orbiting cyan lightning orbs
+      for (let k = 0; k < 2; k++) {
+        const oa = nowT * 2.2 + k * Math.PI;
+        this.auraGfx.circle(Math.cos(oa) * (rad + 4), cy + Math.sin(oa) * (rad * 0.55), 2.8 + tierBoost * 0.5).fill({
+          color: 0xe0f2fe,
+          alpha: 0.85,
+        });
+      }
+    } else if (archId === 'polearm') {
+      // Rising Emerald Dragon Spirit Wisps around Guan Yu!
+      for (let i = 0; i < 3 + tierBoost; i++) {
+        const u = (nowT * 0.75 + i * 0.27) % 1;
+        const wx = Math.sin(u * Math.PI * 3 + i * 1.8) * (16 + tierBoost * 3);
+        const wy = -6 - u * (64 + tierBoost * 8);
+        const a = Math.sin(u * Math.PI) * (0.45 + tierBoost * 0.12);
+        this.auraGfx.circle(wx, wy, 3.2 + (1 - u) * 2.6).fill({ color: 0x34d399, alpha: a });
+        this.auraGfx.circle(wx, wy, 1.6).fill({ color: 0xfef08a, alpha: a });
+      }
+    } else if (archId === 'archer') {
+      // Radiant Golden Phoenix Embers around Huang Zhong!
+      for (let i = 0; i < 3 + tierBoost; i++) {
+        const u = (nowT * 0.9 + i * 0.25) % 1;
+        const wx = Math.cos(u * Math.PI * 2.6 + i * 2.1) * (18 + tierBoost * 3);
+        const wy = -8 - u * (60 + tierBoost * 7);
+        const a = Math.sin(u * Math.PI) * (0.48 + tierBoost * 0.12);
+        this.auraGfx.circle(wx, wy, 2.8 + (1 - u) * 2.0).fill({ color: 0xfbbf24, alpha: a });
+      }
+    }
+
+    // Tier evolution pedestal halo ring (Lv.2 / Lv.3 intensify without enlarging hero!)
     if (renderState.level >= 2) {
-      const pulse = 0.25 + 0.14 * Math.sin(renderState.normalizedTime * Math.PI * 2);
-      const r = (renderState.level === 3 ? 31 : 25) * baseScale;
+      const pulse = 0.2 + 0.15 * Math.sin(nowT * 4.2);
+      const r = renderState.level === 3 ? 30 : 25;
       this.auraGfx
         .ellipse(0, 1, r, r * 0.42)
-        .stroke({ width: renderState.level === 3 ? 3 : 2, color: accentHex, alpha: 0.65 + pulse });
+        .stroke({ width: renderState.level === 3 ? 2.8 : 1.8, color: accentHex, alpha: 0.65 + pulse });
     }
     if (renderState.upgradeFlash > 0.01) {
       const u = renderState.upgradeFlash;
-      this.auraGfx
-        .rect(-20 * baseScale, -110 * baseScale, 40 * baseScale, 110 * baseScale)
-        .fill({ color: 0xfef08a, alpha: u * 0.35 });
+      this.auraGfx.rect(-22, -108, 44, 108).fill({ color: 0xfef08a, alpha: u * 0.38 });
     }
 
     // Optional Workbench debug overlay showing (0,0) foot origin & bone pivots

@@ -62,6 +62,8 @@ export class TowerDefenseSimulation {
   private nextEnemyId = 1;
   private nextProjectileId = 1;
   private uiNotifyAccum = 0;
+  private hitStopTimer = 0;
+  private slowMoTimer = 0;
 
   constructor(stage: StageDef, registry: SimulationDataRegistry) {
     this.stage = stage;
@@ -79,6 +81,7 @@ export class TowerDefenseSimulation {
         speed: 600,
         damage: 0,
         isCrit: false,
+        empowered: false,
         aoeRadius: 0,
         pierceLeft: 0,
         hitEnemyIds: new Set<number>(),
@@ -91,6 +94,7 @@ export class TowerDefenseSimulation {
       }),
       (p) => {
         p.active = false;
+        p.empowered = false;
         p.hitEnemyIds.clear();
       },
       24,
@@ -189,6 +193,7 @@ export class TowerDefenseSimulation {
       level: 1,
       totalSpent: charDef.stats.deployCost,
       kills: 0,
+      comboCount: 0,
       attackCooldown: 0.15,
       ultimateCooldown: 0,
       upgradeFlash: 0.75,
@@ -257,11 +262,14 @@ export class TowerDefenseSimulation {
 
     hero.facing = target.pos.x >= hero.pos.x ? 1 : -1;
     hero.ultimateCooldown = ultSkill.cooldown;
+    this.slowMoTimer = 0.36;
     CharacterFsm.transition(hero.fsm, arch, 'ultimate', {
       skillId: ultSkill.id,
       targetId: target.id,
     });
-    this.events.emit('sfx', { id: hero.def.audio.ultimateSfx });
+    this.events.emit('ultimateCast', { hero, skill: ultSkill });
+    this.events.emit('cameraShake', { intensity: 9.5, duration: 0.34 });
+    this.events.emit('sfx', { id: 'ultimate_roar', volume: 1.05 });
     this.showBanner(`${ultSkill.icon} ${hero.def.name} 施放無雙技【${ultSkill.name}】！`, 2.6);
     this.emitSnapshot();
     return true;
@@ -325,7 +333,16 @@ export class TowerDefenseSimulation {
       }
     }
 
-    const dt = clamped * (this.status === 'playing' ? this.speedMultiplier : 1);
+    const timeScale = this.slowMoTimer > 0 ? 0.3 : 1;
+    if (this.slowMoTimer > 0) {
+      this.slowMoTimer = Math.max(0, this.slowMoTimer - clamped);
+    }
+    if (this.hitStopTimer > 0) {
+      this.hitStopTimer = Math.max(0, this.hitStopTimer - clamped);
+      return;
+    }
+
+    const dt = clamped * (this.status === 'playing' ? this.speedMultiplier * timeScale : 1);
     this.simTime += dt;
 
     // Heroes keep breathing even in prep mode
@@ -506,7 +523,14 @@ export class TowerDefenseSimulation {
     const skill = this.registry.skills.get(skillId);
     if (!skill) return;
 
-    const range = this.getHeroEffectiveRange(hero) * (skillId === hero.def.ultimateSkillId ? 1.5 : 1.15);
+    const isUltimate = skillId === hero.def.ultimateSkillId;
+    let empowered = isUltimate;
+    if (!isUltimate) {
+      hero.comboCount++;
+      empowered = hero.comboCount % 3 === 0;
+    }
+
+    const range = this.getHeroEffectiveRange(hero) * (isUltimate ? 1.55 : empowered ? 1.25 : 1.15);
     let target =
       (preferredTargetId !== null ? this.enemies.find((e) => e.alive && e.id === preferredTargetId) : null) ??
       this.pickBestTarget(hero, range) ??
@@ -516,16 +540,35 @@ export class TowerDefenseSimulation {
 
     hero.facing = target.pos.x >= hero.pos.x ? 1 : -1;
     const baseAtk = this.getHeroEffectiveAttack(hero);
-    const isCrit = Math.random() < hero.def.stats.critChance;
-    const rawDamage = Math.round(baseAtk * skill.damageMultiplier * (isCrit ? hero.def.stats.critMultiplier : 1));
+    const isCrit = empowered || Math.random() < hero.def.stats.critChance;
+    const comboMult = !isUltimate && empowered ? 1.75 : 1.0;
+    const rawDamage = Math.round(
+      baseAtk * skill.damageMultiplier * comboMult * (isCrit ? hero.def.stats.critMultiplier : 1)
+    );
 
     const muzzlePos: Vec2 = {
       x: hero.pos.x + hero.facing * 24,
-      y: hero.pos.y - 44,
+      y: hero.pos.y - 38,
     };
 
-    this.events.emit('heroHitFrame', { hero, skill, targetPos: { ...target.pos } });
-    this.events.emit('sfx', { id: skill.sfx });
+    this.events.emit('heroHitFrame', { hero, skill, targetPos: { ...target.pos }, empowered });
+    if (isUltimate) {
+      this.hitStopTimer = 0.055;
+      this.events.emit('cameraShake', { intensity: 11, duration: 0.36 });
+      this.events.emit('sfx', { id: skill.sfx, volume: 1.2 });
+    } else if (empowered) {
+      this.hitStopTimer = 0.034;
+      this.events.emit('cameraShake', { intensity: 4.8, duration: 0.16 });
+      const heavySfx =
+        skill.delivery === 'projectile'
+          ? 'heavy_arrow'
+          : skill.delivery === 'chain_lightning'
+            ? 'heavy_thunder'
+            : 'heavy_slash';
+      this.events.emit('sfx', { id: heavySfx, volume: 1.05 });
+    } else {
+      this.events.emit('sfx', { id: skill.sfx });
+    }
 
     if (skill.delivery === 'projectile') {
       const p = this.projectilePool.acquire();
@@ -539,35 +582,39 @@ export class TowerDefenseSimulation {
       p.prevPos.y = muzzlePos.y;
       p.targetEnemyId = target.id;
       p.targetPos.x = target.pos.x;
-      p.targetPos.y = target.pos.y - 24;
-      p.speed = skill.projectileSpeed ?? 680;
+      p.targetPos.y = target.pos.y - 20;
+      p.speed = (skill.projectileSpeed ?? 680) * (empowered ? 1.2 : 1);
       p.damage = rawDamage;
       p.isCrit = isCrit;
-      p.aoeRadius = skill.aoeRadius;
+      p.empowered = empowered;
+      p.aoeRadius = empowered ? Math.max(55, skill.aoeRadius) : skill.aoeRadius;
       p.pierceLeft = skill.pierceCount;
       p.slowFactor = skill.slowFactor;
       p.slowDuration = skill.slowDuration;
-      p.armorBreak = skill.armorBreak;
-      p.vfxColor = skill.vfx.primaryColor;
-      p.vfxSecondaryColor = skill.vfx.secondaryColor;
+      p.armorBreak = empowered ? Math.max(0.3, skill.armorBreak) : skill.armorBreak;
+      p.vfxColor = empowered ? '#fb923c' : skill.vfx.primaryColor;
+      p.vfxSecondaryColor = '#fef08a';
       p.vfxType = skill.vfx.type;
       this.activeProjectiles.push(p);
       return;
     }
 
     if (skill.delivery === 'melee_arc') {
+      const bonusRad = empowered ? 36 : 0;
+      const maxHit = empowered ? skill.maxTargets + 3 : skill.maxTargets;
       const victims = this.enemies
-        .filter((e) => e.alive && Math.hypot(e.pos.x - hero.pos.x, e.pos.y - hero.pos.y) <= range + skill.aoeRadius)
+        .filter((e) => e.alive && Math.hypot(e.pos.x - hero.pos.x, e.pos.y - hero.pos.y) <= range + skill.aoeRadius + bonusRad)
         .sort((a, b) => b.distanceTraveled - a.distanceTraveled)
-        .slice(0, skill.maxTargets);
+        .slice(0, maxHit);
       for (const v of victims) {
         this.applyDamage(hero, v, rawDamage, isCrit, skill);
       }
       this.events.emit('skillVfx', {
         skill,
         from: muzzlePos,
-        to: { x: target.pos.x, y: target.pos.y - 22 },
+        to: { x: target.pos.x, y: target.pos.y - 20 },
         facing: hero.facing,
+        empowered,
       });
       return;
     }
@@ -577,12 +624,13 @@ export class TowerDefenseSimulation {
       const points: Vec2[] = [muzzlePos];
       let current: EnemyEntity | null = target;
       let dmg = rawDamage;
+      const hops = empowered ? skill.maxTargets + 2 : skill.maxTargets;
 
-      for (let hop = 0; hop < skill.maxTargets && current; hop++) {
+      for (let hop = 0; hop < hops && current; hop++) {
         hitSet.add(current.id);
-        points.push({ x: current.pos.x, y: current.pos.y - 26 });
+        points.push({ x: current.pos.x, y: current.pos.y - 22 });
         this.applyDamage(hero, current, Math.round(dmg), isCrit && hop === 0, skill);
-        dmg *= 0.86;
+        dmg *= 0.88;
         let nextBest: EnemyEntity | null = null;
         let bestDist = Math.max(150, skill.aoeRadius || 180);
         for (const cand of this.enemies) {
@@ -599,16 +647,17 @@ export class TowerDefenseSimulation {
       this.events.emit('skillVfx', {
         skill,
         from: muzzlePos,
-        to: { x: target.pos.x, y: target.pos.y - 26 },
+        to: { x: target.pos.x, y: target.pos.y - 22 },
         chainPoints: points,
         facing: hero.facing,
+        empowered,
       });
       return;
     }
 
     // aoe_strike / arrow_rain
     const center = { x: target.pos.x, y: target.pos.y };
-    const radius = Math.max(90, skill.aoeRadius);
+    const radius = Math.max(95, skill.aoeRadius);
     const victims = this.enemies
       .filter((e) => e.alive && Math.hypot(e.pos.x - center.x, e.pos.y - center.y) <= radius)
       .slice(0, skill.maxTargets);
@@ -620,6 +669,7 @@ export class TowerDefenseSimulation {
       from: muzzlePos,
       to: center,
       facing: hero.facing,
+      empowered: true,
     });
   }
 
@@ -629,7 +679,7 @@ export class TowerDefenseSimulation {
       const target = this.enemies.find((e) => e.alive && e.id === p.targetEnemyId);
       if (target) {
         p.targetPos.x = target.pos.x;
-        p.targetPos.y = target.pos.y - 24;
+        p.targetPos.y = target.pos.y - 22;
       }
 
       p.prevPos.x = p.pos.x;
@@ -645,7 +695,7 @@ export class TowerDefenseSimulation {
         if (p.aoeRadius > 0) {
           for (const e of this.enemies) {
             if (!e.alive) continue;
-            if (Math.hypot(e.pos.x - p.targetPos.x, e.pos.y - 24 - p.targetPos.y) <= p.aoeRadius) {
+            if (Math.hypot(e.pos.x - p.targetPos.x, e.pos.y - 22 - p.targetPos.y) <= p.aoeRadius) {
               this.applyDamage(hero, e, p.damage, p.isCrit, skill);
             }
           }
@@ -658,6 +708,7 @@ export class TowerDefenseSimulation {
             from: { ...p.prevPos },
             to: { ...p.targetPos },
             facing: dx >= 0 ? 1 : -1,
+            empowered: p.empowered,
           });
         }
         this.activeProjectiles.splice(i, 1);
@@ -692,10 +743,10 @@ export class TowerDefenseSimulation {
     const finalDmg = Math.max(1, Math.round(rawDamage * (1 - effArmor)));
 
     enemy.hp -= finalDmg;
-    enemy.hitFlash = 0.14;
+    enemy.hitFlash = 0.16;
     this.events.emit('damageDealt', {
       enemyId: enemy.id,
-      pos: { x: enemy.pos.x, y: enemy.pos.y - 42 },
+      pos: { x: enemy.pos.x, y: enemy.pos.y - 40 },
       amount: finalDmg,
       isCrit,
       color: isCrit ? '#fef08a' : '#ffffff',
@@ -710,6 +761,7 @@ export class TowerDefenseSimulation {
       this.kills++;
       if (hero) hero.kills++;
       this.events.emit('enemyDied', { enemy, reward: enemy.def.reward });
+      this.events.emit('sfx', { id: 'coin', volume: 0.55 });
     }
   }
 
