@@ -23,6 +23,7 @@ export class EnemyPixiView {
   private boundFrameKey = '';
 
   constructor(private readonly atlas: LoadedCutoutAtlas | null) {
+    this.hitFilter.resolution = 'inherit';
     this.hitFilter.brightness(2.8, false);
     this.spriteWrap.addChild(this.sprite);
     this.view.addChild(this.shadowGfx, this.spriteWrap, this.hpGfx);

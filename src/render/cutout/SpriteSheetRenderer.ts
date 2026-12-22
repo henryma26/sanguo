@@ -36,6 +36,7 @@ export class SpriteSheetRenderer implements ICharacterRenderer {
     this.resources = resources;
     this.atlasPath = atlasPathOverride ?? characterDef.visual.spritesheetAtlasPath ?? characterDef.visual.atlasPath;
 
+    this.hitFilter.resolution = 'inherit';
     this.hitFilter.brightness(2.8, false);
     this.view.sortableChildren = true;
     this.shadowGfx.zIndex = -10;

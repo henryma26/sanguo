@@ -56,6 +56,7 @@ export class CutoutRigRenderer implements ICharacterRenderer {
     this.archetypeDef = archetypeDef;
     this.resources = resources;
 
+    this.hitFilter.resolution = 'inherit';
     this.hitFilter.brightness(2.8, false);
 
     this.view.sortableChildren = true;

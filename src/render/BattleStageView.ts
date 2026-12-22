@@ -141,13 +141,14 @@ export class BattleStageView {
     this.app.canvas.style.touchAction = 'none';
 
     // Layer 0 grading: slightly soften background contrast/brightness so road, heroes & enemies stand out clearly
-    const mapGrade = new ColorMatrixFilter();
+    // CRITICAL: resolution='inherit' prevents PixiJS v8's default 1x filter FBO from blurring mobile 2x/3x Retina screens!
+    const mapGrade = new ColorMatrixFilter({ resolution: 'inherit', antialias: 'inherit' });
     mapGrade.contrast(-0.08, false);
     mapGrade.brightness(0.94, true);
     this.mapLayer.filters = [mapGrade];
 
     // Layer 3 unified environmental grading: ONE shared filter across all heroes & enemies (zero per-actor overhead!)
-    const actorGrade = new ColorMatrixFilter();
+    const actorGrade = new ColorMatrixFilter({ resolution: 'inherit', antialias: 'inherit' });
     actorGrade.saturate(-0.14, false);
     actorGrade.brightness(0.95, true);
     this.actorLayer.filters = [actorGrade];
