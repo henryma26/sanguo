@@ -260,33 +260,58 @@ body,
 
 .boss-bar-wrap {
   position: absolute;
-  top: 52px;
+  top: 36px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 22;
-  width: min(400px, 84vw);
-  padding: 7px 12px;
-  border-radius: 8px;
-  background: linear-gradient(180deg, rgba(32, 12, 16, 0.9), rgba(16, 8, 12, 0.94));
-  border: 1px solid rgba(220, 88, 76, 0.65);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(280px, 50vw);
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(32, 12, 16, 0.88), rgba(16, 8, 12, 0.92));
+  border: 1px solid rgba(220, 88, 76, 0.62);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
 }
 
 .boss-bar-head {
-  display: flex;
-  justify-content: space-between;
+  display: contents;
   font-family: var(--serif);
-  font-size: 12px;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #fecaca;
+}
+
+#boss-name {
+  order: 1;
+  font-family: var(--serif);
+  font-size: 10.5px;
   font-weight: 900;
   color: #fecaca;
-  margin-bottom: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .boss-bar-track {
-  height: 8px;
+  order: 2;
+  flex: 1;
+  min-width: 60px;
+  height: 5px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.14);
   overflow: hidden;
+}
+
+#boss-hp-txt {
+  order: 3;
+  font-variant-numeric: tabular-nums;
+  font-size: 10px;
+  font-weight: 800;
+  color: #fca5a5;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .boss-bar-fill {
@@ -297,22 +322,25 @@ body,
 
 .banner {
   position: absolute;
-  top: 52px;
+  top: 36px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 21;
-  max-width: 84vw;
-  padding: 6px 18px;
-  border-radius: 5px;
-  background: linear-gradient(180deg, rgba(18, 22, 29, 0.88), rgba(10, 13, 18, 0.92));
+  max-width: 58vw;
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(18, 22, 29, 0.84), rgba(10, 13, 18, 0.88));
   border: 1px solid var(--bronze-soft);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
   font-family: var(--serif);
-  font-size: 12.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.04em;
   color: #f3e4c3;
   text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   pointer-events: none;
 }
 

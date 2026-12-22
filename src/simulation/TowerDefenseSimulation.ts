@@ -121,7 +121,7 @@ export class TowerDefenseSimulation {
     this.nextWaveTimer = 0;
     this.nextEnemyId = 1;
     this.nextProjectileId = 1;
-    this.showBanner('點擊發光點將台部署名將（關羽免費首發），點擊「開始第 1 波」迎擊黃巾軍！', 6);
+    this.showBanner('點擊發光台部署名將', 3.2);
     this.emitSnapshot();
   }
 
@@ -322,8 +322,8 @@ export class TowerDefenseSimulation {
 
     this.events.emit('waveStarted', { waveIndex: this.waveIndex, title: wave.title });
     this.events.emit('sfx', { id: 'horn' });
-    const bonusTxt = earlyBonus > 0 ? `（提前開波獎勵 +${earlyBonus}金）` : '';
-    this.showBanner(`⚔ 第 ${wave.id} 波【${wave.title}】${wave.announcement}${bonusTxt}`, 3.5);
+    const bonusTxt = earlyBonus > 0 ? ` (+${earlyBonus}金)` : '';
+    this.showBanner(`第 ${wave.id} 波${bonusTxt}`, 1.8);
     this.emitSnapshot();
     return true;
   }
@@ -816,7 +816,7 @@ export class TowerDefenseSimulation {
       const wave = this.stage.waves[this.waveIndex];
       this.gold += wave.clearBonus;
       this.nextWaveTimer = 10;
-      this.showBanner(`✓ 第 ${wave.id} 波擊退！軍費 +${wave.clearBonus}，可提前開波賺取額外賞金！`, 3.2);
+      this.showBanner(`第 ${wave.id} 波擊退 (+${wave.clearBonus}金)`, 2.0);
       this.emitSnapshot();
     } else {
       this.nextWaveTimer = Math.max(0, this.nextWaveTimer - dt);
