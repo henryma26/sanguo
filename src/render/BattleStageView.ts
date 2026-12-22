@@ -129,7 +129,7 @@ export class BattleStageView {
       resizeTo: this.hostEl,
       backgroundColor: 0x070a0f,
       antialias: true,
-      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      resolution: Math.min(window.devicePixelRatio || 1, 3),
       autoDensity: true,
     });
     if (this.disposed) return;
