@@ -62,8 +62,6 @@ export class TowerDefenseSimulation {
   private nextEnemyId = 1;
   private nextProjectileId = 1;
   private uiNotifyAccum = 0;
-  private hitStopTimer = 0;
-  private slowMoTimer = 0;
 
   constructor(stage: StageDef, registry: SimulationDataRegistry) {
     this.stage = stage;
@@ -262,7 +260,6 @@ export class TowerDefenseSimulation {
 
     hero.facing = target.pos.x >= hero.pos.x ? 1 : -1;
     hero.ultimateCooldown = ultSkill.cooldown;
-    this.slowMoTimer = 0.36;
     CharacterFsm.transition(hero.fsm, arch, 'ultimate', {
       skillId: ultSkill.id,
       targetId: target.id,
@@ -333,16 +330,7 @@ export class TowerDefenseSimulation {
       }
     }
 
-    const timeScale = this.slowMoTimer > 0 ? 0.3 : 1;
-    if (this.slowMoTimer > 0) {
-      this.slowMoTimer = Math.max(0, this.slowMoTimer - clamped);
-    }
-    if (this.hitStopTimer > 0) {
-      this.hitStopTimer = Math.max(0, this.hitStopTimer - clamped);
-      return;
-    }
-
-    const dt = clamped * (this.status === 'playing' ? this.speedMultiplier * timeScale : 1);
+    const dt = clamped * (this.status === 'playing' ? this.speedMultiplier : 1);
     this.simTime += dt;
 
     // Heroes keep breathing even in prep mode
@@ -553,11 +541,9 @@ export class TowerDefenseSimulation {
 
     this.events.emit('heroHitFrame', { hero, skill, targetPos: { ...target.pos }, empowered });
     if (isUltimate) {
-      this.hitStopTimer = 0.055;
       this.events.emit('cameraShake', { intensity: 11, duration: 0.36 });
       this.events.emit('sfx', { id: skill.sfx, volume: 1.2 });
     } else if (empowered) {
-      this.hitStopTimer = 0.034;
       this.events.emit('cameraShake', { intensity: 4.8, duration: 0.16 });
       const heavySfx =
         skill.delivery === 'projectile'
