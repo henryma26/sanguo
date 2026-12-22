@@ -1,0 +1,152 @@
+{
+  "id": "stage2_yellow_turban_altar",
+  "name": "黃巾祭壇・蒼天已死",
+  "route": "shu",
+  "worldWidth": 1000,
+  "worldHeight": 600,
+  "startingGold": 280,
+  "maxLives": 10,
+  "mapTexturePath": "assets/maps/stage2_yellow_turban_altar.webp",
+  "bgmPath": "assets/audio/usualfight.mp3",
+  "spawnPos": { "x": 138, "y": 126 },
+  "gatePos": { "x": 882, "y": 160 },
+  "braziers": [
+    { "x": 188, "y": 118 },
+    { "x": 584, "y": 116 },
+    { "x": 605, "y": 296 },
+    { "x": 696, "y": 296 },
+    { "x": 780, "y": 336 },
+    { "x": 656, "y": 396 },
+    { "x": 734, "y": 398 },
+    { "x": 842, "y": 178 },
+    { "x": 910, "y": 224 },
+    { "x": 424, "y": 504 }
+  ],
+  "path": [
+    { "x": 138, "y": 126 },
+    { "x": 170, "y": 162 },
+    { "x": 218, "y": 166 },
+    { "x": 274, "y": 152 },
+    { "x": 324, "y": 128 },
+    { "x": 368, "y": 108 },
+    { "x": 420, "y": 118 },
+    { "x": 484, "y": 106 },
+    { "x": 542, "y": 114 },
+    { "x": 566, "y": 152 },
+    { "x": 608, "y": 186 },
+    { "x": 632, "y": 224 },
+    { "x": 602, "y": 256 },
+    { "x": 554, "y": 286 },
+    { "x": 556, "y": 322 },
+    { "x": 594, "y": 358 },
+    { "x": 648, "y": 358 },
+    { "x": 702, "y": 352 },
+    { "x": 748, "y": 370 },
+    { "x": 796, "y": 402 },
+    { "x": 844, "y": 402 },
+    { "x": 884, "y": 372 },
+    { "x": 890, "y": 326 },
+    { "x": 854, "y": 284 },
+    { "x": 808, "y": 258 },
+    { "x": 802, "y": 224 },
+    { "x": 826, "y": 192 },
+    { "x": 858, "y": 176 },
+    { "x": 882, "y": 160 }
+  ],
+  "pedestals": [
+    { "id": "s2_ped_mid_west", "name": "中樞點將台", "hint": "俯瞰祭壇峽道與大橋匯口，核心輸出位！", "pos": { "x": 654, "y": 297 } },
+    { "id": "s2_ped_north", "name": "木橋北台", "hint": "扼守懸崖吊橋出口，先發攔截敵軍", "pos": { "x": 630, "y": 116 } },
+    { "id": "s2_ped_east", "name": "東環高台", "hint": "包圍東側雙道大迴彎，群傷必殺絕佳點位", "pos": { "x": 828, "y": 342 } },
+    { "id": "s2_ped_bastion", "name": "太平堡台", "hint": "鎮守石拱橋東端要津", "pos": { "x": 694, "y": 410 } },
+    { "id": "s2_ped_bridge_w", "name": "西橋石台", "hint": "俯視石拱橋與祭壇谷口", "pos": { "x": 382, "y": 414 } },
+    { "id": "s2_ped_south", "name": "幽洞南台", "hint": "西南崖邊高台，支援中遠程輸出", "pos": { "x": 182, "y": 490 } },
+    { "id": "s2_ped_gate_g", "name": "深淵墩台", "hint": "橋下高台，補刀控場防線", "pos": { "x": 468, "y": 514 } }
+  ],
+  "allowedHeroIds": ["guan_yu", "huang_zhong", "zhuge_liang", "ma_chao", "zhang_fei", "liu_bei"],
+  "waves": [
+    {
+      "id": 1,
+      "title": "妖兵探路",
+      "announcement": "黃巾祭壇妖兵自山門湧出！",
+      "clearBonus": 55,
+      "groups": [
+        { "enemyId": "yt_infantry", "count": 8, "interval": 1.05, "startDelay": 0.4 },
+        { "enemyId": "yt_cavalry", "count": 2, "interval": 1.6, "startDelay": 4.2 }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "重甲盾陣",
+      "announcement": "重盾兵護送精銳步卒壓境！",
+      "clearBonus": 65,
+      "groups": [
+        { "enemyId": "yt_shield", "count": 4, "interval": 2.0, "startDelay": 0.3 },
+        { "enemyId": "yt_infantry", "count": 9, "interval": 0.9, "startDelay": 1.2 }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "鐵騎突圍",
+      "announcement": "疾風輕騎高速衝過懸崖木橋！",
+      "clearBonus": 75,
+      "groups": [
+        { "enemyId": "yt_cavalry", "count": 8, "interval": 1.1, "startDelay": 0.4 },
+        { "enemyId": "yt_elite", "count": 3, "interval": 2.2, "startDelay": 3.5 }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "巨斧狂軍",
+      "announcement": "黃巾力士成群殺出，善用暈眩與擊退！",
+      "clearBonus": 85,
+      "groups": [
+        { "enemyId": "yt_elite", "count": 6, "interval": 1.85, "startDelay": 0.4 },
+        { "enemyId": "yt_shield", "count": 5, "interval": 1.75, "startDelay": 2.0 }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "地公復臨",
+      "announcement": "首領【張寶】攜妖術再臨祭壇！",
+      "clearBonus": 110,
+      "groups": [
+        { "enemyId": "yt_shield", "count": 5, "interval": 1.5, "startDelay": 0.3 },
+        { "enemyId": "boss_zhangbao", "count": 1, "interval": 1.0, "startDelay": 3.0 },
+        { "enemyId": "yt_cavalry", "count": 6, "interval": 1.0, "startDelay": 4.2 }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "疾雷雙衝",
+      "announcement": "大批騎兵與力士交替強攻！",
+      "clearBonus": 120,
+      "groups": [
+        { "enemyId": "yt_cavalry", "count": 12, "interval": 0.85, "startDelay": 0.3 },
+        { "enemyId": "yt_elite", "count": 6, "interval": 1.65, "startDelay": 3.5 }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "祭壇傾巢",
+      "announcement": "妖軍主力全軍壓境，準備連續無雙！",
+      "clearBonus": 140,
+      "groups": [
+        { "enemyId": "yt_shield", "count": 7, "interval": 1.3, "startDelay": 0.3 },
+        { "enemyId": "yt_elite", "count": 7, "interval": 1.5, "startDelay": 2.0 },
+        { "enemyId": "yt_cavalry", "count": 10, "interval": 0.85, "startDelay": 5.5 }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "蒼天已死・決戰",
+      "announcement": "【張寶】與【張角】雙首領齊臨祭壇終戰！",
+      "clearBonus": 240,
+      "groups": [
+        { "enemyId": "boss_zhangbao", "count": 1, "interval": 1.0, "startDelay": 0.6 },
+        { "enemyId": "yt_shield", "count": 6, "interval": 1.4, "startDelay": 1.2 },
+        { "enemyId": "boss_zhangjiao", "count": 1, "interval": 1.0, "startDelay": 4.0 },
+        { "enemyId": "yt_cavalry", "count": 10, "interval": 0.88, "startDelay": 6.0 }
+      ]
+    }
+  ]
+}

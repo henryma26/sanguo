@@ -124,18 +124,20 @@ function main(): void {
   }
 
   console.log('\n=== Validating Stages ===');
-  const stage = StageSchema.parse(readJson(path.join(ROOT, 'src/data/stages/stage1_shu.json')));
-  assertPublicAsset(stage.mapTexturePath, stage.id);
-  assertPublicAsset(stage.bgmPath, stage.id);
-  for (const hid of stage.allowedHeroIds) {
-    if (!charIds.has(hid)) fail(`${stage.id}: unknown hero "${hid}"`);
-  }
-  for (const wave of stage.waves) {
-    for (const grp of wave.groups) {
-      if (!enemyIds.has(grp.enemyId)) fail(`${stage.id} wave ${wave.id}: unknown enemy "${grp.enemyId}"`);
+  for (const stageFile of ['stage1_shu.json', 'stage2_altar.json']) {
+    const stage = StageSchema.parse(readJson(path.join(ROOT, `src/data/stages/${stageFile}`)));
+    assertPublicAsset(stage.mapTexturePath, stage.id);
+    assertPublicAsset(stage.bgmPath, stage.id);
+    for (const hid of stage.allowedHeroIds) {
+      if (!charIds.has(hid)) fail(`${stage.id}: unknown hero "${hid}"`);
     }
+    for (const wave of stage.waves) {
+      for (const grp of wave.groups) {
+        if (!enemyIds.has(grp.enemyId)) fail(`${stage.id} wave ${wave.id}: unknown enemy "${grp.enemyId}"`);
+      }
+    }
+    ok(`stage "${stage.id}" (${stage.waves.length} waves, ${stage.pedestals.length} pedestals)`);
   }
-  ok(`stage "${stage.id}" (${stage.waves.length} waves, ${stage.pedestals.length} pedestals)`);
 
   console.log(`\nValidation finished: ${checks} checks, ${errors} errors.`);
   if (errors > 0) process.exit(1);

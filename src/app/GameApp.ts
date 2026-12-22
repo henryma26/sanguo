@@ -45,7 +45,10 @@ export class GameApp {
   constructor(root: HTMLElement) {
     this.root = root;
     this.data = loadGameDataBundle();
-    this.sim = new TowerDefenseSimulation(this.data.defaultStage, this.data);
+    const requestedId =
+      typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('stage') : null;
+    const stage = (requestedId && this.data.stages.get(requestedId)) || this.data.defaultStage;
+    this.sim = new TowerDefenseSimulation(stage, this.data);
   }
 
   public async mount(): Promise<void> {
@@ -174,6 +177,8 @@ export class GameApp {
             <div class="tools-menu-wrap">
               <button class="hud-btn hud-btn-subtle" id="btn-tools" title="選項與開發工具" aria-expanded="false">⚙</button>
               <div class="tools-dropdown hidden" id="tools-dropdown">
+                <a class="tools-item" href="./index.html?stage=stage1_shu_twilight">🗺 第 1 關：烽火古道</a>
+                <a class="tools-item" href="./index.html?stage=stage2_yellow_turban_altar">🗺 第 2 關：黃巾祭壇</a>
                 <button class="tools-item" id="btn-backend" title="切換渲染後端：分件骨骼 vs 逐幀精靈表">🦴 渲染：分件骨骼</button>
                 <a class="tools-item" href="./workbench.html" title="開啟內部角色工廠與 Hit Frame 工具台">🛠 開啟角色工作台</a>
               </div>
@@ -523,6 +528,8 @@ export class GameApp {
     this.overlayEl.classList.remove('hidden');
 
     const win = snap.status === 'victory';
+    const nextStageUrl =
+      win && snap.stageId === 'stage1_shu_twilight' ? './index.html?stage=stage2_yellow_turban_altar' : null;
     this.modalEl.innerHTML = `
       <div style="font-size:12px;font-weight:900;color:${win ? '#4ade80' : '#f87171'}">${snap.stageName}</div>
       <h2>${win ? '🏆 蜀漢名將守關大捷！' : '💔 防線告破'}</h2>
@@ -532,7 +539,8 @@ export class GameApp {
         <div class="stat-box"><div class="v">${snap.kills}</div><div class="l">殲滅敵軍</div></div>
         <div class="stat-box"><div class="v">${Math.max(0, snap.waveIndex + 1)}/${snap.totalWaves}</div><div class="l">抵禦波次</div></div>
       </div>
-      <button class="act-btn gold" id="btn-retry" style="width:100%;">⚔ 再戰一次</button>
+      ${nextStageUrl ? `<a class="act-btn gold" href="${nextStageUrl}" style="display:block;width:100%;margin-bottom:8px;text-decoration:none;">▶ 前往第 2 關：黃巾祭壇</a>` : ''}
+      <button class="act-btn ${nextStageUrl ? '' : 'gold'}" id="btn-retry" style="width:100%;">⚔ 再戰一次</button>
     `;
     this.modalEl.querySelector('#btn-retry')?.addEventListener('click', () => {
       this.lastResultKey = '';
