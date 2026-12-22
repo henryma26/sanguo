@@ -473,51 +473,50 @@ export class VfxSystem {
         const dx = fx.to.x - fx.from.x;
         const dy = fx.to.y - fx.from.y;
         const travelAng = Math.atan2(dy, dx);
-        const flyT = Math.min(1, t / 0.34);
+        const flyT = Math.min(1, t / 0.3);
         const easeFly = 1 - Math.pow(1 - flyT, 2.2);
         const tipX = fx.from.x + dx * easeFly;
         const tipY = fx.from.y + dy * easeFly;
 
-        // 1. Blazing golden lance beam stretching from bow straight through target
-        const beamFade = t < 0.3 ? 1 : Math.max(0, 1 - (t - 0.3) / 0.7);
+        // 1. Sleek blazing golden lance beam stretching from bow straight through target
+        const beamFade = t < 0.28 ? 1 : Math.max(0, 1 - (t - 0.28) / 0.72);
         g.moveTo(fx.from.x, fx.from.y)
           .lineTo(tipX, tipY)
-          .stroke({ width: 22 * beamFade, color: fx.primaryColor, alpha: beamFade * 0.42 });
+          .stroke({ width: 11 * beamFade, color: fx.primaryColor, alpha: beamFade * 0.42 });
         g.moveTo(fx.from.x, fx.from.y)
           .lineTo(tipX, tipY)
-          .stroke({ width: 10 * beamFade, color: fx.secondaryColor, alpha: beamFade * 0.85 });
+          .stroke({ width: 5 * beamFade, color: fx.secondaryColor, alpha: beamFade * 0.85 });
         g.moveTo(fx.from.x, fx.from.y)
           .lineTo(tipX, tipY)
-          .stroke({ width: 3.8 * beamFade, color: 0xffffff, alpha: beamFade });
+          .stroke({ width: 2.2 * beamFade, color: 0xffffff, alpha: beamFade });
 
-        // 2. Massive solar diamond detonation on impact (t >= 0.25)
+        // 2. Crisp solar impact burst (t >= 0.22)
         if (t >= 0.22) {
           const impT = Math.min(1, (t - 0.22) / 0.78);
           const impA = 1 - impT;
-          const r = (24 + impT * 92) * (fx.size * 0.72);
-          g.circle(fx.to.x, fx.to.y, r).fill({ color: fx.primaryColor, alpha: impA * 0.28 });
-          g.circle(fx.to.x, fx.to.y, r * 0.92).stroke({ width: 7 * impA, color: fx.secondaryColor, alpha: impA * 0.92 });
-          g.circle(fx.to.x, fx.to.y, r * 0.65).stroke({ width: 3.5 * impA, color: 0xffffff, alpha: impA });
+          const r = (16 + impT * 58) * fx.size;
+          g.circle(fx.to.x, fx.to.y, r).fill({ color: fx.primaryColor, alpha: impA * 0.24 });
+          g.circle(fx.to.x, fx.to.y, r * 0.9).stroke({ width: 4.5 * impA, color: fx.secondaryColor, alpha: impA * 0.9 });
+          g.circle(fx.to.x, fx.to.y, r * 0.65).stroke({ width: 2.5 * impA, color: 0xffffff, alpha: impA });
           if (impT < 0.35) {
             const ft = 1 - impT / 0.35;
-            g.circle(fx.to.x, fx.to.y, 68 * ft).fill({ color: 0xfef08a, alpha: ft * 0.65 });
-            g.circle(fx.to.x, fx.to.y, 34 * ft).fill({ color: 0xffffff, alpha: ft * 0.95 });
+            g.circle(fx.to.x, fx.to.y, 44 * ft).fill({ color: 0xfef08a, alpha: ft * 0.65 });
+            g.circle(fx.to.x, fx.to.y, 22 * ft).fill({ color: 0xffffff, alpha: ft * 0.95 });
           }
-          // Piercing cross star rays behind target
           for (let k = 0; k < 8; k++) {
             const ang = (k / 8) * Math.PI * 2 + travelAng;
-            const len = (28 + impT * 82) * (k % 2 === 0 ? 1.15 : 0.7);
+            const len = (18 + impT * 54) * (k % 2 === 0 ? 1.15 : 0.7);
             g.moveTo(fx.to.x, fx.to.y)
               .lineTo(fx.to.x + Math.cos(ang) * len, fx.to.y + Math.sin(ang) * len)
-              .stroke({ width: (k % 2 === 0 ? 4.2 : 2.2) * impA, color: k % 2 === 0 ? 0xffffff : 0xfef08a, alpha: impA });
+              .stroke({ width: (k % 2 === 0 ? 3 : 1.8) * impA, color: k % 2 === 0 ? 0xffffff : 0xfef08a, alpha: impA });
           }
         }
 
-        // 3. Hand-painted additive giant golden light arrow sprite
+        // 3. Sleek hand-painted additive golden light arrow sprite
         if (fx.sprite) {
           const dist = Math.hypot(dx, dy);
-          const scX = Math.max(0.32, Math.min(0.68, dist / 520)) * (fx.size * 0.78);
-          const scY = 0.42 * (fx.size * 0.75);
+          const scX = Math.max(0.18, Math.min(0.32, dist / 900)) * fx.size;
+          const scY = 0.2 * fx.size;
           fx.sprite.position.set(tipX, tipY);
           fx.sprite.rotation = travelAng;
           fx.sprite.scale.set(scX, scY * (1 - Math.max(0, t - 0.35) * 0.5));

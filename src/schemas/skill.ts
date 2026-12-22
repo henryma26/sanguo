@@ -37,6 +37,8 @@ export const SkillSchema = z.object({
   pierceCount: z.number().int().min(0).default(0),
   slowFactor: z.number().min(0).max(0.9).default(0),
   slowDuration: z.number().min(0).default(0),
+  stunDuration: z.number().min(0).default(0),
+  knockbackForce: z.number().min(0).default(0),
   armorBreak: z.number().min(0).max(0.8).default(0),
   sfx: z.string().default('clash'),
   vfx: VfxStyleSchema,

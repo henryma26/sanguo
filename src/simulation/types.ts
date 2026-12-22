@@ -45,6 +45,9 @@ export interface EnemyEntity {
   armor: number;
   slowTimer: number;
   slowFactor: number;
+  stunTimer: number;
+  knockVx: number;
+  knockVy: number;
   armorBreakTimer: number;
   armorBreakAmount: number;
   hitFlash: number;

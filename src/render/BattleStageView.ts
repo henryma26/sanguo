@@ -883,34 +883,44 @@ export class BattleStageView {
         }
       } else {
         if (pedSpr) pedSpr.visible = false;
-        if (sealTxt) {
-          sealTxt.visible = true;
-          sealTxt.alpha = selected || hovered ? 0.98 : 0.68 + pulse * 0.2;
-        }
-        // Carved antique-bronze Bagua-style stone seal integrated into the painted circular stone pad
-        const ringAlpha = selected ? 0.92 : hovered ? 0.78 : 0.34 + pulse * 0.18;
-        const ringColor = selected ? 0xf6df9b : 0xd4a957;
+        if (sealTxt) sealTxt.visible = false;
 
-        g.ellipse(ped.pos.x, ped.pos.y, 26, 13.5)
-          .fill({ color: 0xd4a957, alpha: selected || hovered ? 0.14 : 0.03 + pulse * 0.03 })
-          .stroke({
-            width: selected ? 2.2 : hovered ? 1.8 : 1.2,
-            color: ringColor,
-            alpha: ringAlpha,
-          });
-        g.ellipse(ped.pos.x, ped.pos.y, 18.5, 9.5).stroke({
-          width: 0.95,
-          color: ringColor,
-          alpha: ringAlpha * 0.7,
+        // Sleek blue fluorescent pulsing beacon on empty watchtowers (disappears once a hero is placed)
+        const glowAlpha = selected ? 0.95 : hovered ? 0.85 : 0.46 + pulse * 0.28;
+        const outerColor = selected ? 0x7dd3fc : 0x0ea5e9;
+        const innerColor = selected ? 0xe0f2fe : 0x38bdf8;
+
+        // Soft outer cyan fluorescent bloom
+        g.ellipse(ped.pos.x, ped.pos.y, 30 + pulse * 2.5, 15.5 + pulse * 1.4).fill({
+          color: 0x0ea5e9,
+          alpha: selected || hovered ? 0.26 : 0.1 + pulse * 0.08,
         });
-        // 4 subtle cardinal bronze notches (evokes carved stone compass/Bagua terrace)
+        // Bright neon blue ring
+        g.ellipse(ped.pos.x, ped.pos.y, 24.5, 12.6)
+          .fill({ color: 0x38bdf8, alpha: selected || hovered ? 0.22 : 0.09 + pulse * 0.06 })
+          .stroke({
+            width: selected ? 2.6 : hovered ? 2.2 : 1.7,
+            color: outerColor,
+            alpha: glowAlpha,
+          });
+        // Crisp fluorescent inner core ring
+        g.ellipse(ped.pos.x, ped.pos.y, 16 + pulse * 1.4, 8.2 + pulse * 0.7).stroke({
+          width: 1.25,
+          color: innerColor,
+          alpha: glowAlpha * 0.92,
+        });
+        g.ellipse(ped.pos.x, ped.pos.y, 7.5, 3.8).fill({
+          color: 0xe0f2fe,
+          alpha: 0.28 + pulse * 0.26,
+        });
+        // 4 subtle cyan fluorescent cardinal ticks
         for (let k = 0; k < 4; k++) {
           const a = (k * Math.PI) / 2;
-          const x1 = ped.pos.x + Math.cos(a) * 19;
-          const y1 = ped.pos.y + Math.sin(a) * 9.8;
-          const x2 = ped.pos.x + Math.cos(a) * 26;
-          const y2 = ped.pos.y + Math.sin(a) * 13.5;
-          g.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 1.1, color: ringColor, alpha: ringAlpha * 0.85 });
+          const x1 = ped.pos.x + Math.cos(a) * 16.5;
+          const y1 = ped.pos.y + Math.sin(a) * 8.6;
+          const x2 = ped.pos.x + Math.cos(a) * 24.5;
+          const y2 = ped.pos.y + Math.sin(a) * 12.6;
+          g.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 1.25, color: innerColor, alpha: glowAlpha * 0.85 });
         }
       }
     }

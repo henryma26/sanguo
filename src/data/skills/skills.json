@@ -76,7 +76,7 @@
     "id": "huangzhong_ult_rain",
     "name": "百步穿揚",
     "icon": "🌟",
-    "description": "凝聚烈陽神力射出巨型貫穿光箭，優先狙殺場上首領並造成 480% 單體破甲傷害（對 Boss 額外 +85% 傷害）。",
+    "description": "射出凝鍊金色光箭，優先狙殺首領造成 480% 單體破甲傷害（對 Boss +85%）；擊殺擊飛倒彈，未死則暈眩 3 秒。",
     "delivery": "aoe_strike",
     "damageMultiplier": 4.8,
     "bossDamageMultiplier": 1.85,
@@ -84,17 +84,19 @@
     "aoeRadius": 0,
     "maxTargets": 1,
     "pierceCount": 0,
-    "slowFactor": 0.25,
-    "slowDuration": 2.0,
+    "slowFactor": 0,
+    "slowDuration": 0,
+    "stunDuration": 3.0,
+    "knockbackForce": 185,
     "armorBreak": 0.55,
     "sfx": "heavy_arrow",
     "vfx": {
       "type": "giant_arrow",
       "primaryColor": "#f59e0b",
       "secondaryColor": "#fef08a",
-      "size": 1.5,
-      "duration": 0.68,
-      "particleCount": 40
+      "size": 1.0,
+      "duration": 0.62,
+      "particleCount": 32
     }
   },
   {

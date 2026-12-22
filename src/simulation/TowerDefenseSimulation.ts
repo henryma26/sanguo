@@ -404,6 +404,9 @@ export class TowerDefenseSimulation {
       armor: def.armor,
       slowTimer: 0,
       slowFactor: 0,
+      stunTimer: 0,
+      knockVx: 0,
+      knockVy: 0,
       armorBreakTimer: 0,
       armorBreakAmount: 0,
       hitFlash: 0,
@@ -423,6 +426,13 @@ export class TowerDefenseSimulation {
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       if (!e.alive) {
+        if (Math.abs(e.knockVx) > 0.5 || Math.abs(e.knockVy) > 0.5) {
+          e.pos.x += e.knockVx * dt;
+          e.pos.y += e.knockVy * dt;
+          const damp = Math.pow(0.05, dt);
+          e.knockVx *= damp;
+          e.knockVy *= damp;
+        }
         e.deathTimer -= dt;
         if (e.deathTimer <= 0) {
           this.enemies.splice(i, 1);
@@ -438,6 +448,10 @@ export class TowerDefenseSimulation {
       if (e.armorBreakTimer > 0) {
         e.armorBreakTimer = Math.max(0, e.armorBreakTimer - dt);
         if (e.armorBreakTimer <= 0) e.armorBreakAmount = 0;
+      }
+      if (e.stunTimer > 0) {
+        e.stunTimer = Math.max(0, e.stunTimer - dt);
+        continue;
       }
 
       const effSpeed = e.def.speed * (1 - e.slowFactor);
@@ -762,13 +776,23 @@ export class TowerDefenseSimulation {
     if (enemy.hp <= 0) {
       enemy.hp = 0;
       enemy.alive = false;
+      enemy.stunTimer = 0;
       enemy.state = 'death';
       enemy.deathTimer = 0.95;
+      if (skill && skill.knockbackForce > 0 && hero) {
+        const kx = enemy.pos.x - hero.pos.x;
+        const ky = enemy.pos.y - hero.pos.y;
+        const kd = Math.hypot(kx, ky) || 1;
+        enemy.knockVx = (kx / kd) * skill.knockbackForce;
+        enemy.knockVy = (ky / kd) * skill.knockbackForce;
+      }
       this.gold += enemy.def.reward;
       this.kills++;
       if (hero) hero.kills++;
       this.events.emit('enemyDied', { enemy, reward: enemy.def.reward });
       this.events.emit('sfx', { id: 'coin', volume: 0.55 });
+    } else if (skill && skill.stunDuration > 0) {
+      enemy.stunTimer = Math.max(enemy.stunTimer, skill.stunDuration);
     }
   }
 

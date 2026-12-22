@@ -67,14 +67,17 @@ export class EnemyPixiView {
     const alpha = e.alive ? 1 : 1 - fadeT;
     const landBounce = Math.sin(landT * Math.PI);
 
-    // Subtle grounded weight transfer complementing the true 4-frame leg stride
-    const sinP = e.alive ? Math.sin(stridePhase) : 0;
+    const isStunned = e.alive && e.stunTimer > 0.05;
+    // Subtle grounded weight transfer complementing the true 4-frame leg stride (frozen when stunned)
+    const sinP = e.alive && !isStunned ? Math.sin(stridePhase) : 0;
     const absSin = Math.abs(sinP);
-    const hopY = e.alive ? absSin * (isCav ? 2.8 : 1.4) : 0;
+    const hopY = e.alive && !isStunned ? absSin * (isCav ? 2.8 : 1.4) : 0;
     const squashX = e.alive ? 1 + (0.5 - absSin) * 0.028 : 1 + landBounce * 0.16;
     const squashY = e.alive ? 1 + (absSin - 0.5) * 0.032 : 1 - landBounce * 0.2;
     const runTilt = e.alive
-      ? (isCav ? sinP * 0.045 : sinP * 0.024) + (e.hitFlash > 0.01 ? -0.18 : 0.02)
+      ? isStunned
+        ? Math.sin(e.stunTimer * 14) * 0.05
+        : (isCav ? sinP * 0.045 : sinP * 0.024) + (e.hitFlash > 0.01 ? -0.18 : 0.02)
       : fallT * fallT * 1.52;
 
     this.spriteWrap.alpha = alpha;
@@ -82,7 +85,7 @@ export class EnemyPixiView {
     this.spriteWrap.scale.set(e.facing * baseScale * squashX, baseScale * squashY);
     this.spriteWrap.rotation = runTilt * e.facing;
 
-    // Hit flash white / chill tint / dynamic canyon & brazier environmental tint
+    // Hit flash white / chill tint / stun gold-tint / dynamic canyon & brazier environmental tint
     if (e.hitFlash > 0.01) {
       if (!this.sprite.filters || this.sprite.filters.length === 0) {
         this.sprite.filters = [this.hitFilter];
@@ -92,7 +95,9 @@ export class EnemyPixiView {
       if (this.sprite.filters && this.sprite.filters.length > 0) {
         this.sprite.filters = [];
       }
-      if (e.slowTimer > 0.05) {
+      if (isStunned) {
+        this.sprite.tint = 0xfef3c7;
+      } else if (e.slowTimer > 0.05) {
         this.sprite.tint = 0x8cc0f4;
       } else {
         this.sprite.tint = envTint;
@@ -117,15 +122,24 @@ export class EnemyPixiView {
     }
 
     // Kicking road dust puffs on footstrike
-    if (e.alive && absSin > 0.72) {
+    if (e.alive && !isStunned && absSin > 0.72) {
       const dx = -e.facing * (9 + absSin * 5);
       sg.circle(dx, -1.5, isCav ? 3.8 : 2.5).fill({ color: 0xd6c7a9, alpha: 0.34 });
       sg.circle(dx - e.facing * 5, -3.5, isCav ? 2.6 : 1.7).fill({ color: 0xd6c7a9, alpha: 0.2 });
     }
 
-    // Crisp HP bar floating cleanly above head
+    // Crisp HP bar & spinning stun halo floating cleanly above head
     const hpG = this.hpGfx;
     hpG.clear();
+    if (isStunned) {
+      const sy = -(isBoss ? 88 : isCav ? 78 : 67) * e.def.scale;
+      const spin = e.stunTimer * 6.5;
+      hpG.ellipse(0, sy, 13, 5.2).stroke({ width: 1.6, color: 0xfef08a, alpha: 0.88 });
+      for (let k = 0; k < 3; k++) {
+        const a = spin + (k * Math.PI * 2) / 3;
+        hpG.circle(Math.cos(a) * 13, sy + Math.sin(a) * 5.2, 2.4).fill({ color: 0xfde047, alpha: 0.98 });
+      }
+    }
     if (e.alive && (e.hp < e.maxHp || isBoss)) {
       const barW = (isBoss ? 48 : 30) * e.def.scale;
       const barH = isBoss ? 5.5 : 4.2;
