@@ -178,12 +178,14 @@ export class BattleStageView {
     const ped3Promise = this.resources.acquireTexture('assets/ui/pedestal_lv3.webp');
     const enemyAtlasPromise = this.resources.acquireCutoutAtlas('assets/enemies/yellow_turban_enemies.json');
     const dragonVfxPromise = this.resources.acquireTexture('assets/vfx/guanyu_dragon_vfx.webp');
+    const arrowVfxPromise = this.resources.acquireTexture('assets/vfx/huangzhong_arrow_vfx.webp');
     this.preloadedKeys.push(
       'tex:assets/ui/pedestal_lv1.webp',
       'tex:assets/ui/pedestal_lv2.webp',
       'tex:assets/ui/pedestal_lv3.webp',
       'cutout:assets/enemies/yellow_turban_enemies.json',
-      'tex:assets/vfx/guanyu_dragon_vfx.webp'
+      'tex:assets/vfx/guanyu_dragon_vfx.webp',
+      'tex:assets/vfx/huangzhong_arrow_vfx.webp'
     );
 
     const heroPreloads = this.sim.stage.allowedHeroIds.map(async (cid) => {
@@ -193,13 +195,14 @@ export class BattleStageView {
       this.preloadedKeys.push(`cutout:${def.visual.atlasPath}`);
     });
 
-    const [mapTex, p1, p2, p3, enemyAtlas, dragonTex] = await Promise.all([
+    const [mapTex, p1, p2, p3, enemyAtlas, dragonTex, arrowTex] = await Promise.all([
       mapPromise,
       ped1Promise,
       ped2Promise,
       ped3Promise,
       enemyAtlasPromise,
       dragonVfxPromise,
+      arrowVfxPromise,
       ...heroPreloads,
     ]);
     if (this.disposed) return;
@@ -207,6 +210,7 @@ export class BattleStageView {
     this.pedestalTextures = [p1, p2, p3];
     this.enemyAtlas = enemyAtlas;
     this.vfx.setDragonTexture(dragonTex);
+    this.vfx.setArrowTexture(arrowTex);
 
     const mapSprite = new Sprite(mapTex);
     mapSprite.width = this.sim.stage.worldWidth;
@@ -501,7 +505,7 @@ export class BattleStageView {
       canvas.style.cursor = found ? 'pointer' : 'default';
     });
 
-    canvas.addEventListener('pointerdown', (ev) => {
+    canvas.addEventListener('click', (ev) => {
       const wp = this.screenToWorld(ev.clientX, ev.clientY);
       for (const ped of this.sim.stage.pedestals) {
         if (Math.hypot(wp.x - ped.pos.x, wp.y - ped.pos.y) <= 42) {

@@ -25,11 +25,48 @@ export class AudioManager {
   private bufferCache = new Map<string, AudioBuffer>();
   private bgmAudio: HTMLAudioElement | null = null;
   private bgmUrl: string | null = null;
+  private wasBgmPlayingBeforeHide = false;
+  private readonly onVisibilityChange = () => {
+    if (document.hidden) {
+      this.handleAppBackground();
+    } else {
+      this.handleAppForeground();
+    }
+  };
+  private readonly onPageHide = () => this.handleAppBackground();
+  private readonly onPageShow = () => this.handleAppForeground();
 
   public bgmEnabled = true;
   public sfxEnabled = true;
   public bgmVolume = 0.42;
   public sfxVolume = 0.85;
+
+  constructor() {
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', this.onVisibilityChange);
+    }
+    if (typeof window !== 'undefined') {
+      window.addEventListener('pagehide', this.onPageHide);
+      window.addEventListener('pageshow', this.onPageShow);
+    }
+  }
+
+  private handleAppBackground(): void {
+    if (this.bgmAudio && !this.bgmAudio.paused) {
+      this.wasBgmPlayingBeforeHide = true;
+      this.bgmAudio.pause();
+    }
+    if (this.ctx && this.ctx.state === 'running') {
+      this.ctx.suspend().catch(() => {});
+    }
+  }
+
+  private handleAppForeground(): void {
+    if (this.wasBgmPlayingBeforeHide && this.bgmEnabled) {
+      this.wasBgmPlayingBeforeHide = false;
+      this.unlockAndPlayBgm();
+    }
+  }
 
   private resolveAssetUrl(path: string): string {
     if (/^(https?:|data:|blob:)/.test(path)) return path;
@@ -315,6 +352,14 @@ export class AudioManager {
   }
 
   public dispose(): void {
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('pagehide', this.onPageHide);
+      window.removeEventListener('pageshow', this.onPageShow);
+    }
+    this.wasBgmPlayingBeforeHide = false;
     if (this.bgmAudio) {
       this.bgmAudio.pause();
       this.bgmAudio.src = '';

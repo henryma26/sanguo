@@ -354,13 +354,23 @@ export class GameApp {
     this.renderResult(snap);
   }
 
+  private popoverOpenedAt = 0;
+  private lastOpenedPedId: string | null = null;
+
   private renderPopover(snap: SimulationSnapshot): void {
     const pedId = snap.selectedPedestalId;
     if (!pedId) {
       this.popoverEl.classList.add('hidden');
       this.lastPopoverKey = '';
+      this.lastOpenedPedId = null;
       return;
     }
+
+    if (pedId !== this.lastOpenedPedId) {
+      this.lastOpenedPedId = pedId;
+      this.popoverOpenedAt = performance.now();
+    }
+    const guardTap = () => performance.now() - this.popoverOpenedAt >= 240;
 
     const ped = this.sim.stage.pedestals.find((p) => p.id === pedId);
     if (!ped) return;
@@ -413,9 +423,13 @@ export class GameApp {
             .join('')}
         </div>
       `;
-      this.popoverEl.querySelector('#pop-x')?.addEventListener('click', () => this.sim.selectPedestal(null));
+      this.popoverEl.querySelector('#pop-x')?.addEventListener('click', () => {
+        if (guardTap()) this.sim.selectPedestal(null);
+      });
       this.popoverEl.querySelectorAll<HTMLButtonElement>('[data-deploy]').forEach((b) => {
-        b.addEventListener('click', () => this.sim.deployHero(pedId, b.dataset.deploy!));
+        b.addEventListener('click', () => {
+          if (guardTap()) this.sim.deployHero(pedId, b.dataset.deploy!);
+        });
       });
     } else {
       const def = hero.def;

@@ -775,3 +775,82 @@ body,
   }
 }
 
+/* ==================== Compact Mobile Landscape Popover ==================== */
+
+@media (max-height: 520px), (max-width: 960px) {
+  .popover {
+    width: min(540px, 86vw);
+    max-height: calc(100vh - 76px);
+    overflow-y: auto;
+    padding: 8px 10px;
+    border-radius: 9px;
+  }
+
+  .pop-head {
+    margin-bottom: 6px;
+    gap: 8px;
+  }
+
+  .pop-title {
+    font-size: 13px;
+  }
+
+  .pop-sub {
+    display: none;
+  }
+
+  .pop-close {
+    width: 24px;
+    height: 24px;
+    font-size: 14px;
+  }
+
+  .hero-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .hero-card {
+    padding: 6px 7px;
+    border-radius: 7px;
+  }
+
+  .hero-card-top {
+    gap: 6px;
+    margin-bottom: 3px;
+  }
+
+  .hero-portrait {
+    width: 30px;
+    height: 30px;
+    border-radius: 5px;
+  }
+
+  .hero-card-name {
+    font-size: 11.5px;
+    line-height: 1.2;
+  }
+
+  .hero-card-meta {
+    font-size: 10px;
+    margin: 1px 0 0;
+  }
+
+  .hero-card-desc {
+    font-size: 9.5px;
+    line-height: 1.28;
+  }
+
+  .pop-actions {
+    gap: 6px;
+    margin-top: 6px;
+  }
+
+  .act-btn {
+    min-width: 92px;
+    padding: 6px 8px;
+    font-size: 11px;
+  }
+}
+
+

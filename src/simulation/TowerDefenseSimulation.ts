@@ -252,7 +252,14 @@ export class TowerDefenseSimulation {
     const ultSkill = this.registry.skills.get(hero.def.ultimateSkillId);
     if (!arch || !ultSkill) return false;
 
-    const target = this.pickBestTarget(hero, this.getHeroEffectiveRange(hero) * 1.45) ?? this.pickAnyAliveEnemy();
+    const bossTarget =
+      ultSkill.bossDamageMultiplier > 1
+        ? this.enemies.find((e) => e.alive && e.def.isBoss) ?? null
+        : null;
+    const target =
+      bossTarget ??
+      this.pickBestTarget(hero, this.getHeroEffectiveRange(hero) * 1.45) ??
+      this.pickAnyAliveEnemy();
     if (!target) {
       this.showBanner('目前戰場上沒有可鎖定的敵軍！', 1.8);
       return false;
@@ -641,6 +648,19 @@ export class TowerDefenseSimulation {
       return;
     }
 
+    // Single-target snipe ultimate (e.g. Huang Zhong 《百步穿揚》)
+    if (skill.maxTargets === 1 && skill.aoeRadius === 0) {
+      this.applyDamage(hero, target, rawDamage, true, skill);
+      this.events.emit('skillVfx', {
+        skill,
+        from: muzzlePos,
+        to: { x: target.pos.x, y: target.pos.y - 22 },
+        facing: hero.facing,
+        empowered: true,
+      });
+      return;
+    }
+
     // aoe_strike / arrow_rain
     const center = { x: target.pos.x, y: target.pos.y };
     const radius = Math.max(95, skill.aoeRadius);
@@ -726,7 +746,8 @@ export class TowerDefenseSimulation {
 
     const armorPen = hero?.def.stats.armorPen ?? 0;
     const effArmor = Math.max(0, enemy.armor - enemy.armorBreakAmount - armorPen);
-    const finalDmg = Math.max(1, Math.round(rawDamage * (1 - effArmor)));
+    const bossMult = enemy.def.isBoss && skill?.bossDamageMultiplier ? skill.bossDamageMultiplier : 1;
+    const finalDmg = Math.max(1, Math.round(rawDamage * bossMult * (1 - effArmor)));
 
     enemy.hp -= finalDmg;
     enemy.hitFlash = 0.16;

@@ -4,7 +4,16 @@ export const SkillDeliverySchema = z.enum(['melee_arc', 'projectile', 'chain_lig
 export type SkillDelivery = z.infer<typeof SkillDeliverySchema>;
 
 export const VfxStyleSchema = z.object({
-  type: z.enum(['slash_arc', 'arrow_trail', 'lightning_bolt', 'meteor_burst', 'dragon_wave', 'arrow_rain', 'shockwave']),
+  type: z.enum([
+    'slash_arc',
+    'arrow_trail',
+    'lightning_bolt',
+    'meteor_burst',
+    'dragon_wave',
+    'arrow_rain',
+    'giant_arrow',
+    'shockwave',
+  ]),
   primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   secondaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   size: z.number().positive().default(1),
@@ -20,6 +29,7 @@ export const SkillSchema = z.object({
   description: z.string().min(1),
   delivery: SkillDeliverySchema,
   damageMultiplier: z.number().positive().default(1),
+  bossDamageMultiplier: z.number().positive().default(1),
   cooldown: z.number().min(0).default(0),
   aoeRadius: z.number().min(0).default(0),
   maxTargets: z.number().int().positive().default(1),
