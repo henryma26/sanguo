@@ -100,6 +100,16 @@ export class BattleStageView {
   private worldScale = 1;
   private worldOffsetX = 0;
   private worldOffsetY = 0;
+  private userZoom = 1;
+  private camPanX = 0;
+  private camPanY = 0;
+  private readonly activePointers = new Map<number, { x: number; y: number }>();
+  private lastPinchDist: number | null = null;
+  private dragStartX = 0;
+  private dragStartY = 0;
+  private dragMoved = false;
+  private suppressNextClick = false;
+  private lastTapMs = 0;
   private shakeIntensity = 0;
   private shakeTimer = 0;
   private ultDimTimer = 0;
@@ -500,9 +510,98 @@ export class BattleStageView {
     );
   }
 
+  public zoomBy(factor: number, focusClientX?: number, focusClientY?: number): void {
+    const rect = this.app.canvas.getBoundingClientRect();
+    const w = this.app.screen.width;
+    const h = this.app.screen.height;
+    const ww = this.sim.stage.worldWidth;
+    const wh = this.sim.stage.worldHeight;
+    const fitScale = Math.min(w / ww, h / wh);
+
+    const prevZoom = this.userZoom;
+    const nextZoom = Math.max(1, Math.min(2.8, prevZoom * factor));
+    if (Math.abs(nextZoom - prevZoom) < 0.001) return;
+
+    // Anchor zoom around focus point (pinch midpoint or mouse cursor) or screen center
+    const sx = focusClientX !== undefined ? focusClientX - rect.left : w * 0.5;
+    const sy = focusClientY !== undefined ? focusClientY - rect.top : h * 0.5;
+    const prevScale = Math.max(0.25, fitScale * prevZoom);
+    const nextScale = Math.max(0.25, fitScale * nextZoom);
+    const wx = (sx - this.worldOffsetX) / prevScale;
+    const wy = (sy - this.worldOffsetY) / prevScale;
+
+    this.userZoom = nextZoom;
+    this.camPanX = sx - wx * nextScale - (w - ww * nextScale) * 0.5;
+    this.camPanY = sy - wy * nextScale - (h - wh * nextScale) * 0.5;
+    this.updateViewportTransform();
+  }
+
+  public resetCamera(): void {
+    this.userZoom = 1;
+    this.camPanX = 0;
+    this.camPanY = 0;
+    this.updateViewportTransform();
+  }
+
+  public getZoom(): number {
+    return this.userZoom;
+  }
+
   private bindPointerEvents(): void {
     const canvas = this.app.canvas;
+
+    canvas.addEventListener('pointerdown', (ev) => {
+      this.activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      if (this.activePointers.size === 1) {
+        this.dragStartX = ev.clientX;
+        this.dragStartY = ev.clientY;
+        this.dragMoved = false;
+        this.lastPinchDist = null;
+      } else if (this.activePointers.size === 2) {
+        const pts = Array.from(this.activePointers.values());
+        this.lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        this.dragMoved = true;
+      }
+      if (canvas.setPointerCapture) {
+        try {
+          canvas.setPointerCapture(ev.pointerId);
+        } catch {
+          // Ignore if capture is unsupported for synthetic pointers
+        }
+      }
+    });
+
     canvas.addEventListener('pointermove', (ev) => {
+      const prev = this.activePointers.get(ev.pointerId);
+      if (prev) {
+        const dx = ev.clientX - prev.x;
+        const dy = ev.clientY - prev.y;
+        this.activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+
+        if (this.activePointers.size === 2) {
+          const pts = Array.from(this.activePointers.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          if (this.lastPinchDist && this.lastPinchDist > 10) {
+            const midX = (pts[0].x + pts[1].x) * 0.5;
+            const midY = (pts[0].y + pts[1].y) * 0.5;
+            this.zoomBy(dist / this.lastPinchDist, midX, midY);
+          }
+          this.lastPinchDist = dist;
+          this.dragMoved = true;
+          return;
+        }
+
+        if (this.activePointers.size === 1 && this.userZoom > 1.01) {
+          if (Math.hypot(ev.clientX - this.dragStartX, ev.clientY - this.dragStartY) > 6) {
+            this.dragMoved = true;
+          }
+          this.camPanX += dx;
+          this.camPanY += dy;
+          this.updateViewportTransform();
+          return;
+        }
+      }
+
       const wp = this.screenToWorld(ev.clientX, ev.clientY);
       let found: string | null = null;
       for (const ped of this.sim.stage.pedestals) {
@@ -512,10 +611,37 @@ export class BattleStageView {
         }
       }
       this.hoveredPedestalId = found;
-      canvas.style.cursor = found ? 'pointer' : 'default';
+      canvas.style.cursor = found ? 'pointer' : this.userZoom > 1.01 ? 'grab' : 'default';
     });
 
+    const endPointer = (ev: PointerEvent) => {
+      if (this.dragMoved) {
+        this.suppressNextClick = true;
+      }
+      this.activePointers.delete(ev.pointerId);
+      if (this.activePointers.size < 2) {
+        this.lastPinchDist = null;
+      }
+    };
+    canvas.addEventListener('pointerup', endPointer);
+    canvas.addEventListener('pointercancel', endPointer);
+
+    canvas.addEventListener(
+      'wheel',
+      (ev) => {
+        ev.preventDefault();
+        const factor = ev.deltaY < 0 ? 1.14 : 1 / 1.14;
+        this.zoomBy(factor, ev.clientX, ev.clientY);
+      },
+      { passive: false }
+    );
+
     canvas.addEventListener('click', (ev) => {
+      if (this.suppressNextClick) {
+        this.suppressNextClick = false;
+        this.dragMoved = false;
+        return;
+      }
       const wp = this.screenToWorld(ev.clientX, ev.clientY);
       for (const ped of this.sim.stage.pedestals) {
         if (Math.hypot(wp.x - ped.pos.x, wp.y - ped.pos.y) <= 42) {
@@ -524,6 +650,18 @@ export class BattleStageView {
           return;
         }
       }
+      // Double-tap on empty map toggles between 1x full view and 1.85x zoom
+      const now = performance.now();
+      if (now - this.lastTapMs < 280) {
+        this.lastTapMs = 0;
+        if (this.userZoom > 1.1) {
+          this.resetCamera();
+        } else {
+          this.zoomBy(1.85, ev.clientX, ev.clientY);
+        }
+        return;
+      }
+      this.lastTapMs = now;
       this.sim.selectPedestal(null);
     });
   }
@@ -646,10 +784,16 @@ export class BattleStageView {
     const h = this.app.screen.height;
     const ww = this.sim.stage.worldWidth;
     const wh = this.sim.stage.worldHeight;
-    const scale = Math.min(w / ww, h / wh);
-    this.worldScale = Math.max(0.25, scale);
-    this.worldOffsetX = (w - ww * this.worldScale) * 0.5;
-    this.worldOffsetY = (h - wh * this.worldScale) * 0.5;
+    const fitScale = Math.min(w / ww, h / wh);
+    this.worldScale = Math.max(0.25, fitScale * this.userZoom);
+
+    const maxPanX = Math.max(0, (ww * this.worldScale - w) * 0.5);
+    const maxPanY = Math.max(0, (wh * this.worldScale - h) * 0.5);
+    this.camPanX = Math.max(-maxPanX, Math.min(maxPanX, this.camPanX));
+    this.camPanY = Math.max(-maxPanY, Math.min(maxPanY, this.camPanY));
+
+    this.worldOffsetX = (w - ww * this.worldScale) * 0.5 + this.camPanX;
+    this.worldOffsetY = (h - wh * this.worldScale) * 0.5 + this.camPanY;
 
     this.worldContainer.scale.set(this.worldScale);
     this.worldContainer.position.set(this.worldOffsetX, this.worldOffsetY);

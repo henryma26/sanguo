@@ -198,6 +198,12 @@ export class GameApp {
         <div class="ult-cutin hidden" id="ult-cutin"></div>
         <div class="popover hidden" id="hud-popover"></div>
 
+        <div class="zoom-controls" aria-label="縮放控制">
+          <button class="zoom-btn" id="btn-zoom-in" title="放大地圖">＋</button>
+          <button class="zoom-btn" id="btn-zoom-reset" title="重設全景">1×</button>
+          <button class="zoom-btn" id="btn-zoom-out" title="縮小地圖">－</button>
+        </div>
+
         <footer class="bottom-dock">
           <button class="wave-btn" id="btn-wave">⚔ 開始第 1 波</button>
           <div class="hero-dock" id="hero-dock">
@@ -266,6 +272,26 @@ export class GameApp {
       const on = this.audio.toggleBgm();
       this.bgmBtnEl.classList.toggle('active', on);
       this.bgmBtnEl.textContent = on ? '🎵' : '🔇';
+    });
+
+    const resetBtn = this.root.querySelector<HTMLButtonElement>('#btn-zoom-reset');
+    const syncZoomLabel = () => {
+      if (resetBtn && this.stageView) {
+        const z = this.stageView.getZoom();
+        resetBtn.textContent = z <= 1.02 ? '1×' : `${z.toFixed(1)}×`;
+      }
+    };
+    this.root.querySelector('#btn-zoom-in')?.addEventListener('click', () => {
+      this.stageView.zoomBy(1.28);
+      syncZoomLabel();
+    });
+    this.root.querySelector('#btn-zoom-out')?.addEventListener('click', () => {
+      this.stageView.zoomBy(1 / 1.28);
+      syncZoomLabel();
+    });
+    resetBtn?.addEventListener('click', () => {
+      this.stageView.resetCamera();
+      syncZoomLabel();
     });
 
     const toolsBtn = this.root.querySelector<HTMLButtonElement>('#btn-tools');
