@@ -177,11 +177,13 @@ export class BattleStageView {
     const ped2Promise = this.resources.acquireTexture('assets/ui/pedestal_lv2.webp');
     const ped3Promise = this.resources.acquireTexture('assets/ui/pedestal_lv3.webp');
     const enemyAtlasPromise = this.resources.acquireCutoutAtlas('assets/enemies/yellow_turban_enemies.json');
+    const dragonVfxPromise = this.resources.acquireTexture('assets/vfx/guanyu_dragon_vfx.webp');
     this.preloadedKeys.push(
       'tex:assets/ui/pedestal_lv1.webp',
       'tex:assets/ui/pedestal_lv2.webp',
       'tex:assets/ui/pedestal_lv3.webp',
-      'cutout:assets/enemies/yellow_turban_enemies.json'
+      'cutout:assets/enemies/yellow_turban_enemies.json',
+      'tex:assets/vfx/guanyu_dragon_vfx.webp'
     );
 
     const heroPreloads = this.sim.stage.allowedHeroIds.map(async (cid) => {
@@ -191,18 +193,20 @@ export class BattleStageView {
       this.preloadedKeys.push(`cutout:${def.visual.atlasPath}`);
     });
 
-    const [mapTex, p1, p2, p3, enemyAtlas] = await Promise.all([
+    const [mapTex, p1, p2, p3, enemyAtlas, dragonTex] = await Promise.all([
       mapPromise,
       ped1Promise,
       ped2Promise,
       ped3Promise,
       enemyAtlasPromise,
+      dragonVfxPromise,
       ...heroPreloads,
     ]);
     if (this.disposed) return;
 
     this.pedestalTextures = [p1, p2, p3];
     this.enemyAtlas = enemyAtlas;
+    this.vfx.setDragonTexture(dragonTex);
 
     const mapSprite = new Sprite(mapTex);
     mapSprite.width = this.sim.stage.worldWidth;

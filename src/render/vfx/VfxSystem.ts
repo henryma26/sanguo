@@ -1,4 +1,4 @@
-import { Container, Graphics, Text } from 'pixi.js';
+import { Container, Graphics, Sprite, Text, type Texture } from 'pixi.js';
 import { ObjectPool } from '../../core/ObjectPool';
 import type { SkillDef, Vec2 } from '../../schemas';
 
@@ -41,6 +41,7 @@ interface EffectInstance {
   size: number;
   elapsed: number;
   duration: number;
+  sprite?: Sprite;
 }
 
 interface FloatingTextItem {
@@ -63,7 +64,9 @@ interface FloatingTextItem {
 export class VfxSystem {
   public readonly view = new Container();
   private readonly fxGfx = new Graphics();
+  private readonly spriteLayer = new Container();
   private readonly textLayer = new Container();
+  private dragonTexture: Texture | null = null;
 
   private readonly effects: EffectInstance[] = [];
   private readonly particles: Particle[] = [];
@@ -74,7 +77,7 @@ export class VfxSystem {
   private readonly textPool: ObjectPool<FloatingTextItem>;
 
   constructor() {
-    this.view.addChild(this.fxGfx, this.textLayer);
+    this.view.addChild(this.fxGfx, this.spriteLayer, this.textLayer);
 
     this.particlePool = new ObjectPool<Particle>(
       () => ({ x: 0, y: 0, vx: 0, vy: 0, gravity: 0, size: 3, color: 0xffffff, life: 0, maxLife: 0.4 }),
@@ -111,6 +114,10 @@ export class VfxSystem {
     );
   }
 
+  public setDragonTexture(tex: Texture): void {
+    this.dragonTexture = tex;
+  }
+
   public spawnSkillVfx(
     skill: SkillDef,
     from: Vec2,
@@ -121,6 +128,16 @@ export class VfxSystem {
   ): void {
     const primary = hexToNum(skill.vfx.primaryColor);
     const secondary = hexToNum(skill.vfx.secondaryColor);
+
+    let sprite: Sprite | undefined;
+    if (skill.vfx.type === 'dragon_wave' && this.dragonTexture) {
+      sprite = new Sprite(this.dragonTexture);
+      sprite.anchor.set(0.52, 0.56);
+      sprite.blendMode = 'add';
+      sprite.position.set(from.x, from.y - 18);
+      sprite.scale.set(facing * 0.25, 0.25);
+      this.spriteLayer.addChild(sprite);
+    }
 
     this.effects.push({
       type: skill.vfx.type,
@@ -134,6 +151,7 @@ export class VfxSystem {
       size: skill.vfx.size * (empowered ? 1.42 : 1.0),
       elapsed: 0,
       duration: skill.vfx.duration * (empowered ? 1.25 : 1.0),
+      sprite,
     });
 
     const count = Math.round(skill.vfx.particleCount * (empowered ? 1.8 : 1.0));
@@ -217,6 +235,10 @@ export class VfxSystem {
       const fx = this.effects[i];
       fx.elapsed += dt;
       if (fx.elapsed >= fx.duration) {
+        if (fx.sprite) {
+          this.spriteLayer.removeChild(fx.sprite);
+          fx.sprite.destroy();
+        }
         this.effects.splice(i, 1);
         continue;
       }
@@ -303,15 +325,83 @@ export class VfxSystem {
         break;
       }
       case 'dragon_wave': {
-        const curX = fx.from.x + (fx.to.x - fx.from.x) * Math.min(1, t * 1.35);
-        const curY = fx.from.y + (fx.to.y - fx.from.y) * Math.min(1, t * 1.35);
-        const r = (42 + t * 88) * fx.size;
-        g.circle(curX, curY, r).fill({ color: fx.primaryColor, alpha: alpha * 0.24 });
-        g.circle(curX, curY, r).stroke({ width: 12 * alpha, color: fx.primaryColor, alpha: alpha * 0.92 });
-        g.circle(curX, curY, r * 0.84).stroke({ width: 5 * alpha, color: 0xffffff, alpha });
-        // Sweeping twin dragon energy arcs
-        g.arc(curX, curY, r * 1.08, -1.6 + t * 2, 0.8 + t * 2).stroke({ width: 9 * alpha, color: fx.secondaryColor, alpha });
-        g.arc(curX, curY, r * 1.08, 1.5 + t * 2, 3.9 + t * 2).stroke({ width: 9 * alpha, color: fx.primaryColor, alpha });
+        // Fast punchy surge out of Guan Yu with smooth ease-out settle on the enemy crowd
+        const rush = 1 - Math.pow(1 - Math.min(1, t * 1.45), 3);
+        const curX = fx.from.x + (fx.to.x - fx.from.x) * rush;
+        const curY = fx.from.y + (fx.to.y - fx.from.y) * rush;
+        const dx = fx.to.x - fx.from.x;
+        const dy = fx.to.y - fx.from.y;
+        const travelAng = Math.atan2(dy, dx);
+        const faceSign = dx >= 0 ? 1 : -1;
+
+        // 1. Expanding elliptical ground shockwave + golden dragon rune ring
+        const groundR = (38 + rush * 118) * (fx.size * 0.72);
+        const ringAlpha = Math.max(0, 1 - Math.max(0, t - 0.1) / 0.9);
+        g.ellipse(fx.to.x, fx.to.y + 10, groundR, groundR * 0.44)
+          .fill({ color: fx.primaryColor, alpha: ringAlpha * 0.22 })
+          .stroke({ width: 10 * ringAlpha, color: fx.primaryColor, alpha: ringAlpha * 0.88 });
+        g.ellipse(fx.to.x, fx.to.y + 10, groundR * 0.8, groundR * 0.35).stroke({
+          width: 4.5 * ringAlpha,
+          color: 0xfef08a,
+          alpha: ringAlpha * 0.92,
+        });
+        g.ellipse(fx.to.x, fx.to.y + 10, groundR * 0.56, groundR * 0.24).stroke({
+          width: 2.5 * ringAlpha,
+          color: 0xffffff,
+          alpha: ringAlpha * 0.85,
+        });
+
+        // 2. Radial dragon-crack / qi burst lines exploding outward on impact
+        for (let k = 0; k < 10; k++) {
+          const ang = (k / 10) * Math.PI * 2 + 0.22;
+          const inner = (16 + t * 52) * (fx.size * 0.7);
+          const outer = (48 + t * 110) * (fx.size * 0.78);
+          g.moveTo(fx.to.x + Math.cos(ang) * inner, fx.to.y + 8 + Math.sin(ang) * inner * 0.44)
+            .lineTo(fx.to.x + Math.cos(ang) * outer, fx.to.y + 8 + Math.sin(ang) * outer * 0.44)
+            .stroke({
+              width: (k % 2 === 0 ? 4.5 : 2.8) * ringAlpha,
+              color: k % 2 === 0 ? 0xfef08a : fx.secondaryColor,
+              alpha: ringAlpha * 0.9,
+            });
+        }
+
+        // 3. Blazing white-gold detonation flash core (first 26% of animation)
+        if (t < 0.26) {
+          const ft = 1 - t / 0.26;
+          g.circle(curX, curY - 12, 82 * ft * (fx.size * 0.65)).fill({ color: 0xfef08a, alpha: ft * 0.55 });
+          g.circle(curX, curY - 12, 46 * ft * (fx.size * 0.65)).fill({ color: 0xffffff, alpha: ft * 0.92 });
+        }
+
+        // 4. Sweeping triple crescent qi blade waves slicing through the crowd
+        const arcR = (48 + rush * 86) * (fx.size * 0.7);
+        const sweepStart = travelAng - 1.35;
+        const sweepEnd = travelAng + 1.35;
+        g.arc(curX, curY - 12, arcR * 1.12, sweepStart, sweepEnd).stroke({
+          width: 20 * alpha,
+          color: fx.primaryColor,
+          alpha: alpha * 0.72,
+        });
+        g.arc(curX, curY - 12, arcR * 0.96, sweepStart + 0.14, sweepEnd - 0.14).stroke({
+          width: 10 * alpha,
+          color: 0xfef08a,
+          alpha: alpha * 0.94,
+        });
+        g.arc(curX, curY - 12, arcR * 0.86, sweepStart + 0.28, sweepEnd - 0.28).stroke({
+          width: 4.2 * alpha,
+          color: 0xffffff,
+          alpha,
+        });
+
+        // 5. Roaring Hand-Painted Azure Dragon Spirit Sprite (additive glow, zero black edge)
+        if (fx.sprite) {
+          const popScale = t < 0.18 ? 0.2 + (t / 0.18) * 0.34 : 0.54 + (t - 0.18) * 0.22;
+          const sc = popScale * (fx.size * 0.72);
+          const fadeOut = t < 0.62 ? 1 : Math.max(0, 1 - (t - 0.62) / 0.38);
+          fx.sprite.position.set(curX, curY - 26 - Math.sin(Math.min(1, t * 1.2) * Math.PI) * 18);
+          fx.sprite.scale.set(faceSign * sc, sc);
+          fx.sprite.rotation = Math.max(-0.35, Math.min(0.35, Math.sin(travelAng) * 0.25)) * faceSign;
+          fx.sprite.alpha = Math.min(1, t * 8) * fadeOut;
+        }
         break;
       }
       case 'lightning_bolt': {

@@ -42,9 +42,9 @@
       "type": "dragon_wave",
       "primaryColor": "#10b981",
       "secondaryColor": "#a7f3d0",
-      "size": 1.65,
-      "duration": 0.48,
-      "particleCount": 24
+      "size": 1.75,
+      "duration": 0.85,
+      "particleCount": 44
     }
   },
   {
