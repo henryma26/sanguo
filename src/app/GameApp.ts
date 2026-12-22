@@ -203,6 +203,14 @@ export class GameApp {
         <div class="overlay hidden" id="result-overlay">
           <div class="modal" id="result-modal"></div>
         </div>
+
+        <div class="rotate-guard" id="rotate-guard" aria-live="polite">
+          <div class="rotate-card">
+            <div class="rotate-icon" aria-hidden="true">📱</div>
+            <h2>請橫向旋轉手機</h2>
+            <p>《三國無雙點將防線》為橫屏戰場設計，旋轉手機至橫向即可全螢幕暢玩。</p>
+          </div>
+        </div>
       </div>
     `;
 

@@ -1,0 +1,9 @@
+{
+  "name": "三國無雙點將防線",
+  "short_name": "三國防線",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#070a0f",
+  "theme_color": "#0d1218"
+}
