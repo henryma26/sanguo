@@ -5,4 +5,5 @@ zhuge_liang,諸葛亮,臥龍,shu,UR,strategist,連環雷法・控場破甲,謀�
 ma_chao,馬超,錦馬超,shu,SSR,polearm,疾風連刺・群體擊退,長柄,machao_thrust,machao_ult_storm,1450,62,1.35,160,0.26,1.85,0.2,115,120,195,cutout,assets/characters/ma_chao_cutout.json,,assets/ui/portrait_machao.webp,0.45,#38bdf8,#ffffff,#7dd3fc,#e0f2fe,clash,heavy_slash,horn
 zhang_fei,張飛,萬人敵,shu,SSR,polearm,狂暴橫掃・怒吼暈眩,長柄,zhangfei_sweep,zhangfei_ult_roar,1750,70,1.0,152,0.24,1.9,0.22,120,125,205,cutout,assets/characters/zhang_fei_cutout.json,,assets/ui/portrait_zhangfei.webp,0.46,#ef4444,#ffffff,#fca5a5,#f97316,heavy_slash,explosion,horn
 liu_bei,劉備,昭烈帝,shu,UR,polearm,仁德天劍・廣域控場,長柄,liubei_slash,liubei_ult_swords,1500,58,1.15,175,0.2,1.75,0.18,130,130,215,cutout,assets/characters/liu_bei_cutout.json,,assets/ui/portrait_liubei.webp,0.45,#eab308,#ffffff,#fde047,#6ee7b7,clash,thunder,horn
+zhao_yun,趙雲,常山龍膽,shu,UR,polearm,極速貫穿・銀龍破陣,長柄,zhaoyun_thrust,zhaoyun_ult_dragon,1520,65,1.42,168,0.3,1.9,0.25,125,125,200,cutout,assets/characters/zhao_yun_cutout.json,,assets/ui/portrait_zhaoyun.webp,0.45,#e0f2fe,#ffffff,#bae6fd,#38bdf8,clash,heavy_slash,horn
 

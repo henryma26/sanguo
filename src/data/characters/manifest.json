@@ -265,5 +265,49 @@
       "ultimateSfx": "thunder",
       "deploySfx": "horn"
     }
+  },
+  {
+    "id": "zhao_yun",
+    "name": "趙雲",
+    "title": "常山龍膽",
+    "faction": "shu",
+    "rarity": "UR",
+    "archetypeId": "polearm",
+    "roleTag": "極速貫穿・銀龍破陣",
+    "styleTag": "長柄",
+    "basicSkillId": "zhaoyun_thrust",
+    "ultimateSkillId": "zhaoyun_ult_dragon",
+    "stats": {
+      "maxHp": 1520,
+      "attack": 65,
+      "attackSpeed": 1.42,
+      "range": 168,
+      "critChance": 0.3,
+      "critMultiplier": 1.9,
+      "armorPen": 0.25,
+      "deployCost": 125,
+      "upgradeCosts": [
+        125,
+        200
+      ]
+    },
+    "visual": {
+      "renderer": "cutout",
+      "atlasPath": "assets/characters/zhao_yun_cutout.json",
+      "portraitPath": "assets/ui/portrait_zhaoyun.webp",
+      "scale": 0.45,
+      "accentColor": "#e0f2fe",
+      "parts": {},
+      "tierWeaponTints": [
+        "#ffffff",
+        "#bae6fd",
+        "#38bdf8"
+      ]
+    },
+    "audio": {
+      "attackSfx": "clash",
+      "ultimateSfx": "heavy_slash",
+      "deploySfx": "horn"
+    }
   }
 ]

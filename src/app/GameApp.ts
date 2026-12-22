@@ -147,6 +147,7 @@ export class GameApp {
   private mountDom(): void {
     this.root.innerHTML = `
       <div class="td-shell">
+        <div class="ambient-backdrop" aria-hidden="true" style="background-image: url('./${this.sim.stage.mapTexturePath}')"></div>
         <div id="pixi-host"></div>
 
         <header class="top-hud">

@@ -13,6 +13,7 @@ export const VfxStyleSchema = z.object({
     'arrow_rain',
     'giant_arrow',
     'storm_spear',
+    'dragon_spear',
     'roar_wave',
     'imperial_swords',
     'shockwave',

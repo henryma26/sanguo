@@ -137,7 +137,7 @@ export class BattleStageView {
   public async init(): Promise<void> {
     await this.app.init({
       resizeTo: this.hostEl,
-      backgroundColor: 0x070a0f,
+      backgroundAlpha: 0,
       antialias: true,
       resolution: Math.min(window.devicePixelRatio || 1, 3),
       autoDensity: true,
@@ -190,6 +190,7 @@ export class BattleStageView {
     const dragonVfxPromise = this.resources.acquireTexture('assets/vfx/guanyu_dragon_vfx.webp');
     const arrowVfxPromise = this.resources.acquireTexture('assets/vfx/huangzhong_arrow_vfx.webp');
     const spearVfxPromise = this.resources.acquireTexture('assets/vfx/machao_spear_vfx.webp');
+    const dragonSpearVfxPromise = this.resources.acquireTexture('assets/vfx/zhaoyun_dragon_spear_vfx.webp');
     const roarVfxPromise = this.resources.acquireTexture('assets/vfx/zhangfei_roar_vfx.webp');
     const swordsVfxPromise = this.resources.acquireTexture('assets/vfx/liubei_swords_vfx.webp');
     this.preloadedKeys.push(
@@ -200,6 +201,7 @@ export class BattleStageView {
       'tex:assets/vfx/guanyu_dragon_vfx.webp',
       'tex:assets/vfx/huangzhong_arrow_vfx.webp',
       'tex:assets/vfx/machao_spear_vfx.webp',
+      'tex:assets/vfx/zhaoyun_dragon_spear_vfx.webp',
       'tex:assets/vfx/zhangfei_roar_vfx.webp',
       'tex:assets/vfx/liubei_swords_vfx.webp'
     );
@@ -211,7 +213,7 @@ export class BattleStageView {
       this.preloadedKeys.push(`cutout:${def.visual.atlasPath}`);
     });
 
-    const [mapTex, p1, p2, p3, enemyAtlas, dragonTex, arrowTex, spearTex, roarTex, swordsTex] = await Promise.all([
+    const [mapTex, p1, p2, p3, enemyAtlas, dragonTex, arrowTex, spearTex, roarTex, swordsTex, dragonSpearTex] = await Promise.all([
       mapPromise,
       ped1Promise,
       ped2Promise,
@@ -222,6 +224,7 @@ export class BattleStageView {
       spearVfxPromise,
       roarVfxPromise,
       swordsVfxPromise,
+      dragonSpearVfxPromise,
       ...heroPreloads,
     ]);
     if (this.disposed) return;
@@ -230,7 +233,7 @@ export class BattleStageView {
     this.enemyAtlas = enemyAtlas;
     this.vfx.setDragonTexture(dragonTex);
     this.vfx.setArrowTexture(arrowTex);
-    this.vfx.setUltimateTextures(spearTex, roarTex, swordsTex);
+    this.vfx.setUltimateTextures(spearTex, roarTex, swordsTex, dragonSpearTex);
 
     const mapSprite = new Sprite(mapTex);
     mapSprite.width = this.sim.stage.worldWidth;

@@ -291,5 +291,54 @@
       "duration": 0.9,
       "particleCount": 44
     }
+  },
+  {
+    "id": "zhaoyun_thrust",
+    "name": "龍膽突刺",
+    "icon": "🐉",
+    "description": "疾刺龍膽亮銀槍，高速連貫突刺並附帶破甲與暴擊穿透。",
+    "delivery": "melee_arc",
+    "damageMultiplier": 1.0,
+    "cooldown": 0,
+    "aoeRadius": 68,
+    "maxTargets": 3,
+    "pierceCount": 0,
+    "slowFactor": 0.12,
+    "slowDuration": 1.0,
+    "armorBreak": 0.22,
+    "sfx": "clash",
+    "vfx": {
+      "type": "slash_arc",
+      "primaryColor": "#bae6fd",
+      "secondaryColor": "#ffffff",
+      "size": 1.18,
+      "duration": 0.22,
+      "particleCount": 14
+    }
+  },
+  {
+    "id": "zhaoyun_ult_dragon",
+    "name": "七進七出・銀龍破陣",
+    "icon": "⚡",
+    "description": "化出銀白龍魂貫穿敵陣，對範圍敵軍造成 330% 爆發傷害、強力破甲、擊退與短暫暈眩。",
+    "delivery": "aoe_strike",
+    "damageMultiplier": 3.3,
+    "bossDamageMultiplier": 1.35,
+    "cooldown": 13.5,
+    "aoeRadius": 160,
+    "maxTargets": 10,
+    "pierceCount": 0,
+    "stunDuration": 1.4,
+    "knockbackForce": 125,
+    "armorBreak": 0.42,
+    "sfx": "heavy_slash",
+    "vfx": {
+      "type": "dragon_spear",
+      "primaryColor": "#e0f2fe",
+      "secondaryColor": "#38bdf8",
+      "size": 1.55,
+      "duration": 0.8,
+      "particleCount": 42
+    }
   }
 ]

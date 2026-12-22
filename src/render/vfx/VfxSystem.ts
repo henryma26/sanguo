@@ -69,6 +69,7 @@ export class VfxSystem {
   private dragonTexture: Texture | null = null;
   private arrowTexture: Texture | null = null;
   private spearTexture: Texture | null = null;
+  private dragonSpearTexture: Texture | null = null;
   private roarTexture: Texture | null = null;
   private swordsTexture: Texture | null = null;
 
@@ -126,10 +127,11 @@ export class VfxSystem {
     this.arrowTexture = tex;
   }
 
-  public setUltimateTextures(spear: Texture, roar: Texture, swords: Texture): void {
+  public setUltimateTextures(spear: Texture, roar: Texture, swords: Texture, dragonSpear?: Texture): void {
     this.spearTexture = spear;
     this.roarTexture = roar;
     this.swordsTexture = swords;
+    if (dragonSpear) this.dragonSpearTexture = dragonSpear;
   }
 
   public spawnSkillVfx(
@@ -166,6 +168,14 @@ export class VfxSystem {
       sprite.position.set(from.x, from.y - 18);
       sprite.rotation = Math.atan2(to.y - from.y, to.x - from.x);
       sprite.scale.set(0.28, 0.28);
+      this.spriteLayer.addChild(sprite);
+    } else if (skill.vfx.type === 'dragon_spear' && this.dragonSpearTexture) {
+      sprite = new Sprite(this.dragonSpearTexture);
+      sprite.anchor.set(0.62, 0.5);
+      sprite.blendMode = 'add';
+      sprite.position.set(from.x, from.y - 18);
+      sprite.rotation = Math.atan2(to.y - from.y, to.x - from.x);
+      sprite.scale.set(0.32, 0.32);
       this.spriteLayer.addChild(sprite);
     } else if (skill.vfx.type === 'roar_wave' && this.roarTexture) {
       sprite = new Sprite(this.roarTexture);
@@ -569,6 +579,23 @@ export class VfxSystem {
           fx.sprite.rotation = ang;
           fx.sprite.scale.set(sc, sc);
           fx.sprite.alpha = t < 0.6 ? 1 : Math.max(0, 1 - (t - 0.6) / 0.4);
+        }
+        break;
+      }
+      case 'dragon_spear': {
+        const rush = 1 - Math.pow(1 - Math.min(1, t * 1.6), 2.8);
+        const cx = fx.from.x + (fx.to.x - fx.from.x) * rush;
+        const cy = fx.from.y + (fx.to.y - fx.from.y) * rush;
+        const ang = Math.atan2(fx.to.y - fx.from.y, fx.to.x - fx.from.x);
+        const r = (42 + rush * 96) * (fx.size * 0.7);
+        g.ellipse(fx.to.x, fx.to.y + 8, r, r * 0.42).stroke({ width: 7.5 * alpha, color: fx.secondaryColor, alpha: alpha * 0.85 });
+        g.ellipse(fx.to.x, fx.to.y + 8, r * 0.68, r * 0.28).stroke({ width: 3.5 * alpha, color: 0xffffff, alpha });
+        if (fx.sprite) {
+          const sc = (0.3 + rush * 0.26) * (fx.size * 0.74);
+          fx.sprite.position.set(cx, cy - 18);
+          fx.sprite.rotation = ang;
+          fx.sprite.scale.set(sc, sc);
+          fx.sprite.alpha = t < 0.62 ? 1 : Math.max(0, 1 - (t - 0.62) / 0.38);
         }
         break;
       }

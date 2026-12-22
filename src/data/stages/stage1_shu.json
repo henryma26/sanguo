@@ -61,7 +61,7 @@
     { "id": "ped_east_low", "name": "淵口點將台", "hint": "東南石台，死守東面彎道", "pos": { "x": 670, "y": 363 } },
     { "id": "ped_gate", "name": "雄關點將台", "hint": "城門前最後防線，死守 10 條據點生命！", "pos": { "x": 711, "y": 126 } }
   ],
-  "allowedHeroIds": ["guan_yu", "huang_zhong", "zhuge_liang", "ma_chao", "zhang_fei", "liu_bei"],
+  "allowedHeroIds": ["guan_yu", "huang_zhong", "zhuge_liang", "ma_chao", "zhang_fei", "liu_bei", "zhao_yun"],
   "waves": [
     {
       "id": 1,
