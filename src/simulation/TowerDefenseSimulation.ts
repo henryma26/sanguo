@@ -423,6 +423,37 @@ export class TowerDefenseSimulation {
   }
 
   private updateEnemies(dt: number): void {
+    // Reset per-tick warlord aura buffs
+    for (const e of this.enemies) {
+      e.auraSpeedBoost = 0;
+      e.auraArmorBoost = 0;
+    }
+    // Apply warlord aura & taoist healer pulses
+    for (const e of this.enemies) {
+      if (!e.alive || e.stunTimer > 0) continue;
+      if (e.def.ability === 'warlord') {
+        for (const ally of this.enemies) {
+          if (!ally.alive || ally.id === e.id) continue;
+          if (Math.hypot(ally.pos.x - e.pos.x, ally.pos.y - e.pos.y) <= 115) {
+            ally.auraSpeedBoost = Math.max(ally.auraSpeedBoost ?? 0, 0.22);
+            ally.auraArmorBoost = Math.max(ally.auraArmorBoost ?? 0, 0.15);
+          }
+        }
+      } else if (e.def.ability === 'healer') {
+        e.abilityTimer = (e.abilityTimer ?? 1.8) - dt;
+        if (e.abilityTimer <= 0) {
+          e.abilityTimer = 2.6;
+          for (const ally of this.enemies) {
+            if (!ally.alive || ally.hp >= ally.maxHp) continue;
+            if (Math.hypot(ally.pos.x - e.pos.x, ally.pos.y - e.pos.y) <= 95) {
+              const heal = Math.round(ally.maxHp * 0.18);
+              ally.hp = Math.min(ally.maxHp, ally.hp + heal);
+            }
+          }
+        }
+      }
+    }
+
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
       if (!e.alive) {
@@ -454,7 +485,7 @@ export class TowerDefenseSimulation {
         continue;
       }
 
-      const effSpeed = e.def.speed * (1 - e.slowFactor);
+      const effSpeed = e.def.speed * (1 + (e.auraSpeedBoost ?? 0)) * (1 - e.slowFactor);
       let moveDist = effSpeed * dt;
       e.walkPhase += dt * (effSpeed / 16);
 
@@ -503,6 +534,9 @@ export class TowerDefenseSimulation {
 
       if (hero.attackCooldown > 0) hero.attackCooldown = Math.max(0, hero.attackCooldown - dt);
       if (hero.ultimateCooldown > 0) hero.ultimateCooldown = Math.max(0, hero.ultimateCooldown - dt);
+      if (hero.atkSpeedDebuffTimer && hero.atkSpeedDebuffTimer > 0) {
+        hero.atkSpeedDebuffTimer = Math.max(0, hero.atkSpeedDebuffTimer - dt);
+      }
 
       const stepRes = CharacterFsm.step(hero.fsm, arch, dt);
       if (stepRes.hitFrameReached && stepRes.skillId) {
@@ -515,7 +549,8 @@ export class TowerDefenseSimulation {
         if (target) {
           hero.facing = target.pos.x >= hero.pos.x ? 1 : -1;
           const speedBoost = 1 + (hero.level - 1) * 0.08;
-          const attackInterval = 1 / (hero.def.stats.attackSpeed * speedBoost);
+          const debuffMult = hero.atkSpeedDebuffTimer && hero.atkSpeedDebuffTimer > 0 ? 0.7 : 1;
+          const attackInterval = 1 / (hero.def.stats.attackSpeed * speedBoost * debuffMult);
           hero.attackCooldown = attackInterval;
           const clipDur = Math.min(arch.clips.attack.duration, attackInterval * 0.92);
           CharacterFsm.transition(hero.fsm, arch, 'attack', {
@@ -759,7 +794,7 @@ export class TowerDefenseSimulation {
     }
 
     const armorPen = hero?.def.stats.armorPen ?? 0;
-    const effArmor = Math.max(0, enemy.armor - enemy.armorBreakAmount - armorPen);
+    const effArmor = Math.max(0, Math.min(0.85, enemy.armor + (enemy.auraArmorBoost ?? 0) - enemy.armorBreakAmount - armorPen));
     const bossMult = enemy.def.isBoss && skill?.bossDamageMultiplier ? skill.bossDamageMultiplier : 1;
     const finalDmg = Math.max(1, Math.round(rawDamage * bossMult * (1 - effArmor)));
 
@@ -785,6 +820,48 @@ export class TowerDefenseSimulation {
         const kd = Math.hypot(kx, ky) || 1;
         enemy.knockVx = (kx / kd) * skill.knockbackForce;
         enemy.knockVy = (ky / kd) * skill.knockbackForce;
+      }
+      if (enemy.def.ability === 'bomber') {
+        this.events.emit('sfx', { id: 'explosion', volume: 0.7 });
+        for (const h of this.heroes.values()) {
+          if (Math.hypot(h.pos.x - enemy.pos.x, h.pos.y - enemy.pos.y) <= 125) {
+            h.atkSpeedDebuffTimer = Math.max(h.atkSpeedDebuffTimer ?? 0, 3.0);
+          }
+        }
+      } else if (enemy.def.ability === 'splitter') {
+        const miniDef = this.registry.enemies.get('yt_infantry');
+        if (miniDef) {
+          const waveScale = 1 + Math.max(0, this.waveIndex) * 0.08;
+          const maxHp = Math.round(miniDef.hp * waveScale * 0.85);
+          for (const off of [-10, 10]) {
+            const minion: EnemyEntity = {
+              id: this.nextEnemyId++,
+              archetypeId: 'yt_infantry',
+              def: miniDef,
+              pos: { x: enemy.pos.x + off, y: enemy.pos.y + off * 0.4 },
+              facing: enemy.facing,
+              waypointIndex: enemy.waypointIndex,
+              distanceTraveled: enemy.distanceTraveled,
+              hp: maxHp,
+              maxHp,
+              armor: miniDef.armor,
+              slowTimer: 0,
+              slowFactor: 0,
+              stunTimer: 0,
+              knockVx: 0,
+              knockVy: 0,
+              armorBreakTimer: 0,
+              armorBreakAmount: 0,
+              hitFlash: 0.14,
+              walkPhase: Math.random() * Math.PI * 2,
+              state: 'idle',
+              deathTimer: 0,
+              alive: true,
+            };
+            this.enemies.push(minion);
+            this.events.emit('enemySpawned', { enemy: minion });
+          }
+        }
       }
       this.gold += enemy.def.reward;
       this.kills++;

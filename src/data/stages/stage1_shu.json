@@ -69,37 +69,43 @@
       "announcement": "敵軍步卒湧入古道！",
       "clearBonus": 50,
       "groups": [
-        { "enemyId": "yt_infantry", "count": 7, "interval": 1.15, "startDelay": 0.4 }
+        { "enemyId": "yt_infantry", "count": 6, "interval": 1.15, "startDelay": 0.4 },
+        { "enemyId": "yt_bomber", "count": 2, "interval": 1.8, "startDelay": 2.4 }
       ]
     },
     {
       "id": 2,
-      "title": "重盾壓境",
-      "announcement": "高護甲盾兵開路，建議配合破甲與雷法！",
-      "clearBonus": 60,
+      "title": "妖法護軍",
+      "announcement": "妖法道士與召屍幡手登場！",
+      "clearBonus": 65,
       "groups": [
-        { "enemyId": "yt_shield", "count": 3, "interval": 2.2, "startDelay": 0.3 },
-        { "enemyId": "yt_infantry", "count": 8, "interval": 0.95, "startDelay": 1.2 }
+        { "enemyId": "yt_shield", "count": 3, "interval": 2.0, "startDelay": 0.3 },
+        { "enemyId": "yt_taoist", "count": 2, "interval": 2.6, "startDelay": 1.1 },
+        { "enemyId": "yt_bannerman", "count": 2, "interval": 2.8, "startDelay": 2.2 },
+        { "enemyId": "yt_infantry", "count": 5, "interval": 1.0, "startDelay": 1.8 }
       ]
     },
     {
       "id": 3,
-      "title": "疾風輕騎",
-      "announcement": "黃巾騎兵高速突襲，小心漏兵！",
-      "clearBonus": 70,
+      "title": "玄甲衝陣",
+      "announcement": "高甲玄甲魔兵與輕騎協同！",
+      "clearBonus": 75,
       "groups": [
-        { "enemyId": "yt_cavalry", "count": 6, "interval": 1.25, "startDelay": 0.4 },
-        { "enemyId": "yt_infantry", "count": 6, "interval": 0.9, "startDelay": 4.0 }
+        { "enemyId": "yt_ironclad", "count": 2, "interval": 2.6, "startDelay": 0.4 },
+        { "enemyId": "yt_cavalry", "count": 5, "interval": 1.25, "startDelay": 1.5 },
+        { "enemyId": "yt_bomber", "count": 3, "interval": 1.6, "startDelay": 3.5 }
       ]
     },
     {
       "id": 4,
-      "title": "力士狂潮",
-      "announcement": "巨斧力士與盾兵協同推進！",
-      "clearBonus": 80,
+      "title": "攻城督軍",
+      "announcement": "妖木攻城車與鐵旗督軍壓境！",
+      "clearBonus": 90,
       "groups": [
-        { "enemyId": "yt_elite", "count": 4, "interval": 2.1, "startDelay": 0.4 },
-        { "enemyId": "yt_shield", "count": 4, "interval": 1.9, "startDelay": 2.5 }
+        { "enemyId": "yt_ram", "count": 1, "interval": 1.0, "startDelay": 0.5 },
+        { "enemyId": "yt_warlord", "count": 1, "interval": 1.0, "startDelay": 1.4 },
+        { "enemyId": "yt_taoist", "count": 2, "interval": 2.4, "startDelay": 2.2 },
+        { "enemyId": "yt_elite", "count": 3, "interval": 2.0, "startDelay": 3.2 }
       ]
     },
     {
@@ -108,30 +114,35 @@
       "announcement": "首領【張寶】親率妖兵殺到！",
       "clearBonus": 100,
       "groups": [
-        { "enemyId": "yt_shield", "count": 4, "interval": 1.6, "startDelay": 0.3 },
-        { "enemyId": "boss_zhangbao", "count": 1, "interval": 1.0, "startDelay": 3.5 },
-        { "enemyId": "yt_infantry", "count": 8, "interval": 0.85, "startDelay": 4.5 }
+        { "enemyId": "yt_shield", "count": 3, "interval": 1.6, "startDelay": 0.3 },
+        { "enemyId": "boss_zhangbao", "count": 1, "interval": 1.0, "startDelay": 3.0 },
+        { "enemyId": "yt_bannerman", "count": 2, "interval": 2.4, "startDelay": 4.0 },
+        { "enemyId": "yt_taoist", "count": 2, "interval": 2.8, "startDelay": 5.0 }
       ]
     },
     {
       "id": 6,
       "title": "鐵騎連營",
-      "announcement": "大批輕騎與力士交替衝鋒！",
-      "clearBonus": 110,
+      "announcement": "大批輕騎與玄甲魔兵交替衝鋒！",
+      "clearBonus": 115,
       "groups": [
-        { "enemyId": "yt_cavalry", "count": 10, "interval": 0.95, "startDelay": 0.3 },
-        { "enemyId": "yt_elite", "count": 5, "interval": 1.8, "startDelay": 4.2 }
+        { "enemyId": "yt_cavalry", "count": 8, "interval": 0.95, "startDelay": 0.3 },
+        { "enemyId": "yt_ironclad", "count": 3, "interval": 2.2, "startDelay": 2.2 },
+        { "enemyId": "yt_warlord", "count": 2, "interval": 3.0, "startDelay": 3.8 },
+        { "enemyId": "yt_bomber", "count": 4, "interval": 1.2, "startDelay": 5.0 }
       ]
     },
     {
       "id": 7,
       "title": "黃天蔽日",
       "announcement": "主力精銳傾巢而出，準備施放無雙技！",
-      "clearBonus": 130,
+      "clearBonus": 135,
       "groups": [
-        { "enemyId": "yt_shield", "count": 6, "interval": 1.4, "startDelay": 0.3 },
-        { "enemyId": "yt_elite", "count": 6, "interval": 1.6, "startDelay": 2.2 },
-        { "enemyId": "yt_cavalry", "count": 8, "interval": 0.9, "startDelay": 6.0 }
+        { "enemyId": "yt_ram", "count": 2, "interval": 4.2, "startDelay": 0.4 },
+        { "enemyId": "yt_ironclad", "count": 4, "interval": 1.8, "startDelay": 1.2 },
+        { "enemyId": "yt_bannerman", "count": 3, "interval": 2.2, "startDelay": 2.5 },
+        { "enemyId": "yt_taoist", "count": 2, "interval": 2.6, "startDelay": 3.8 },
+        { "enemyId": "yt_cavalry", "count": 7, "interval": 0.9, "startDelay": 5.5 }
       ]
     },
     {
@@ -140,10 +151,12 @@
       "announcement": "最終首領【天公將軍・張角】御駕親征！",
       "clearBonus": 200,
       "groups": [
-        { "enemyId": "yt_elite", "count": 5, "interval": 1.5, "startDelay": 0.3 },
+        { "enemyId": "yt_warlord", "count": 2, "interval": 3.2, "startDelay": 0.3 },
+        { "enemyId": "yt_ram", "count": 1, "interval": 1.0, "startDelay": 1.5 },
         { "enemyId": "boss_zhangjiao", "count": 1, "interval": 1.0, "startDelay": 3.0 },
-        { "enemyId": "yt_cavalry", "count": 8, "interval": 0.95, "startDelay": 5.5 },
-        { "enemyId": "yt_shield", "count": 5, "interval": 1.5, "startDelay": 7.0 }
+        { "enemyId": "yt_taoist", "count": 2, "interval": 2.8, "startDelay": 4.5 },
+        { "enemyId": "yt_ironclad", "count": 3, "interval": 2.0, "startDelay": 6.0 },
+        { "enemyId": "yt_bomber", "count": 4, "interval": 1.2, "startDelay": 7.5 }
       ]
     }
   ]

@@ -5,12 +5,12 @@
   "origin": { "x": 0, "y": 0 },
   "bones": [
     { "id": "root", "parent": null, "x": 0, "y": 0, "rotation": 0, "scaleX": 1, "scaleY": 1, "zIndex": 0 },
-    { "id": "legs", "parent": "root", "x": 0, "y": 0, "rotation": 0, "scaleX": 1, "scaleY": 1, "zIndex": 10, "slot": "legs", "pivotX": 0.5, "pivotY": 0.95 },
-    { "id": "waist", "parent": "root", "x": 0, "y": -56, "rotation": 0, "scaleX": 1, "scaleY": 1, "zIndex": 20 },
-    { "id": "cape", "parent": "waist", "x": -8, "y": -56, "rotation": 3, "scaleX": 1, "scaleY": 1, "zIndex": 5, "drawLayer": "back", "slot": "cape", "pivotX": 0.64, "pivotY": 0.14 },
-    { "id": "back_arm", "parent": "waist", "x": 18, "y": -44, "rotation": 10, "scaleX": 1, "scaleY": 1, "zIndex": 15, "slot": "back_arm", "pivotX": 0.28, "pivotY": 0.22 },
-    { "id": "torso", "parent": "waist", "x": 0, "y": 4, "rotation": 0, "scaleX": 1, "scaleY": 1, "zIndex": 25, "slot": "torso", "pivotX": 0.5, "pivotY": 0.86 },
-    { "id": "head", "parent": "torso", "x": 0, "y": -64, "rotation": 0, "scaleX": 0.88, "scaleY": 0.88, "zIndex": 35, "slot": "head", "pivotX": 0.52, "pivotY": 0.72 },
+    { "id": "legs", "parent": "root", "x": 0, "y": 0, "rotation": 0, "scaleX": 1.04, "scaleY": 1.12, "zIndex": 10, "slot": "legs", "pivotX": 0.5, "pivotY": 0.95 },
+    { "id": "waist", "parent": "root", "x": 0, "y": -62, "rotation": 0, "scaleX": 1, "scaleY": 1, "zIndex": 20 },
+    { "id": "cape", "parent": "waist", "x": -8, "y": -58, "rotation": 3, "scaleX": 1.04, "scaleY": 1.08, "zIndex": 5, "drawLayer": "back", "slot": "cape", "pivotX": 0.64, "pivotY": 0.14 },
+    { "id": "back_arm", "parent": "waist", "x": 18, "y": -46, "rotation": 10, "scaleX": 1, "scaleY": 1, "zIndex": 15, "slot": "back_arm", "pivotX": 0.28, "pivotY": 0.22 },
+    { "id": "torso", "parent": "waist", "x": 0, "y": 4, "rotation": 0, "scaleX": 1.04, "scaleY": 1.1, "zIndex": 25, "slot": "torso", "pivotX": 0.5, "pivotY": 0.86 },
+    { "id": "head", "parent": "torso", "x": 0, "y": -66, "rotation": 0, "scaleX": 0.75, "scaleY": 0.75, "zIndex": 35, "slot": "head", "pivotX": 0.52, "pivotY": 0.74 },
     { "id": "front_arm", "parent": "torso", "x": -20, "y": -44, "rotation": 8, "scaleX": 1, "scaleY": 1, "zIndex": 45, "slot": "front_arm", "pivotX": 0.28, "pivotY": 0.22 },
     { "id": "weapon", "parent": "front_arm", "x": 40, "y": 14, "rotation": -14, "scaleX": 1, "scaleY": 1, "zIndex": 50, "slot": "weapon", "pivotX": 0.26, "pivotY": 0.78 }
   ],

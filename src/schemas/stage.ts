@@ -27,7 +27,8 @@ export const EnemyArchetypeSchema = z.object({
   primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   secondaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-  weapon: z.enum(['spear', 'shield', 'bow', 'cavalry', 'greataxe', 'staff']),
+  weapon: z.enum(['spear', 'shield', 'bow', 'cavalry', 'greataxe', 'staff', 'bomb', 'mace', 'ram', 'banner', 'halberd']),
+  ability: z.enum(['healer', 'bomber', 'ironclad', 'ram', 'splitter', 'warlord']).optional(),
 });
 export type EnemyArchetypeDef = z.infer<typeof EnemyArchetypeSchema>;
 

@@ -27,6 +27,7 @@ export interface HeroEntity {
   comboCount: number;
   attackCooldown: number;
   ultimateCooldown: number;
+  atkSpeedDebuffTimer?: number;
   upgradeFlash: number;
   hitFlash: number;
   fsm: CharacterFsmState;
@@ -50,6 +51,9 @@ export interface EnemyEntity {
   knockVy: number;
   armorBreakTimer: number;
   armorBreakAmount: number;
+  abilityTimer?: number;
+  auraSpeedBoost?: number;
+  auraArmorBoost?: number;
   hitFlash: number;
   walkPhase: number;
   state: AnimationState;
