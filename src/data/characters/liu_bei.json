@@ -1,0 +1,44 @@
+{
+  "id": "liu_bei",
+  "name": "劉備",
+  "title": "昭烈帝",
+  "faction": "shu",
+  "rarity": "UR",
+  "archetypeId": "polearm",
+  "roleTag": "仁德天劍・廣域控場",
+  "styleTag": "長柄",
+  "basicSkillId": "liubei_slash",
+  "ultimateSkillId": "liubei_ult_swords",
+  "stats": {
+    "maxHp": 1500,
+    "attack": 58,
+    "attackSpeed": 1.15,
+    "range": 175,
+    "critChance": 0.2,
+    "critMultiplier": 1.75,
+    "armorPen": 0.18,
+    "deployCost": 130,
+    "upgradeCosts": [
+      130,
+      215
+    ]
+  },
+  "visual": {
+    "renderer": "cutout",
+    "atlasPath": "assets/characters/liu_bei_cutout.json",
+    "portraitPath": "assets/ui/portrait_liubei.webp",
+    "scale": 0.45,
+    "accentColor": "#eab308",
+    "parts": {},
+    "tierWeaponTints": [
+      "#ffffff",
+      "#fde047",
+      "#6ee7b7"
+    ]
+  },
+  "audio": {
+    "attackSfx": "clash",
+    "ultimateSfx": "thunder",
+    "deploySfx": "horn"
+  }
+}

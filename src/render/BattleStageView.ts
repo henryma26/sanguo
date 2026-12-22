@@ -179,13 +179,19 @@ export class BattleStageView {
     const enemyAtlasPromise = this.resources.acquireCutoutAtlas('assets/enemies/yellow_turban_enemies.json');
     const dragonVfxPromise = this.resources.acquireTexture('assets/vfx/guanyu_dragon_vfx.webp');
     const arrowVfxPromise = this.resources.acquireTexture('assets/vfx/huangzhong_arrow_vfx.webp');
+    const spearVfxPromise = this.resources.acquireTexture('assets/vfx/machao_spear_vfx.webp');
+    const roarVfxPromise = this.resources.acquireTexture('assets/vfx/zhangfei_roar_vfx.webp');
+    const swordsVfxPromise = this.resources.acquireTexture('assets/vfx/liubei_swords_vfx.webp');
     this.preloadedKeys.push(
       'tex:assets/ui/pedestal_lv1.webp',
       'tex:assets/ui/pedestal_lv2.webp',
       'tex:assets/ui/pedestal_lv3.webp',
       'cutout:assets/enemies/yellow_turban_enemies.json',
       'tex:assets/vfx/guanyu_dragon_vfx.webp',
-      'tex:assets/vfx/huangzhong_arrow_vfx.webp'
+      'tex:assets/vfx/huangzhong_arrow_vfx.webp',
+      'tex:assets/vfx/machao_spear_vfx.webp',
+      'tex:assets/vfx/zhangfei_roar_vfx.webp',
+      'tex:assets/vfx/liubei_swords_vfx.webp'
     );
 
     const heroPreloads = this.sim.stage.allowedHeroIds.map(async (cid) => {
@@ -195,7 +201,7 @@ export class BattleStageView {
       this.preloadedKeys.push(`cutout:${def.visual.atlasPath}`);
     });
 
-    const [mapTex, p1, p2, p3, enemyAtlas, dragonTex, arrowTex] = await Promise.all([
+    const [mapTex, p1, p2, p3, enemyAtlas, dragonTex, arrowTex, spearTex, roarTex, swordsTex] = await Promise.all([
       mapPromise,
       ped1Promise,
       ped2Promise,
@@ -203,6 +209,9 @@ export class BattleStageView {
       enemyAtlasPromise,
       dragonVfxPromise,
       arrowVfxPromise,
+      spearVfxPromise,
+      roarVfxPromise,
+      swordsVfxPromise,
       ...heroPreloads,
     ]);
     if (this.disposed) return;
@@ -211,6 +220,7 @@ export class BattleStageView {
     this.enemyAtlas = enemyAtlas;
     this.vfx.setDragonTexture(dragonTex);
     this.vfx.setArrowTexture(arrowTex);
+    this.vfx.setUltimateTextures(spearTex, roarTex, swordsTex);
 
     const mapSprite = new Sprite(mapTex);
     mapSprite.width = this.sim.stage.worldWidth;
@@ -890,37 +900,37 @@ export class BattleStageView {
         const outerColor = selected ? 0x7dd3fc : 0x0ea5e9;
         const innerColor = selected ? 0xe0f2fe : 0x38bdf8;
 
-        // Soft outer cyan fluorescent bloom
-        g.ellipse(ped.pos.x, ped.pos.y, 30 + pulse * 2.5, 15.5 + pulse * 1.4).fill({
+        // Soft outer cyan fluorescent bloom (fitted snugly inside watchtower battlements)
+        g.ellipse(ped.pos.x, ped.pos.y, 24 + pulse * 1.8, 12.2 + pulse * 0.9).fill({
           color: 0x0ea5e9,
-          alpha: selected || hovered ? 0.26 : 0.1 + pulse * 0.08,
+          alpha: selected || hovered ? 0.28 : 0.12 + pulse * 0.08,
         });
         // Bright neon blue ring
-        g.ellipse(ped.pos.x, ped.pos.y, 24.5, 12.6)
-          .fill({ color: 0x38bdf8, alpha: selected || hovered ? 0.22 : 0.09 + pulse * 0.06 })
+        g.ellipse(ped.pos.x, ped.pos.y, 21, 10.6)
+          .fill({ color: 0x38bdf8, alpha: selected || hovered ? 0.24 : 0.1 + pulse * 0.06 })
           .stroke({
-            width: selected ? 2.6 : hovered ? 2.2 : 1.7,
+            width: selected ? 2.4 : hovered ? 2.0 : 1.6,
             color: outerColor,
             alpha: glowAlpha,
           });
         // Crisp fluorescent inner core ring
-        g.ellipse(ped.pos.x, ped.pos.y, 16 + pulse * 1.4, 8.2 + pulse * 0.7).stroke({
-          width: 1.25,
+        g.ellipse(ped.pos.x, ped.pos.y, 13.5 + pulse * 1.1, 6.8 + pulse * 0.55).stroke({
+          width: 1.2,
           color: innerColor,
           alpha: glowAlpha * 0.92,
         });
-        g.ellipse(ped.pos.x, ped.pos.y, 7.5, 3.8).fill({
+        g.ellipse(ped.pos.x, ped.pos.y, 6, 3).fill({
           color: 0xe0f2fe,
-          alpha: 0.28 + pulse * 0.26,
+          alpha: 0.3 + pulse * 0.28,
         });
         // 4 subtle cyan fluorescent cardinal ticks
         for (let k = 0; k < 4; k++) {
           const a = (k * Math.PI) / 2;
-          const x1 = ped.pos.x + Math.cos(a) * 16.5;
-          const y1 = ped.pos.y + Math.sin(a) * 8.6;
-          const x2 = ped.pos.x + Math.cos(a) * 24.5;
-          const y2 = ped.pos.y + Math.sin(a) * 12.6;
-          g.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 1.25, color: innerColor, alpha: glowAlpha * 0.85 });
+          const x1 = ped.pos.x + Math.cos(a) * 14;
+          const y1 = ped.pos.y + Math.sin(a) * 7.1;
+          const x2 = ped.pos.x + Math.cos(a) * 21;
+          const y2 = ped.pos.y + Math.sin(a) * 10.6;
+          g.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 1.2, color: innerColor, alpha: glowAlpha * 0.85 });
         }
       }
     }

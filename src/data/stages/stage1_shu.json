@@ -52,16 +52,16 @@
     { "x": 868, "y": 162 }
   ],
   "pedestals": [
-    { "id": "ped_mid_left", "name": "中峽點將台", "hint": "扼守西橋落口與南谷大迴彎，兼顧前後雙段石橋（首發黃金位！）", "pos": { "x": 356, "y": 344 } },
-    { "id": "ped_west_top", "name": "西堡點將台", "hint": "俯瞰西橋入口與中段石橋，火力覆蓋極廣", "pos": { "x": 356, "y": 206 } },
-    { "id": "ped_west_low", "name": "南橋點將台", "hint": "鎮守西面石橋南側咽喉", "pos": { "x": 186, "y": 368 } },
-    { "id": "ped_south", "name": "南崖點將台", "hint": "西南崖底高台，攔截南谷長道敵軍", "pos": { "x": 374, "y": 506 } },
-    { "id": "ped_north", "name": "北嶺點將台", "hint": "最高點石堡，封鎖整段北嶺拱橋", "pos": { "x": 530, "y": 88 } },
-    { "id": "ped_center_east", "name": "東環點將台", "hint": "位於中東迴旋中心，雙向夾擊拱橋上下兩段！", "pos": { "x": 604, "y": 244 } },
-    { "id": "ped_east_low", "name": "淵口點將台", "hint": "東南石台，死守東面彎道", "pos": { "x": 668, "y": 370 } },
-    { "id": "ped_gate", "name": "雄關點將台", "hint": "城門前最後防線，死守 10 條據點生命！", "pos": { "x": 716, "y": 132 } }
+    { "id": "ped_mid_left", "name": "中峽點將台", "hint": "扼守西橋落口與南谷大迴彎，兼顧前後雙段石橋（首發黃金位！）", "pos": { "x": 353, "y": 328 } },
+    { "id": "ped_west_top", "name": "西堡點將台", "hint": "俯瞰西橋入口與中段石橋，火力覆蓋極廣", "pos": { "x": 354, "y": 191 } },
+    { "id": "ped_west_low", "name": "南橋點將台", "hint": "鎮守西面石橋南側咽喉", "pos": { "x": 186, "y": 362 } },
+    { "id": "ped_south", "name": "南崖點將台", "hint": "西南崖底高台，攔截南谷長道敵軍", "pos": { "x": 370, "y": 500 } },
+    { "id": "ped_north", "name": "北嶺點將台", "hint": "最高點石堡，封鎖整段北嶺拱橋", "pos": { "x": 529, "y": 83 } },
+    { "id": "ped_center_east", "name": "東環點將台", "hint": "位於中東迴旋中心，雙向夾擊拱橋上下兩段！", "pos": { "x": 603, "y": 229 } },
+    { "id": "ped_east_low", "name": "淵口點將台", "hint": "東南石台，死守東面彎道", "pos": { "x": 670, "y": 363 } },
+    { "id": "ped_gate", "name": "雄關點將台", "hint": "城門前最後防線，死守 10 條據點生命！", "pos": { "x": 711, "y": 126 } }
   ],
-  "allowedHeroIds": ["guan_yu", "huang_zhong", "zhuge_liang"],
+  "allowedHeroIds": ["guan_yu", "huang_zhong", "zhuge_liang", "ma_chao", "zhang_fei", "liu_bei"],
   "waves": [
     {
       "id": 1,

@@ -1,0 +1,44 @@
+{
+  "id": "ma_chao",
+  "name": "馬超",
+  "title": "錦馬超",
+  "faction": "shu",
+  "rarity": "SSR",
+  "archetypeId": "polearm",
+  "roleTag": "疾風連刺・群體擊退",
+  "styleTag": "長柄",
+  "basicSkillId": "machao_thrust",
+  "ultimateSkillId": "machao_ult_storm",
+  "stats": {
+    "maxHp": 1450,
+    "attack": 62,
+    "attackSpeed": 1.35,
+    "range": 160,
+    "critChance": 0.26,
+    "critMultiplier": 1.85,
+    "armorPen": 0.2,
+    "deployCost": 115,
+    "upgradeCosts": [
+      120,
+      195
+    ]
+  },
+  "visual": {
+    "renderer": "cutout",
+    "atlasPath": "assets/characters/ma_chao_cutout.json",
+    "portraitPath": "assets/ui/portrait_machao.webp",
+    "scale": 0.45,
+    "accentColor": "#38bdf8",
+    "parts": {},
+    "tierWeaponTints": [
+      "#ffffff",
+      "#7dd3fc",
+      "#e0f2fe"
+    ]
+  },
+  "audio": {
+    "attackSfx": "clash",
+    "ultimateSfx": "heavy_slash",
+    "deploySfx": "horn"
+  }
+}

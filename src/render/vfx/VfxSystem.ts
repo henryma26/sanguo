@@ -68,6 +68,9 @@ export class VfxSystem {
   private readonly textLayer = new Container();
   private dragonTexture: Texture | null = null;
   private arrowTexture: Texture | null = null;
+  private spearTexture: Texture | null = null;
+  private roarTexture: Texture | null = null;
+  private swordsTexture: Texture | null = null;
 
   private readonly effects: EffectInstance[] = [];
   private readonly particles: Particle[] = [];
@@ -123,6 +126,12 @@ export class VfxSystem {
     this.arrowTexture = tex;
   }
 
+  public setUltimateTextures(spear: Texture, roar: Texture, swords: Texture): void {
+    this.spearTexture = spear;
+    this.roarTexture = roar;
+    this.swordsTexture = swords;
+  }
+
   public spawnSkillVfx(
     skill: SkillDef,
     from: Vec2,
@@ -148,6 +157,28 @@ export class VfxSystem {
       sprite.blendMode = 'add';
       sprite.position.set(from.x, from.y - 16);
       sprite.rotation = Math.atan2(to.y - from.y, to.x - from.x);
+      sprite.scale.set(0.24, 0.2);
+      this.spriteLayer.addChild(sprite);
+    } else if (skill.vfx.type === 'storm_spear' && this.spearTexture) {
+      sprite = new Sprite(this.spearTexture);
+      sprite.anchor.set(0.5, 0.5);
+      sprite.blendMode = 'add';
+      sprite.position.set(from.x, from.y - 18);
+      sprite.rotation = Math.atan2(to.y - from.y, to.x - from.x);
+      sprite.scale.set(0.28, 0.28);
+      this.spriteLayer.addChild(sprite);
+    } else if (skill.vfx.type === 'roar_wave' && this.roarTexture) {
+      sprite = new Sprite(this.roarTexture);
+      sprite.anchor.set(0.5, 0.5);
+      sprite.blendMode = 'add';
+      sprite.position.set(to.x, to.y - 18);
+      sprite.scale.set(0.2, 0.2);
+      this.spriteLayer.addChild(sprite);
+    } else if (skill.vfx.type === 'imperial_swords' && this.swordsTexture) {
+      sprite = new Sprite(this.swordsTexture);
+      sprite.anchor.set(0.5, 0.86);
+      sprite.blendMode = 'add';
+      sprite.position.set(to.x, to.y + 8);
       sprite.scale.set(0.32, 0.32);
       this.spriteLayer.addChild(sprite);
     }
@@ -521,6 +552,60 @@ export class VfxSystem {
           fx.sprite.rotation = travelAng;
           fx.sprite.scale.set(scX, scY * (1 - Math.max(0, t - 0.35) * 0.5));
           fx.sprite.alpha = t < 0.55 ? 1 : Math.max(0, 1 - (t - 0.55) / 0.45);
+        }
+        break;
+      }
+      case 'storm_spear': {
+        const rush = 1 - Math.pow(1 - Math.min(1, t * 1.45), 2.6);
+        const cx = fx.from.x + (fx.to.x - fx.from.x) * rush;
+        const cy = fx.from.y + (fx.to.y - fx.from.y) * rush;
+        const ang = Math.atan2(fx.to.y - fx.from.y, fx.to.x - fx.from.x);
+        const r = (36 + rush * 86) * (fx.size * 0.68);
+        g.ellipse(fx.to.x, fx.to.y + 8, r, r * 0.44).stroke({ width: 7 * alpha, color: fx.primaryColor, alpha: alpha * 0.86 });
+        g.ellipse(fx.to.x, fx.to.y + 8, r * 0.72, r * 0.32).stroke({ width: 3 * alpha, color: 0xffffff, alpha });
+        if (fx.sprite) {
+          const sc = (0.28 + rush * 0.22) * (fx.size * 0.72);
+          fx.sprite.position.set(cx, cy - 16);
+          fx.sprite.rotation = ang;
+          fx.sprite.scale.set(sc, sc);
+          fx.sprite.alpha = t < 0.6 ? 1 : Math.max(0, 1 - (t - 0.6) / 0.4);
+        }
+        break;
+      }
+      case 'roar_wave': {
+        const ringR = (28 + t * 135) * (fx.size * 0.72);
+        g.ellipse(fx.to.x, fx.to.y + 10, ringR, ringR * 0.46)
+          .fill({ color: fx.primaryColor, alpha: alpha * 0.2 })
+          .stroke({ width: 10 * alpha, color: fx.primaryColor, alpha: alpha * 0.92 });
+        g.ellipse(fx.to.x, fx.to.y + 10, ringR * 0.74, ringR * 0.34).stroke({
+          width: 4.5 * alpha,
+          color: fx.secondaryColor,
+          alpha,
+        });
+        if (fx.sprite) {
+          const sc = (0.18 + Math.min(1, t * 2.2) * 0.24) * (fx.size * 0.72);
+          fx.sprite.position.set(fx.to.x, fx.to.y - 22 - t * 14);
+          fx.sprite.scale.set(sc, sc);
+          fx.sprite.alpha = Math.min(1, t * 6) * (t < 0.58 ? 1 : Math.max(0, 1 - (t - 0.58) / 0.42));
+        }
+        break;
+      }
+      case 'imperial_swords': {
+        const rad = (48 + t * 110) * (fx.size * 0.68);
+        g.ellipse(fx.to.x, fx.to.y + 10, rad, rad * 0.42)
+          .fill({ color: fx.primaryColor, alpha: alpha * 0.16 })
+          .stroke({ width: 6 * alpha, color: fx.primaryColor, alpha: alpha * 0.88 });
+        g.ellipse(fx.to.x, fx.to.y + 10, rad * 0.68, rad * 0.28).stroke({
+          width: 3 * alpha,
+          color: fx.secondaryColor,
+          alpha: alpha * 0.92,
+        });
+        if (fx.sprite) {
+          const drop = Math.max(0, 1 - t * 3.0) * 65;
+          const sc = 0.34 * (fx.size * 0.72);
+          fx.sprite.position.set(fx.to.x, fx.to.y + 10 - drop);
+          fx.sprite.scale.set(sc, sc);
+          fx.sprite.alpha = Math.min(1, t * 6) * (t < 0.65 ? 1 : Math.max(0, 1 - (t - 0.65) / 0.35));
         }
         break;
       }

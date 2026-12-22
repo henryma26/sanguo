@@ -1,0 +1,44 @@
+{
+  "id": "zhang_fei",
+  "name": "張飛",
+  "title": "萬人敵",
+  "faction": "shu",
+  "rarity": "SSR",
+  "archetypeId": "polearm",
+  "roleTag": "狂暴橫掃・怒吼暈眩",
+  "styleTag": "長柄",
+  "basicSkillId": "zhangfei_sweep",
+  "ultimateSkillId": "zhangfei_ult_roar",
+  "stats": {
+    "maxHp": 1750,
+    "attack": 70,
+    "attackSpeed": 1,
+    "range": 152,
+    "critChance": 0.24,
+    "critMultiplier": 1.9,
+    "armorPen": 0.22,
+    "deployCost": 120,
+    "upgradeCosts": [
+      125,
+      205
+    ]
+  },
+  "visual": {
+    "renderer": "cutout",
+    "atlasPath": "assets/characters/zhang_fei_cutout.json",
+    "portraitPath": "assets/ui/portrait_zhangfei.webp",
+    "scale": 0.46,
+    "accentColor": "#ef4444",
+    "parts": {},
+    "tierWeaponTints": [
+      "#ffffff",
+      "#fca5a5",
+      "#f97316"
+    ]
+  },
+  "audio": {
+    "attackSfx": "heavy_slash",
+    "ultimateSfx": "explosion",
+    "deploySfx": "horn"
+  }
+}

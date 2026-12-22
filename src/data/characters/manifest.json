@@ -133,5 +133,137 @@
       "ultimateSfx": "thunder",
       "deploySfx": "horn"
     }
+  },
+  {
+    "id": "ma_chao",
+    "name": "馬超",
+    "title": "錦馬超",
+    "faction": "shu",
+    "rarity": "SSR",
+    "archetypeId": "polearm",
+    "roleTag": "疾風連刺・群體擊退",
+    "styleTag": "長柄",
+    "basicSkillId": "machao_thrust",
+    "ultimateSkillId": "machao_ult_storm",
+    "stats": {
+      "maxHp": 1450,
+      "attack": 62,
+      "attackSpeed": 1.35,
+      "range": 160,
+      "critChance": 0.26,
+      "critMultiplier": 1.85,
+      "armorPen": 0.2,
+      "deployCost": 115,
+      "upgradeCosts": [
+        120,
+        195
+      ]
+    },
+    "visual": {
+      "renderer": "cutout",
+      "atlasPath": "assets/characters/ma_chao_cutout.json",
+      "portraitPath": "assets/ui/portrait_machao.webp",
+      "scale": 0.45,
+      "accentColor": "#38bdf8",
+      "parts": {},
+      "tierWeaponTints": [
+        "#ffffff",
+        "#7dd3fc",
+        "#e0f2fe"
+      ]
+    },
+    "audio": {
+      "attackSfx": "clash",
+      "ultimateSfx": "heavy_slash",
+      "deploySfx": "horn"
+    }
+  },
+  {
+    "id": "zhang_fei",
+    "name": "張飛",
+    "title": "萬人敵",
+    "faction": "shu",
+    "rarity": "SSR",
+    "archetypeId": "polearm",
+    "roleTag": "狂暴橫掃・怒吼暈眩",
+    "styleTag": "長柄",
+    "basicSkillId": "zhangfei_sweep",
+    "ultimateSkillId": "zhangfei_ult_roar",
+    "stats": {
+      "maxHp": 1750,
+      "attack": 70,
+      "attackSpeed": 1,
+      "range": 152,
+      "critChance": 0.24,
+      "critMultiplier": 1.9,
+      "armorPen": 0.22,
+      "deployCost": 120,
+      "upgradeCosts": [
+        125,
+        205
+      ]
+    },
+    "visual": {
+      "renderer": "cutout",
+      "atlasPath": "assets/characters/zhang_fei_cutout.json",
+      "portraitPath": "assets/ui/portrait_zhangfei.webp",
+      "scale": 0.46,
+      "accentColor": "#ef4444",
+      "parts": {},
+      "tierWeaponTints": [
+        "#ffffff",
+        "#fca5a5",
+        "#f97316"
+      ]
+    },
+    "audio": {
+      "attackSfx": "heavy_slash",
+      "ultimateSfx": "explosion",
+      "deploySfx": "horn"
+    }
+  },
+  {
+    "id": "liu_bei",
+    "name": "劉備",
+    "title": "昭烈帝",
+    "faction": "shu",
+    "rarity": "UR",
+    "archetypeId": "polearm",
+    "roleTag": "仁德天劍・廣域控場",
+    "styleTag": "長柄",
+    "basicSkillId": "liubei_slash",
+    "ultimateSkillId": "liubei_ult_swords",
+    "stats": {
+      "maxHp": 1500,
+      "attack": 58,
+      "attackSpeed": 1.15,
+      "range": 175,
+      "critChance": 0.2,
+      "critMultiplier": 1.75,
+      "armorPen": 0.18,
+      "deployCost": 130,
+      "upgradeCosts": [
+        130,
+        215
+      ]
+    },
+    "visual": {
+      "renderer": "cutout",
+      "atlasPath": "assets/characters/liu_bei_cutout.json",
+      "portraitPath": "assets/ui/portrait_liubei.webp",
+      "scale": 0.45,
+      "accentColor": "#eab308",
+      "parts": {},
+      "tierWeaponTints": [
+        "#ffffff",
+        "#fde047",
+        "#6ee7b7"
+      ]
+    },
+    "audio": {
+      "attackSfx": "clash",
+      "ultimateSfx": "thunder",
+      "deploySfx": "horn"
+    }
   }
 ]
