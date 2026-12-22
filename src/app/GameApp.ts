@@ -107,8 +107,8 @@ export class GameApp {
   private triggerUltimateCutin(
     characterId: string,
     heroName: string,
-    heroTitle: string,
-    rarity: string,
+    _heroTitle: string,
+    _rarity: string,
     skillName: string,
     accent: string,
     portraitPath?: string
@@ -126,10 +126,7 @@ export class GameApp {
     this.cutinEl.innerHTML = `
       <div class="cutin-band">
         ${imgSrc ? `<img class="cutin-art" src="${imgSrc}" alt="${heroName}" />` : ''}
-        <div class="cutin-copy">
-          <div class="cutin-meta"><span class="rarity-badge rarity-${rarity.toLowerCase()}">${rarity}</span> ${heroName}・${heroTitle}</div>
-          <div class="cutin-skill">${skillName}！</div>
-        </div>
+        <div class="cutin-skill">${skillName}</div>
       </div>
     `;
     this.cutinEl.classList.remove('hidden', 'fade-out', 'active');

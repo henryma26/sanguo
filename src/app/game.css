@@ -687,65 +687,51 @@ body,
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding-bottom: 86px;
+  padding-bottom: 62px;
   overflow: hidden;
 }
 
 .cutin-band {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  padding: 8px 18px 8px 10px;
-  border-radius: 13px;
-  background: linear-gradient(180deg, rgba(20, 24, 33, 0.96), rgba(10, 13, 19, 0.97));
-  border: 1.5px solid var(--cutin-accent, var(--bronze-bright));
+  gap: 8px;
+  padding: 4px 12px 4px 5px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(18, 22, 30, 0.9), rgba(9, 12, 18, 0.93));
+  border: 1px solid var(--cutin-accent, var(--bronze-bright));
   box-shadow:
-    0 0 22px color-mix(in srgb, var(--cutin-accent, var(--bronze-bright)) 55%, transparent),
-    0 12px 28px rgba(0, 0, 0, 0.62);
+    0 0 14px color-mix(in srgb, var(--cutin-accent, var(--bronze-bright)) 42%, transparent),
+    0 6px 16px rgba(0, 0, 0, 0.52);
 }
 
 .ult-cutin.active .cutin-band {
-  animation: cutinSlideIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: cutinSlideIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .ult-cutin.fade-out .cutin-band {
   opacity: 0;
-  transform: translateY(14px) scale(0.94);
-  transition: opacity 0.24s ease, transform 0.24s ease;
+  transform: translateY(10px) scale(0.95);
+  transition: opacity 0.22s ease, transform 0.22s ease;
 }
 
 .cutin-art {
-  width: 46px;
-  height: 46px;
-  border-radius: 9px;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
   object-fit: cover;
-  border: 1.5px solid var(--cutin-accent, var(--bronze-bright));
-  box-shadow: 0 0 12px color-mix(in srgb, var(--cutin-accent, var(--bronze-bright)) 60%, transparent);
-}
-
-.cutin-copy {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  text-align: left;
-}
-
-.cutin-meta {
-  font-family: var(--serif);
-  font-size: 11.5px;
-  font-weight: 900;
-  color: #f3e4c3;
-  letter-spacing: 0.06em;
+  border: 1px solid var(--cutin-accent, var(--bronze-bright));
+  box-shadow: 0 0 8px color-mix(in srgb, var(--cutin-accent, var(--bronze-bright)) 48%, transparent);
 }
 
 .cutin-skill {
   font-family: var(--serif);
-  font-size: 20px;
+  font-size: 13px;
   font-weight: 900;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   color: #fef0c7;
-  text-shadow: 0 2px 10px var(--cutin-accent, var(--bronze-bright)), 0 0 5px #090c12;
+  white-space: nowrap;
+  text-shadow: 0 1px 6px var(--cutin-accent, var(--bronze-bright)), 0 0 3px #090c12;
 }
 
 @keyframes cutinSlideIn {
