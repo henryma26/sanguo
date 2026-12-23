@@ -53,6 +53,8 @@ export interface EnemyEntity {
   knockVy: number;
   armorBreakTimer: number;
   armorBreakAmount: number;
+  burnTimer?: number;
+  burnTickAccum?: number;
   abilityTimer?: number;
   auraSpeedBoost?: number;
   auraArmorBoost?: number;

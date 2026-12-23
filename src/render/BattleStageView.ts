@@ -112,9 +112,35 @@ export class BattleStageView {
   private ultDimTimer = 0;
   private hoveredPedestalId: string | null = null;
   private fireTargeting = false;
+  private fireAimPos: { x: number; y: number } | null = null;
   private onFireTargetDone: ((active: boolean) => void) | null = null;
+  private powderKegTex: Texture | null = null;
+  private readonly trapSprites = new Map<string, Sprite>();
   private readonly trapLabels = new Map<string, Text>();
+  private readonly fireZoneGfx = new Graphics();
   private readonly blastWaves: Array<{ x: number; y: number; radius: number; age: number; duration: number; color: number }> = [];
+  private readonly burnZones: Array<{
+    x: number;
+    y: number;
+    radius: number;
+    age: number;
+    duration: number;
+    intensity: number;
+    seeds: Array<{ ox: number; oy: number; phase: number; size: number }>;
+  }> = [];
+  private readonly barrelSplinters: Array<{
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    rot: number;
+    vr: number;
+    age: number;
+    duration: number;
+    w: number;
+    h: number;
+    color: number;
+  }> = [];
   private rendererOverride: 'cutout' | 'spritesheet' | 'spine' | undefined = undefined;
   private disposed = false;
 
@@ -170,6 +196,7 @@ export class BattleStageView {
       this.atmosphereGfx,
       this.pedestalLayer,
       this.overlayGfx,
+      this.fireZoneGfx,
       this.dimGfx,
       this.stormDimGfx,
       this.foregroundAtmosphereLayer,
@@ -190,6 +217,7 @@ export class BattleStageView {
     const ped1Promise = this.resources.acquireTexture('assets/ui/pedestal_lv1.webp');
     const ped2Promise = this.resources.acquireTexture('assets/ui/pedestal_lv2.webp');
     const ped3Promise = this.resources.acquireTexture('assets/ui/pedestal_lv3.webp');
+    const kegPromise = this.resources.acquireTexture('assets/props/powder_keg.png').catch(() => null);
     const enemyAtlasPromise = this.resources.acquireCutoutAtlas('assets/enemies/yellow_turban_enemies.json');
     const dragonVfxPromise = this.resources.acquireTexture('assets/vfx/guanyu_dragon_vfx.webp');
     const arrowVfxPromise = this.resources.acquireTexture('assets/vfx/huangzhong_arrow_vfx.webp');
@@ -201,6 +229,7 @@ export class BattleStageView {
       'tex:assets/ui/pedestal_lv1.webp',
       'tex:assets/ui/pedestal_lv2.webp',
       'tex:assets/ui/pedestal_lv3.webp',
+      'tex:assets/props/powder_keg.png',
       'cutout:assets/enemies/yellow_turban_enemies.json',
       'tex:assets/vfx/guanyu_dragon_vfx.webp',
       'tex:assets/vfx/huangzhong_arrow_vfx.webp',
@@ -217,11 +246,12 @@ export class BattleStageView {
       this.preloadedKeys.push(`cutout:${def.visual.atlasPath}`);
     });
 
-    const [mapTex, p1, p2, p3, enemyAtlas, dragonTex, arrowTex, spearTex, roarTex, swordsTex, dragonSpearTex] = await Promise.all([
+    const [mapTex, p1, p2, p3, kegTex, enemyAtlas, dragonTex, arrowTex, spearTex, roarTex, swordsTex, dragonSpearTex] = await Promise.all([
       mapPromise,
       ped1Promise,
       ped2Promise,
       ped3Promise,
+      kegPromise,
       enemyAtlasPromise,
       dragonVfxPromise,
       arrowVfxPromise,
@@ -234,6 +264,7 @@ export class BattleStageView {
     if (this.disposed) return;
 
     this.pedestalTextures = [p1, p2, p3];
+    this.powderKegTex = kegTex;
     this.enemyAtlas = enemyAtlas;
     this.vfx.setDragonTexture(dragonTex);
     this.vfx.setArrowTexture(arrowTex);
@@ -504,22 +535,53 @@ export class BattleStageView {
         this.vfx.spawnFlyingCoins({ x: enemy.pos.x, y: enemy.pos.y - 16 }, { x: 68, y: 24 }, enemy.def.isBoss ? 8 : 3);
       }),
       this.sim.events.on('trapTriggered', ({ pos, radius }) => {
-        this.blastWaves.push({ x: pos.x, y: pos.y, radius, age: 0, duration: 0.55, color: 0xf97316 });
-        this.blastWaves.push({ x: pos.x, y: pos.y, radius: radius * 0.65, age: 0, duration: 0.36, color: 0xfef08a });
-        this.vfx.spawnBurst(pos, '#fb923c', 36);
-        this.vfx.spawnBurst(pos, '#fef08a', 20);
+        this.blastWaves.push({ x: pos.x, y: pos.y, radius, age: 0, duration: 0.48, color: 0xf97316 });
+        this.blastWaves.push({ x: pos.x, y: pos.y, radius: radius * 0.58, age: 0, duration: 0.28, color: 0xfef08a });
+        const seeds = Array.from({ length: 8 }, (_, k) => {
+          const ang = (k / 8) * Math.PI * 2 + Math.random() * 0.5;
+          const dist = Math.random() * radius * 0.45;
+          return { ox: Math.cos(ang) * dist, oy: Math.sin(ang) * dist * 0.55, phase: Math.random() * 6.28, size: 0.75 + Math.random() * 0.5 };
+        });
+        this.burnZones.push({ x: pos.x, y: pos.y, radius: radius * 0.65, age: 0, duration: 3.4, intensity: 0.78, seeds });
+        for (let i = 0; i < 16; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 95 + Math.random() * 190;
+          this.barrelSplinters.push({
+            x: pos.x,
+            y: pos.y - 10,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd * 0.6 - (80 + Math.random() * 110),
+            rot: Math.random() * Math.PI * 2,
+            vr: (Math.random() - 0.5) * 18,
+            age: 0,
+            duration: 0.65 + Math.random() * 0.45,
+            w: 6 + Math.random() * 7,
+            h: 2.5 + Math.random() * 2.5,
+            color: i % 4 === 0 ? 0x44403c : i % 3 === 0 ? 0x5c3a21 : 0x8b5a2b,
+          });
+        }
+        this.vfx.spawnBurst(pos, '#fb923c', 44);
+        this.vfx.spawnBurst(pos, '#fef08a', 26);
       }),
       this.sim.events.on('tacticFire', ({ pos, radius }) => {
-        this.blastWaves.push({ x: pos.x, y: pos.y, radius, age: 0, duration: 0.65, color: 0xef4444 });
-        this.blastWaves.push({ x: pos.x, y: pos.y, radius: radius * 0.72, age: 0, duration: 0.44, color: 0xf59e0b });
-        this.vfx.spawnBurst(pos, '#ef4444', 42);
-        this.vfx.spawnBurst(pos, '#fde047', 24);
+        this.blastWaves.push({ x: pos.x, y: pos.y, radius, age: 0, duration: 0.55, color: 0xef4444 });
+        this.blastWaves.push({ x: pos.x, y: pos.y, radius: radius * 0.68, age: 0, duration: 0.34, color: 0xfde047 });
+        const seeds = Array.from({ length: 14 }, (_, k) => {
+          const ang = (k / 14) * Math.PI * 2 + Math.random() * 0.45;
+          const dist = Math.pow(Math.random(), 0.7) * radius * 0.68;
+          return { ox: Math.cos(ang) * dist, oy: Math.sin(ang) * dist * 0.58, phase: Math.random() * 6.28, size: 0.9 + Math.random() * 0.7 };
+        });
+        this.burnZones.push({ x: pos.x, y: pos.y, radius: radius * 0.85, age: 0, duration: 4.8, intensity: 1.0, seeds });
+        this.vfx.spawnBurst(pos, '#ef4444', 52);
+        this.vfx.spawnBurst(pos, '#f97316', 38);
+        this.vfx.spawnBurst(pos, '#fef08a', 22);
       })
     );
   }
 
   public setFireTargetingMode(active: boolean, onDone?: (active: boolean) => void): void {
     this.fireTargeting = active;
+    if (!active) this.fireAimPos = null;
     if (onDone) this.onFireTargetDone = onDone;
     this.app.canvas.style.cursor = active ? 'crosshair' : 'default';
   }
@@ -617,6 +679,11 @@ export class BattleStageView {
       }
 
       const wp = this.screenToWorld(ev.clientX, ev.clientY);
+      if (this.fireTargeting) {
+        this.fireAimPos = { x: wp.x, y: wp.y };
+        canvas.style.cursor = 'crosshair';
+        return;
+      }
       let found: string | null = null;
       for (const ped of this.sim.stage.pedestals) {
         if (Math.hypot(wp.x - ped.pos.x, wp.y - ped.pos.y) <= 40) {
@@ -1155,34 +1222,48 @@ export class BattleStageView {
       }
     }
 
-    // Interactive powder keg traps on chokepoints
+    // Interactive Three Kingdoms powder keg barrels on chokepoints
     for (const trap of this.sim.traps) {
       const ready = trap.timer <= 0;
       const canAfford = this.sim.gold >= trap.cost && this.sim.status === 'playing';
       const tx = trap.pos.x;
       const ty = trap.pos.y;
 
-      // Ground shadow & ready ring
-      sg.ellipse(tx, ty + 4, 16, 7).fill({ color: 0x05080f, alpha: 0.45 });
+      // Ground contact shadow & subtle ready pulse ring
+      sg.ellipse(tx, ty + 4, 18, 7.5).fill({ color: 0x05080f, alpha: ready ? 0.56 : 0.25 });
       if (ready) {
-        g.ellipse(tx, ty + 2, 19 + pulse * 3.5, 9.5 + pulse * 1.8).stroke({
-          width: canAfford ? 1.8 : 1.1,
+        g.ellipse(tx, ty + 2, 20 + pulse * 3.5, 9.5 + pulse * 1.8).stroke({
+          width: canAfford ? 1.8 : 1.0,
           color: canAfford ? 0xf97316 : 0x78716c,
-          alpha: canAfford ? 0.55 + pulse * 0.35 : 0.32,
+          alpha: canAfford ? 0.5 + pulse * 0.35 : 0.28,
         });
       }
-      // Barrel body (crimson-bronze powder keg)
-      const bodyColor = ready ? 0xb91c1c : 0x3f3f46;
-      const hoopColor = ready ? 0xf59e0b : 0x71717a;
-      ov.roundRect(tx - 9, ty - 14, 18, 17, 4)
-        .fill({ color: bodyColor, alpha: ready ? 0.96 : 0.72 })
-        .stroke({ width: 1.4, color: hoopColor, alpha: 0.92 });
-      ov.rect(tx - 9.5, ty - 9, 19, 2.2).fill({ color: hoopColor, alpha: 0.9 });
-      ov.rect(tx - 9.5, ty - 2, 19, 2.2).fill({ color: hoopColor, alpha: 0.9 });
-      // Fuse spark when ready
+
+      if (this.powderKegTex) {
+        let spr = this.trapSprites.get(trap.id);
+        if (!spr) {
+          spr = new Sprite(this.powderKegTex);
+          spr.anchor.set(0.5, 0.9);
+          this.actorLayer.addChild(spr);
+          this.trapSprites.set(trap.id, spr);
+        }
+        spr.position.set(tx, ty + 5);
+        spr.zIndex = Math.round(ty);
+        const breathe = ready && canAfford ? 1 + pulse * 0.04 : 1;
+        spr.scale.set(0.32 * breathe, 0.32 * breathe);
+        spr.alpha = ready ? 1 : 0.36;
+        spr.tint = ready ? (canAfford ? 0xffffff : 0xb0b0b0) : 0x57534e;
+      } else {
+        // Fallback primitive barrel while texture loads
+        ov.roundRect(tx - 10, ty - 16, 20, 19, 4)
+          .fill({ color: ready ? 0x8b4513 : 0x3f3f46, alpha: ready ? 0.96 : 0.55 })
+          .stroke({ width: 1.4, color: 0xf59e0b, alpha: 0.9 });
+      }
+
+      // Live fuse spark flickering at top of ready keg
       if (ready && canAfford) {
-        ov.moveTo(tx, ty - 14).lineTo(tx + 4, ty - 19).stroke({ width: 1.4, color: 0xd6d3d1 });
-        ov.circle(tx + 4, ty - 20, 2.4 + pulse * 1.4).fill({ color: 0xfef08a, alpha: 0.95 });
+        ov.circle(tx + 7, ty - 41, 2.2 + pulse * 1.6).fill({ color: 0xfef08a, alpha: 0.95 });
+        ov.circle(tx + 7, ty - 41, 5.2 + pulse * 2.2).fill({ color: 0xf97316, alpha: 0.32 });
       }
 
       let lbl = this.trapLabels.get(trap.id);
@@ -1201,7 +1282,7 @@ export class BattleStageView {
         this.badgeLayer.addChild(lbl);
         this.trapLabels.set(trap.id, lbl);
       }
-      lbl.position.set(tx, ty + 6);
+      lbl.position.set(tx, ty + 7);
       if (ready) {
         lbl.text = `🔥${trap.cost}`;
         lbl.style.fill = canAfford ? 0xfef08a : 0x9ca3af;
@@ -1209,6 +1290,100 @@ export class BattleStageView {
         lbl.text = `${Math.ceil(trap.timer)}s`;
         lbl.style.fill = 0x94a3b8;
       }
+    }
+
+    // Persistent roaring Fire Tactic & Barrel Scorch Zones
+    const fg = this.fireZoneGfx;
+    fg.clear();
+    const nowT = this.sim.simTime;
+    for (let i = this.burnZones.length - 1; i >= 0; i--) {
+      const bz = this.burnZones[i];
+      bz.age += 1 / 60;
+      if (bz.age >= bz.duration) {
+        this.burnZones.splice(i, 1);
+        continue;
+      }
+      const p = bz.age / bz.duration;
+      const fadeIn = Math.min(1, bz.age / 0.14);
+      const fadeOut = Math.min(1, (1 - p) / 0.28);
+      const life = fadeIn * fadeOut;
+
+      // Dark scorched ground crater + glowing ember bed
+      fg.ellipse(bz.x, bz.y, bz.radius * 0.92, bz.radius * 0.52).fill({
+        color: 0x1c120e,
+        alpha: 0.52 * (1 - p * 0.55),
+      });
+      fg.ellipse(bz.x, bz.y, bz.radius * 0.72, bz.radius * 0.4).fill({
+        color: 0xea580c,
+        alpha: (0.24 + 0.08 * Math.sin(nowT * 14 + i)) * life * bz.intensity,
+      });
+      // Initial white-hot flash when fire first erupts
+      if (bz.age < 0.24) {
+        const ft = 1 - bz.age / 0.24;
+        fg.ellipse(bz.x, bz.y, bz.radius * (0.6 + 0.35 * (1 - ft)), bz.radius * 0.42).fill({
+          color: 0xfef08a,
+          alpha: ft * 0.65,
+        });
+      }
+
+      // Layered flickering flame tongues & rising dark smoke puffs across the burn zone
+      for (let k = 0; k < bz.seeds.length; k++) {
+        const sd = bz.seeds[k];
+        const fx = bz.x + sd.ox;
+        const fy = bz.y + sd.oy;
+        const sc = sd.size * bz.intensity;
+        const flick = Math.sin(nowT * 18 + sd.phase);
+        const h = (26 + flick * 7) * sc * Math.max(0.3, life);
+        const w = (10.5 + Math.cos(nowT * 12 + sd.phase) * 1.5) * sc;
+
+        // Rising smoke curl behind flame
+        const sp = ((nowT * 0.95 + sd.phase * 0.16) % 1);
+        fg.circle(
+          fx + Math.sin(nowT * 3 + sd.phase) * 8,
+          fy - 14 - sp * 46 * sc,
+          (8 + sp * 11) * sc
+        ).fill({ color: 0x1c1917, alpha: (1 - sp) * 0.34 * life });
+
+        // Outer crimson-red flame tongue
+        fg.moveTo(fx - w, fy)
+          .quadraticCurveTo(fx - w * 0.7, fy - h * 0.65, fx + flick * 4.5, fy - h)
+          .quadraticCurveTo(fx + w * 0.7, fy - h * 0.65, fx + w, fy)
+          .closePath()
+          .fill({ color: 0xdc2626, alpha: 0.78 * life });
+        // Mid orange flame tongue
+        fg.moveTo(fx - w * 0.68, fy)
+          .quadraticCurveTo(fx - w * 0.4, fy - h * 0.5, fx + flick * 2.5, fy - h * 0.74)
+          .quadraticCurveTo(fx + w * 0.4, fy - h * 0.5, fx + w * 0.68, fy)
+          .closePath()
+          .fill({ color: 0xf97316, alpha: 0.88 * life });
+        // Inner golden-yellow hot core
+        fg.moveTo(fx - w * 0.34, fy)
+          .quadraticCurveTo(fx, fy - h * 0.3, fx, fy - h * 0.46)
+          .quadraticCurveTo(fx, fy - h * 0.3, fx + w * 0.34, fy)
+          .closePath()
+          .fill({ color: 0xfef08a, alpha: 0.9 * life });
+      }
+    }
+
+    // Flying wooden barrel splinters on detonation
+    for (let i = this.barrelSplinters.length - 1; i >= 0; i--) {
+      const sp = this.barrelSplinters[i];
+      sp.age += 1 / 60;
+      if (sp.age >= sp.duration) {
+        this.barrelSplinters.splice(i, 1);
+        continue;
+      }
+      const dt = 1 / 60;
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.vy += 420 * dt;
+      sp.rot += sp.vr * dt;
+      const a = 1 - sp.age / sp.duration;
+      const cx = Math.cos(sp.rot) * sp.w * 0.5;
+      const sy = Math.sin(sp.rot) * sp.w * 0.5;
+      ov.moveTo(sp.x - cx, sp.y - sy)
+        .lineTo(sp.x + cx, sp.y + sy)
+        .stroke({ width: sp.h, color: sp.color, alpha: a });
     }
 
     // Expanding explosion shockwaves (powder kegs & Fire Tactic)
@@ -1224,8 +1399,19 @@ export class BattleStageView {
       const r = bw.radius * easeOut;
       const alpha = (1 - p) * 0.85;
       ov.circle(bw.x, bw.y, r)
-        .fill({ color: bw.color, alpha: alpha * 0.22 })
+        .fill({ color: bw.color, alpha: alpha * 0.16 })
         .stroke({ width: 5 * (1 - p) + 1.5, color: bw.color, alpha });
+    }
+
+    // Live fiery targeting reticle while player is aiming Fire Tactic
+    if (this.fireTargeting && this.fireAimPos) {
+      const ax = this.fireAimPos.x;
+      const ay = this.fireAimPos.y;
+      const rr = 165;
+      ov.ellipse(ax, ay, rr, rr * 0.62)
+        .fill({ color: 0xef4444, alpha: 0.12 + pulse * 0.06 })
+        .stroke({ width: 2.2, color: 0xf97316, alpha: 0.85 });
+      ov.circle(ax, ay, 8 + pulse * 3).stroke({ width: 2, color: 0xfef08a, alpha: 0.95 });
     }
   }
 
@@ -1264,6 +1450,10 @@ export class BattleStageView {
       lbl.destroy();
     }
     this.trapLabels.clear();
+    for (const spr of this.trapSprites.values()) {
+      spr.destroy();
+    }
+    this.trapSprites.clear();
     for (const ev of this.enemyViews.values()) ev.dispose();
     this.enemyViews.clear();
     for (const tex of this.generatedTextures) tex.destroy(true);

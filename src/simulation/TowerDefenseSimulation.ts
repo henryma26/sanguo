@@ -393,6 +393,8 @@ export class TowerDefenseSimulation {
       if (Math.hypot(e.pos.x - pos.x, e.pos.y - pos.y) <= radius) {
         e.slowFactor = Math.max(e.slowFactor, 0.28);
         e.slowTimer = Math.max(e.slowTimer, 2.5);
+        e.burnTimer = Math.max(e.burnTimer ?? 0, 4.2);
+        e.burnTickAccum = 0.25;
         this.applyDamage(null, e, 220, true);
       }
     }
@@ -418,6 +420,8 @@ export class TowerDefenseSimulation {
         const kd = Math.hypot(kx, ky) || 1;
         e.knockVx = (kx / kd) * 145;
         e.knockVy = (ky / kd) * 145;
+        e.burnTimer = Math.max(e.burnTimer ?? 0, 2.8);
+        e.burnTickAccum = 0.35;
         this.applyDamage(null, e, trap.damage, true);
       }
     }
@@ -595,6 +599,15 @@ export class TowerDefenseSimulation {
       if (e.armorBreakTimer > 0) {
         e.armorBreakTimer = Math.max(0, e.armorBreakTimer - dt);
         if (e.armorBreakTimer <= 0) e.armorBreakAmount = 0;
+      }
+      if (e.burnTimer && e.burnTimer > 0) {
+        e.burnTimer = Math.max(0, e.burnTimer - dt);
+        e.burnTickAccum = (e.burnTickAccum ?? 0.5) - dt;
+        if (e.burnTickAccum <= 0) {
+          e.burnTickAccum = 0.5;
+          this.applyDamage(null, e, 28, false);
+          if (!e.alive) continue;
+        }
       }
       if (e.stunTimer > 0) {
         e.stunTimer = Math.max(0, e.stunTimer - dt);
