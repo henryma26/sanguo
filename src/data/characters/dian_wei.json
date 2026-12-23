@@ -25,7 +25,7 @@
   },
   "visual": {
     "renderer": "cutout",
-    "atlasPath": "assets/characters/zhang_fei_cutout.json",
+    "atlasPath": "assets/characters/dian_wei_cutout.json",
     "portraitPath": "assets/ui/portrait_dianwei.webp",
     "scale": 0.45,
     "accentColor": "#60a5fa",

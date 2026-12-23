@@ -337,7 +337,7 @@
     },
     "visual": {
       "renderer": "cutout",
-      "atlasPath": "assets/characters/zhao_yun_cutout.json",
+      "atlasPath": "assets/characters/lu_bu_cutout.json",
       "portraitPath": "assets/ui/portrait_lubu.webp",
       "scale": 0.45,
       "accentColor": "#ef4444",
@@ -381,7 +381,7 @@
     },
     "visual": {
       "renderer": "cutout",
-      "atlasPath": "assets/characters/zhang_fei_cutout.json",
+      "atlasPath": "assets/characters/xu_chu_cutout.json",
       "portraitPath": "assets/ui/portrait_xuchu.webp",
       "scale": 0.45,
       "accentColor": "#3b82f6",
@@ -425,7 +425,7 @@
     },
     "visual": {
       "renderer": "cutout",
-      "atlasPath": "assets/characters/zhang_fei_cutout.json",
+      "atlasPath": "assets/characters/dian_wei_cutout.json",
       "portraitPath": "assets/ui/portrait_dianwei.webp",
       "scale": 0.45,
       "accentColor": "#60a5fa",
@@ -469,7 +469,7 @@
     },
     "visual": {
       "renderer": "cutout",
-      "atlasPath": "assets/characters/ma_chao_cutout.json",
+      "atlasPath": "assets/characters/gan_ning_cutout.json",
       "portraitPath": "assets/ui/portrait_ganning.webp",
       "scale": 0.45,
       "accentColor": "#f97316",
@@ -513,7 +513,7 @@
     },
     "visual": {
       "renderer": "cutout",
-      "atlasPath": "assets/characters/zhao_yun_cutout.json",
+      "atlasPath": "assets/characters/pang_de_cutout.json",
       "portraitPath": "assets/ui/portrait_pangde.webp",
       "scale": 0.45,
       "accentColor": "#93c5fd",
@@ -689,7 +689,7 @@
     },
     "visual": {
       "renderer": "cutout",
-      "atlasPath": "assets/characters/zhao_yun_cutout.json",
+      "atlasPath": "assets/characters/zhang_liao_cutout.json",
       "portraitPath": "assets/ui/portrait_zhangliao.webp",
       "scale": 0.45,
       "accentColor": "#38bdf8",
@@ -733,7 +733,7 @@
     },
     "visual": {
       "renderer": "cutout",
-      "atlasPath": "assets/characters/liu_bei_cutout.json",
+      "atlasPath": "assets/characters/sun_ce_cutout.json",
       "portraitPath": "assets/ui/portrait_sunce.webp",
       "scale": 0.45,
       "accentColor": "#ef4444",

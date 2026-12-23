@@ -25,7 +25,7 @@
   },
   "visual": {
     "renderer": "cutout",
-    "atlasPath": "assets/characters/zhao_yun_cutout.json",
+    "atlasPath": "assets/characters/pang_de_cutout.json",
     "portraitPath": "assets/ui/portrait_pangde.webp",
     "scale": 0.45,
     "accentColor": "#93c5fd",

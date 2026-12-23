@@ -25,7 +25,7 @@
   },
   "visual": {
     "renderer": "cutout",
-    "atlasPath": "assets/characters/zhao_yun_cutout.json",
+    "atlasPath": "assets/characters/lu_bu_cutout.json",
     "portraitPath": "assets/ui/portrait_lubu.webp",
     "scale": 0.45,
     "accentColor": "#ef4444",
