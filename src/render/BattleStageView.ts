@@ -170,10 +170,10 @@ export class BattleStageView {
       this.pedestalLayer,
       this.overlayGfx,
       this.dimGfx,
+      this.foregroundAtmosphereLayer,
       this.actorLayer,
       this.projectileGfx,
       this.vfx.view,
-      this.foregroundAtmosphereLayer,
       this.emberGfx,
       this.badgeLayer
     );

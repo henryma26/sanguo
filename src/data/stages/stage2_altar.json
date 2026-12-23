@@ -54,12 +54,12 @@
     { "x": 882, "y": 160 }
   ],
   "pedestals": [
-    { "id": "s2_ped_mid_west", "name": "中樞點將台", "hint": "俯瞰祭壇峽道與大橋匯口，核心輸出位！", "pos": { "x": 654, "y": 297 } },
-    { "id": "s2_ped_north", "name": "木橋北台", "hint": "扼守懸崖吊橋出口，先發攔截敵軍", "pos": { "x": 630, "y": 116 } },
-    { "id": "s2_ped_east", "name": "東環高台", "hint": "包圍東側雙道大迴彎，群傷必殺絕佳點位", "pos": { "x": 828, "y": 342 } },
-    { "id": "s2_ped_bastion", "name": "太平堡台", "hint": "鎮守石拱橋東端要津", "pos": { "x": 694, "y": 410 } },
-    { "id": "s2_ped_bridge_w", "name": "西橋石台", "hint": "俯視石拱橋與祭壇谷口", "pos": { "x": 382, "y": 414 } },
-    { "id": "s2_ped_south", "name": "幽洞南台", "hint": "西南崖邊高台，支援中遠程輸出", "pos": { "x": 182, "y": 490 } },
+    { "id": "s2_ped_mid_west", "name": "中樞點將台", "hint": "俯瞰祭壇峽道與大橋匯口，核心輸出位！", "pos": { "x": 656, "y": 306 } },
+    { "id": "s2_ped_north", "name": "木橋北台", "hint": "扼守懸崖吊橋出口，先發攔截敵軍", "pos": { "x": 624, "y": 129 } },
+    { "id": "s2_ped_east", "name": "東環高台", "hint": "包圍東側雙道大迴彎，群傷必殺絕佳點位", "pos": { "x": 828, "y": 346 } },
+    { "id": "s2_ped_bastion", "name": "太平堡台", "hint": "鎮守石拱橋東端要津", "pos": { "x": 694, "y": 417 } },
+    { "id": "s2_ped_bridge_w", "name": "西橋石台", "hint": "俯視石拱橋與祭壇谷口", "pos": { "x": 381, "y": 424 } },
+    { "id": "s2_ped_south", "name": "幽洞南台", "hint": "西南崖邊高台，支援中遠程輸出", "pos": { "x": 182, "y": 494 } },
     { "id": "s2_ped_gate_g", "name": "深淵墩台", "hint": "橋下高台，補刀控場防線", "pos": { "x": 468, "y": 514 } }
   ],
   "allowedHeroIds": ["guan_yu", "huang_zhong", "zhuge_liang", "ma_chao", "zhang_fei", "liu_bei", "zhao_yun"],

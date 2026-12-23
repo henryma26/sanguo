@@ -165,8 +165,6 @@ export class GameApp {
             </div>
           </div>
 
-          <div class="stage-title-pill">${this.sim.stage.name}</div>
-
           <div class="hud-group">
             <button class="hud-btn" id="btn-speed" title="切換倍速">1×</button>
             <button class="hud-btn active" id="btn-bgm" title="背景音樂">🎵</button>
