@@ -1,4 +1,4 @@
-import { Application, ColorMatrixFilter, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
+import { Application, ColorMatrixFilter, Container, Graphics, Rectangle, Sprite, Text, Texture } from 'pixi.js';
 import type { ResourceManager } from '../core/ResourceManager';
 import type { StageDef, Vec2 } from '../schemas';
 import type { TowerDefenseSimulation } from '../simulation/TowerDefenseSimulation';
@@ -118,6 +118,7 @@ export class BattleStageView {
   private barrelBlastTex: Texture | null = null;
   private fireMeteorTex: Texture | null = null;
   private fireFlameTex: Texture | null = null;
+  private fireFlameFrames: Texture[] = [];
   private readonly vfxSpriteLayer = new Container();
   private readonly trapSprites = new Map<string, Sprite>();
   private readonly trapLabels = new Map<string, Text>();
@@ -254,6 +255,7 @@ export class BattleStageView {
     const blastPromise = this.resources.acquireTexture('assets/vfx/barrel_blast.webp').catch(() => null);
     const meteorPromise = this.resources.acquireTexture('assets/vfx/fire_meteor.webp').catch(() => null);
     const flamePromise = this.resources.acquireTexture('assets/vfx/fire_flame.webp').catch(() => null);
+    const flipbookPromise = this.resources.acquireTexture('assets/vfx/fire_flipbook.webp').catch(() => null);
     const enemyAtlasPromise = this.resources.acquireCutoutAtlas('assets/enemies/yellow_turban_enemies.json');
     const dragonVfxPromise = this.resources.acquireTexture('assets/vfx/guanyu_dragon_vfx.webp');
     const arrowVfxPromise = this.resources.acquireTexture('assets/vfx/huangzhong_arrow_vfx.webp');
@@ -269,6 +271,7 @@ export class BattleStageView {
       'tex:assets/vfx/barrel_blast.webp',
       'tex:assets/vfx/fire_meteor.webp',
       'tex:assets/vfx/fire_flame.webp',
+      'tex:assets/vfx/fire_flipbook.webp',
       'cutout:assets/enemies/yellow_turban_enemies.json',
       'tex:assets/vfx/guanyu_dragon_vfx.webp',
       'tex:assets/vfx/huangzhong_arrow_vfx.webp',
@@ -285,7 +288,7 @@ export class BattleStageView {
       this.preloadedKeys.push(`cutout:${def.visual.atlasPath}`);
     });
 
-    const [mapTex, p1, p2, p3, kegTex, blastTex, meteorTex, flameTex, enemyAtlas, dragonTex, arrowTex, spearTex, roarTex, swordsTex, dragonSpearTex] = await Promise.all([
+    const [mapTex, p1, p2, p3, kegTex, blastTex, meteorTex, flameTex, flipTex, enemyAtlas, dragonTex, arrowTex, spearTex, roarTex, swordsTex, dragonSpearTex] = await Promise.all([
       mapPromise,
       ped1Promise,
       ped2Promise,
@@ -294,6 +297,7 @@ export class BattleStageView {
       blastPromise,
       meteorPromise,
       flamePromise,
+      flipbookPromise,
       enemyAtlasPromise,
       dragonVfxPromise,
       arrowVfxPromise,
@@ -310,6 +314,24 @@ export class BattleStageView {
     this.barrelBlastTex = blastTex;
     this.fireMeteorTex = meteorTex;
     this.fireFlameTex = flameTex;
+    if (flipTex) {
+      const cw = Math.floor(flipTex.width / 3);
+      const ch = Math.floor(flipTex.height / 3);
+      this.fireFlameFrames = [];
+      for (let r = 0; r < 3; r++) {
+        for (let c = 0; c < 3; c++) {
+          const ft = new Texture({
+            source: flipTex.source,
+            frame: new Rectangle(c * cw, r * ch, cw, ch),
+          });
+          this.generatedTextures.push(ft);
+          this.fireFlameFrames.push(ft);
+        }
+      }
+      if (this.fireFlameFrames.length > 0) this.fireFlameTex = this.fireFlameFrames[0];
+    } else if (flameTex) {
+      this.fireFlameFrames = [flameTex];
+    }
     this.enemyAtlas = enemyAtlas;
     this.vfx.setDragonTexture(dragonTex);
     this.vfx.setArrowTexture(arrowTex);
@@ -759,8 +781,8 @@ export class BattleStageView {
     const chosen: Vec2[] = [];
     if (candidates.length <= count) {
       return candidates.map((p) => ({
-        x: p.x + (Math.random() - 0.5) * 14,
-        y: p.y + (Math.random() - 0.5) * 6,
+        x: p.x + (Math.random() - 0.5) * 5,
+        y: p.y + (Math.random() - 0.5) * 3,
       }));
     }
     const stride = candidates.length / count;
@@ -768,8 +790,8 @@ export class BattleStageView {
       const idx = Math.min(candidates.length - 1, Math.floor(k * stride + Math.random() * Math.min(2, stride * 0.4)));
       const p = candidates[idx];
       chosen.push({
-        x: p.x + (Math.random() - 0.5) * 16,
-        y: p.y + (Math.random() - 0.5) * 7,
+        x: p.x + (Math.random() - 0.5) * 5,
+        y: p.y + (Math.random() - 0.5) * 3,
       });
     }
     return chosen;
@@ -1174,7 +1196,7 @@ export class BattleStageView {
       aliveIds.add(enemy.id);
       let ev = this.enemyViews.get(enemy.id);
       if (!ev) {
-        ev = new EnemyPixiView(this.enemyAtlas, this.fireFlameTex);
+        ev = new EnemyPixiView(this.enemyAtlas, this.fireFlameFrames);
         this.enemyViews.set(enemy.id, ev);
         this.actorLayer.addChild(ev.view);
       }
@@ -1630,7 +1652,7 @@ export class BattleStageView {
       mt.spr.scale.set(mt.scale * (0.85 + p * 0.25));
     }
 
-    // Roaring Hand-Painted Bonfire Flame Patches (additive breathing & swaying)
+    // Roaring 9-Frame Hand-Painted Flipbook Bonfire Flames (15 FPS organic liquid fire!)
     for (let i = this.paintedFlames.length - 1; i >= 0; i--) {
       const fl = this.paintedFlames[i];
       if (fl.delay > 0) {
@@ -1644,14 +1666,16 @@ export class BattleStageView {
         this.paintedFlames.splice(i, 1);
         continue;
       }
-      const fadeIn = Math.min(1, fl.age / 0.16);
-      const fadeOut = Math.min(1, (1 - p) / 0.3);
+      const fadeIn = Math.min(1, fl.age / 0.14);
+      const fadeOut = Math.min(1, (1 - p) / 0.25);
       const life = fadeIn * fadeOut;
-      const flick = Math.sin(nowT * 15 + fl.phase);
-      const sway = Math.cos(nowT * 9 + fl.phase) * 0.06;
-      fl.spr.scale.set(fl.baseScaleX * (0.94 + flick * 0.07), fl.baseScaleY * (0.9 + Math.abs(flick) * 0.16) * Math.max(0.35, life));
-      fl.spr.skew.x = sway;
-      fl.spr.alpha = life * (0.84 + flick * 0.12);
+      if (this.fireFlameFrames.length > 0) {
+        const frameIdx = Math.floor((nowT * 15) + fl.phase * 3) % this.fireFlameFrames.length;
+        fl.spr.texture = this.fireFlameFrames[frameIdx];
+      }
+      fl.spr.scale.set(fl.baseScaleX, fl.baseScaleY * Math.max(0.45, life));
+      fl.spr.skew.x = 0;
+      fl.spr.alpha = life * 0.94;
     }
 
     // Live fiery targeting reticle while player is aiming Fire Tactic

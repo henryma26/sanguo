@@ -19,6 +19,7 @@ export class EnemyPixiView {
   private readonly burnGfx = new Graphics();
   private readonly burnFlameA = new Sprite();
   private readonly burnFlameB = new Sprite();
+  private readonly flameFrames: import('pixi.js').Texture[] = [];
   private readonly hpGfx = new Graphics();
   private readonly hitFilter = new ColorMatrixFilter();
 
@@ -26,15 +27,16 @@ export class EnemyPixiView {
   private boundFrameKey = '';
   private burnClock = Math.random() * 10;
 
-  constructor(private readonly atlas: LoadedCutoutAtlas | null, flameTex: import('pixi.js').Texture | null = null) {
+  constructor(private readonly atlas: LoadedCutoutAtlas | null, flameFrames: import('pixi.js').Texture[] = []) {
     this.hitFilter.resolution = 'inherit';
     this.hitFilter.brightness(2.8, false);
+    this.flameFrames = flameFrames;
     this.spriteWrap.addChild(this.sprite);
     for (const fl of [this.burnFlameA, this.burnFlameB]) {
-      fl.anchor.set(0.5, 0.86);
+      fl.anchor.set(0.5, 0.88);
       fl.blendMode = 'add';
       fl.visible = false;
-      if (flameTex) fl.texture = flameTex;
+      if (flameFrames.length > 0) fl.texture = flameFrames[0];
     }
     this.view.addChild(this.shadowGfx, this.spriteWrap, this.burnGfx, this.burnFlameA, this.burnFlameB, this.hpGfx);
   }
@@ -151,22 +153,21 @@ export class EnemyPixiView {
       const sc = e.def.scale * (isBoss ? 1.25 : 1);
       // Warm soft firelight aura around burning body
       bg.ellipse(0, -18 * sc, 15 * sc, 21 * sc).fill({ color: 0xf97316, alpha: 0.14 + 0.06 * Math.sin(bt * 16) });
-      // Two partial flickering painted flame tongues on shoulder & lower armor
-      const fA = Math.sin(bt * 16);
-      const fB = Math.cos(bt * 19 + 1.4);
-      if (this.burnFlameA.texture) {
+      // Two partial frame-by-frame animated flame patches on shoulder & lower armor
+      if (this.flameFrames.length > 0) {
+        const idxA = Math.floor(bt * 15) % this.flameFrames.length;
+        const idxB = (Math.floor(bt * 14) + 4) % this.flameFrames.length;
         this.burnFlameA.visible = true;
-        this.burnFlameA.position.set(-e.facing * 6 * sc, -24 * sc - hopY * 0.6);
-        this.burnFlameA.scale.set(0.115 * sc * (0.9 + fA * 0.12), 0.14 * sc * (0.9 + Math.abs(fA) * 0.22));
-        this.burnFlameA.skew.x = fB * 0.08;
-        this.burnFlameA.alpha = 0.86 + fA * 0.12;
-      }
-      if (this.burnFlameB.texture) {
+        this.burnFlameA.texture = this.flameFrames[idxA];
+        this.burnFlameA.position.set(-e.facing * 6 * sc, -22 * sc - hopY * 0.6);
+        this.burnFlameA.scale.set(0.145 * sc, 0.165 * sc);
+        this.burnFlameA.alpha = 0.92;
+
         this.burnFlameB.visible = true;
-        this.burnFlameB.position.set(e.facing * 5 * sc, -8 * sc - hopY * 0.4);
-        this.burnFlameB.scale.set(0.1 * sc * (0.9 + fB * 0.12), 0.12 * sc * (0.9 + Math.abs(fB) * 0.2));
-        this.burnFlameB.skew.x = -fA * 0.08;
-        this.burnFlameB.alpha = 0.78 + fB * 0.12;
+        this.burnFlameB.texture = this.flameFrames[idxB];
+        this.burnFlameB.position.set(e.facing * 5 * sc, -7 * sc - hopY * 0.4);
+        this.burnFlameB.scale.set(0.125 * sc, 0.145 * sc);
+        this.burnFlameB.alpha = 0.85;
       }
       // Rising glowing ember sparks
       for (let m = 0; m < 4; m++) {
