@@ -867,7 +867,21 @@ export class TowerDefenseSimulation {
       this.kills++;
       if (hero) hero.kills++;
       this.events.emit('enemyDied', { enemy, reward: enemy.def.reward });
-      this.events.emit('sfx', { id: 'coin', volume: 0.55 });
+      const deathSfx =
+        enemy.def.isBoss ||
+        enemy.archetypeId === 'yt_taoist' ||
+        enemy.archetypeId === 'yt_bomber' ||
+        enemy.archetypeId === 'yt_bannerman'
+          ? 'enemy_die_monster'
+          : enemy.archetypeId === 'yt_shield' ||
+              enemy.archetypeId === 'yt_elite' ||
+              enemy.archetypeId === 'yt_ironclad' ||
+              enemy.archetypeId === 'yt_ram' ||
+              enemy.archetypeId === 'yt_warlord'
+            ? 'enemy_die_armor'
+            : 'enemy_die_human';
+      this.events.emit('sfx', { id: deathSfx, volume: enemy.def.isBoss ? 1.0 : 0.72 });
+      this.events.emit('sfx', { id: 'coin', volume: 0.3 });
     } else if (skill && skill.stunDuration > 0) {
       enemy.stunTimer = Math.max(enemy.stunTimer, skill.stunDuration);
     }

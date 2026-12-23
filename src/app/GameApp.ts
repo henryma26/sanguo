@@ -245,6 +245,7 @@ export class GameApp {
   private bindEvents(): void {
     const unlockAudio = (ev?: Event) => {
       if (ev?.target instanceof Element && ev.target.closest('#btn-bgm')) return;
+      this.audio.preloadCommonSfx().catch(() => {});
       if (!this.audio.bgmEnabled) return;
       this.audio.unlockAndPlayBgm();
       if (this.audio.isBgmPlaying()) {

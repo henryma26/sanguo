@@ -7,7 +7,7 @@
   "startingGold": 280,
   "maxLives": 10,
   "mapTexturePath": "assets/maps/stage2_yellow_turban_altar.webp",
-  "bgmPath": "assets/audio/usualfight.mp3",
+  "bgmPath": "assets/audio/music/usualfight.mp3",
   "spawnPos": { "x": 138, "y": 126 },
   "gatePos": { "x": 882, "y": 160 },
   "braziers": [

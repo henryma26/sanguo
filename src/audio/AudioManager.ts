@@ -12,7 +12,10 @@ export type SfxId =
   | 'heavy_arrow'
   | 'heavy_thunder'
   | 'ultimate_roar'
-  | 'coin';
+  | 'coin'
+  | 'enemy_die_human'
+  | 'enemy_die_armor'
+  | 'enemy_die_monster';
 
 /**
  * Commercial Web Audio Manager:
@@ -148,6 +151,19 @@ export class AudioManager {
     this.bufferCache.set(id, decoded);
   }
 
+  private commonSfxPreloaded = false;
+  public async preloadCommonSfx(): Promise<void> {
+    if (this.commonSfxPreloaded) return;
+    this.commonSfxPreloaded = true;
+    await Promise.allSettled([
+      this.preloadSfxBuffer('clash', 'assets/audio/sfx/heroes/herosmash.mp3'),
+      this.preloadSfxBuffer('arrow', 'assets/audio/sfx/heroes/herobow.mp3'),
+      this.preloadSfxBuffer('enemy_die_human', 'assets/audio/sfx/enemies/humandie.mp3'),
+      this.preloadSfxBuffer('enemy_die_armor', 'assets/audio/sfx/enemies/hugearmordie.mp3'),
+      this.preloadSfxBuffer('enemy_die_monster', 'assets/audio/sfx/enemies/monsterdie.mp3'),
+    ]);
+  }
+
   public playSfx(id: SfxId | string, volumeScale = 1): void {
     if (!this.sfxEnabled) return;
     const ctx = this.ensureContext();
@@ -212,6 +228,10 @@ export class AudioManager {
         break;
       case 'hit':
         this.synthHit(ctx, now, pitchJitter, volJitter);
+        break;
+      case 'enemy_die_human':
+      case 'enemy_die_armor':
+      case 'enemy_die_monster':
         break;
       case 'clash':
       default:
