@@ -28,6 +28,7 @@ export interface HeroEntity {
   attackCooldown: number;
   ultimateCooldown: number;
   atkSpeedDebuffTimer?: number;
+  targetPriority?: TargetPriority;
   upgradeFlash: number;
   hitFlash: number;
   fsm: CharacterFsmState;
@@ -39,6 +40,7 @@ export interface EnemyEntity {
   def: EnemyArchetypeDef;
   pos: Vec2;
   facing: 1 | -1;
+  laneIndex?: number;
   waypointIndex: number;
   distanceTraveled: number;
   hp: number;
@@ -111,9 +113,23 @@ export interface SimulationEventMap extends Record<string, unknown> {
   enemyDied: { enemy: EnemyEntity; reward: number };
   enemyLeaked: { enemy: EnemyEntity; livesLeft: number };
   waveStarted: { waveIndex: number; title: string };
+  trapTriggered: { pos: Vec2; radius: number };
+  tacticFire: { pos: Vec2; radius: number };
   banner: { text: string; duration: number };
   sfx: { id: string; volume?: number };
   snapshot: SimulationSnapshot;
+}
+
+export type TargetPriority = 'first' | 'strong' | 'support';
+
+export interface TrapState {
+  id: string;
+  pos: Vec2;
+  cost: number;
+  damage: number;
+  radius: number;
+  cooldown: number;
+  timer: number;
 }
 
 export interface SimulationSnapshot {
@@ -133,6 +149,14 @@ export interface SimulationSnapshot {
   selectedPedestalId: string | null;
   bannerText: string | null;
   stars: number;
+  fever: number;
+  feverActive: boolean;
+  feverTimer: number;
+  fireCooldown: number;
+  inspireCooldown: number;
+  inspireActive: boolean;
+  inspireTimer: number;
+  traps: TrapState[];
   activeBoss: {
     name: string;
     hp: number;
@@ -149,5 +173,6 @@ export interface SimulationSnapshot {
     ultimateCooldown: number;
     ultimateIcon: string;
     ultimateName: string;
+    targetPriority: TargetPriority;
   }>;
 }

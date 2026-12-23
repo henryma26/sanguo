@@ -16,11 +16,14 @@ import type {
   SimulationEventMap,
   SimulationSnapshot,
   SimulationStatus,
+  TargetPriority,
+  TrapState,
 } from './types';
 
 interface PendingSpawn {
   enemyId: string;
   spawnAt: number;
+  lane?: number;
 }
 
 export interface SimulationDataRegistry {
@@ -52,6 +55,14 @@ export class TowerDefenseSimulation {
   public readonly heroes = new Map<string, HeroEntity>(); // key = pedestalId
   public readonly enemies: EnemyEntity[] = [];
   public readonly activeProjectiles: ProjectileEntity[] = [];
+  public traps: TrapState[] = [];
+
+  public fever = 0;
+  public feverTimer = 0;
+  public fireCooldown = 0;
+  public inspireCooldown = 0;
+  public inspireTimer = 0;
+  private feverIdleTimer = 0;
 
   private readonly projectilePool: ObjectPool<ProjectileEntity>;
   private spawnQueue: PendingSpawn[] = [];
@@ -110,6 +121,21 @@ export class TowerDefenseSimulation {
     this.speedMultiplier = 1;
     this.selectedPedestalId = null;
     this.simTime = 0;
+    this.fever = 0;
+    this.feverTimer = 0;
+    this.feverIdleTimer = 0;
+    this.fireCooldown = 0;
+    this.inspireCooldown = 0;
+    this.inspireTimer = 0;
+    this.traps = (this.stage.traps ?? []).map((t) => ({
+      id: t.id,
+      pos: { ...t.pos },
+      cost: t.cost,
+      damage: t.damage,
+      radius: t.radius,
+      cooldown: t.cooldown,
+      timer: 0,
+    }));
     this.heroes.clear();
     this.enemies.length = 0;
     for (const p of this.activeProjectiles) {
@@ -164,7 +190,8 @@ export class TowerDefenseSimulation {
   }
 
   public getHeroEffectiveAttack(hero: HeroEntity): number {
-    return Math.round(hero.def.stats.attack * (1 + (hero.level - 1) * 0.38));
+    const inspireMult = this.inspireTimer > 0 ? 1.2 : 1;
+    return Math.round(hero.def.stats.attack * (1 + (hero.level - 1) * 0.38) * inspireMult);
   }
 
   public deployHero(pedestalId: string, characterId: string): boolean {
@@ -314,6 +341,7 @@ export class TowerDefenseSimulation {
         q.push({
           enemyId: grp.enemyId,
           spawnAt: grp.startDelay + i * grp.interval,
+          lane: grp.lane,
         });
       }
     }
@@ -324,6 +352,75 @@ export class TowerDefenseSimulation {
     this.events.emit('sfx', { id: 'horn' });
     const bonusTxt = earlyBonus > 0 ? ` (+${earlyBonus}金)` : '';
     this.showBanner(`第 ${wave.id} 波${bonusTxt}`, 1.8);
+    this.emitSnapshot();
+    return true;
+  }
+
+  public getLanePath(laneIndex = 0): Vec2[] {
+    if (this.stage.paths && this.stage.paths[laneIndex]) {
+      return this.stage.paths[laneIndex];
+    }
+    return this.stage.path;
+  }
+
+  public setHeroTargetPriority(pedestalId: string, priority: TargetPriority): void {
+    const hero = this.heroes.get(pedestalId);
+    if (!hero) return;
+    hero.targetPriority = priority;
+    this.emitSnapshot();
+  }
+
+  public castInspireTactic(): boolean {
+    if (this.status !== 'playing' || this.inspireCooldown > 0) return false;
+    this.inspireCooldown = 22;
+    this.inspireTimer = 5.5;
+    this.events.emit('sfx', { id: 'horn', volume: 1.15 });
+    this.events.emit('cameraShake', { intensity: 5, duration: 0.2 });
+    this.showBanner('全軍鼓舞：攻速 +55%', 2.0);
+    this.emitSnapshot();
+    return true;
+  }
+
+  public castFireTactic(pos: Vec2): boolean {
+    if (this.status !== 'playing' || this.fireCooldown > 0) return false;
+    const radius = 165;
+    this.fireCooldown = 18;
+    this.events.emit('tacticFire', { pos: { ...pos }, radius });
+    this.events.emit('sfx', { id: 'explosion', volume: 1.1 });
+    this.events.emit('cameraShake', { intensity: 10, duration: 0.35 });
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      if (Math.hypot(e.pos.x - pos.x, e.pos.y - pos.y) <= radius) {
+        e.slowFactor = Math.max(e.slowFactor, 0.28);
+        e.slowTimer = Math.max(e.slowTimer, 2.5);
+        this.applyDamage(null, e, 220, true);
+      }
+    }
+    this.showBanner('火計焚營！', 1.8);
+    this.emitSnapshot();
+    return true;
+  }
+
+  public triggerTrap(trapId: string): boolean {
+    if (this.status !== 'playing') return false;
+    const trap = this.traps.find((t) => t.id === trapId);
+    if (!trap || trap.timer > 0 || this.gold < trap.cost) return false;
+    this.gold -= trap.cost;
+    trap.timer = trap.cooldown;
+    this.events.emit('trapTriggered', { pos: { ...trap.pos }, radius: trap.radius });
+    this.events.emit('sfx', { id: 'explosion', volume: 1.15 });
+    this.events.emit('cameraShake', { intensity: 12, duration: 0.38 });
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      if (Math.hypot(e.pos.x - trap.pos.x, e.pos.y - trap.pos.y) <= trap.radius) {
+        const kx = e.pos.x - trap.pos.x;
+        const ky = e.pos.y - trap.pos.y;
+        const kd = Math.hypot(kx, ky) || 1;
+        e.knockVx = (kx / kd) * 145;
+        e.knockVy = (ky / kd) * 145;
+        this.applyDamage(null, e, trap.damage, true);
+      }
+    }
     this.emitSnapshot();
     return true;
   }
@@ -359,11 +456,28 @@ export class TowerDefenseSimulation {
       return;
     }
 
+    // Tactics, Traps & Fever ticking
+    if (this.fireCooldown > 0) this.fireCooldown = Math.max(0, this.fireCooldown - dt);
+    if (this.inspireCooldown > 0) this.inspireCooldown = Math.max(0, this.inspireCooldown - dt);
+    if (this.inspireTimer > 0) this.inspireTimer = Math.max(0, this.inspireTimer - dt);
+    for (const trap of this.traps) {
+      if (trap.timer > 0) trap.timer = Math.max(0, trap.timer - dt);
+    }
+    if (this.feverTimer > 0) {
+      this.feverTimer = Math.max(0, this.feverTimer - dt);
+      if (this.feverTimer <= 0) this.fever = 0;
+    } else if (this.fever > 0) {
+      this.feverIdleTimer += dt;
+      if (this.feverIdleTimer >= 2.8) {
+        this.fever = Math.max(0, this.fever - dt * 14);
+      }
+    }
+
     // 1. Wave Spawner
     this.waveElapsed += dt;
     while (this.spawnQueue.length > 0 && this.spawnQueue[0].spawnAt <= this.waveElapsed) {
       const next = this.spawnQueue.shift()!;
-      this.spawnEnemy(next.enemyId);
+      this.spawnEnemy(next.enemyId, next.lane ?? 0);
     }
 
     // 2. Enemies Movement & Death Cleanup
@@ -385,10 +499,11 @@ export class TowerDefenseSimulation {
     }
   }
 
-  private spawnEnemy(enemyId: string): void {
+  private spawnEnemy(enemyId: string, laneIndex = 0): void {
     const def = this.registry.enemies.get(enemyId);
     if (!def) return;
-    const start = this.stage.path[0];
+    const lanePath = this.getLanePath(laneIndex);
+    const start = lanePath[0];
     const waveScale = 1 + Math.max(0, this.waveIndex) * 0.08;
     const maxHp = Math.round(def.hp * waveScale);
     const enemy: EnemyEntity = {
@@ -397,6 +512,7 @@ export class TowerDefenseSimulation {
       def,
       pos: { x: start.x, y: start.y },
       facing: 1,
+      laneIndex,
       waypointIndex: 1,
       distanceTraveled: 0,
       hp: maxHp,
@@ -488,9 +604,10 @@ export class TowerDefenseSimulation {
       const effSpeed = e.def.speed * (1 + (e.auraSpeedBoost ?? 0)) * (1 - e.slowFactor);
       let moveDist = effSpeed * dt;
       e.walkPhase += dt * (effSpeed / 16);
+      const path = this.getLanePath(e.laneIndex ?? 0);
 
-      while (moveDist > 0 && e.waypointIndex < this.stage.path.length) {
-        const target = this.stage.path[e.waypointIndex];
+      while (moveDist > 0 && e.waypointIndex < path.length) {
+        const target = path[e.waypointIndex];
         const dx = target.x - e.pos.x;
         const dy = target.y - e.pos.y;
         const dist = Math.hypot(dx, dy);
@@ -511,7 +628,7 @@ export class TowerDefenseSimulation {
         }
       }
 
-      if (e.waypointIndex >= this.stage.path.length) {
+      if (e.waypointIndex >= path.length) {
         e.alive = false;
         e.deathTimer = 0;
         this.lives = Math.max(0, this.lives - e.def.leakDamage);
@@ -550,7 +667,8 @@ export class TowerDefenseSimulation {
           hero.facing = target.pos.x >= hero.pos.x ? 1 : -1;
           const speedBoost = 1 + (hero.level - 1) * 0.08;
           const debuffMult = hero.atkSpeedDebuffTimer && hero.atkSpeedDebuffTimer > 0 ? 0.7 : 1;
-          const attackInterval = 1 / (hero.def.stats.attackSpeed * speedBoost * debuffMult);
+          const tacticBoost = (this.inspireTimer > 0 ? 1.55 : 1) * (this.feverTimer > 0 ? 1.45 : 1);
+          const attackInterval = 1 / (hero.def.stats.attackSpeed * speedBoost * debuffMult * tacticBoost);
           hero.attackCooldown = attackInterval;
           const clipDur = Math.min(arch.clips.attack.duration, attackInterval * 0.92);
           CharacterFsm.transition(hero.fsm, arch, 'attack', {
@@ -840,6 +958,7 @@ export class TowerDefenseSimulation {
               def: miniDef,
               pos: { x: enemy.pos.x + off, y: enemy.pos.y + off * 0.4 },
               facing: enemy.facing,
+              laneIndex: enemy.laneIndex,
               waypointIndex: enemy.waypointIndex,
               distanceTraveled: enemy.distanceTraveled,
               hp: maxHp,
@@ -863,10 +982,20 @@ export class TowerDefenseSimulation {
           }
         }
       }
-      this.gold += enemy.def.reward;
+      if (this.feverTimer <= 0) {
+        this.fever = Math.min(100, this.fever + 10);
+        this.feverIdleTimer = 0;
+        if (this.fever >= 100) {
+          this.feverTimer = 6.0;
+          this.events.emit('sfx', { id: 'victory', volume: 0.7 });
+          this.showBanner('無雙狂熱！攻速+45% 金幣×2', 2.4);
+        }
+      }
+      const reward = this.feverTimer > 0 ? enemy.def.reward * 2 : enemy.def.reward;
+      this.gold += reward;
       this.kills++;
       if (hero) hero.kills++;
-      this.events.emit('enemyDied', { enemy, reward: enemy.def.reward });
+      this.events.emit('enemyDied', { enemy, reward });
       const deathSfx =
         enemy.def.isBoss ||
         enemy.archetypeId === 'yt_taoist' ||
@@ -918,15 +1047,31 @@ export class TowerDefenseSimulation {
   }
 
   private pickBestTarget(hero: HeroEntity, range: number): EnemyEntity | null {
+    const priority = hero.targetPriority ?? 'first';
     let best: EnemyEntity | null = null;
-    let bestDistTraveled = -1;
+    let bestScore = -1;
+    let bestDist = -1;
     for (const e of this.enemies) {
       if (!e.alive) continue;
-      if (Math.hypot(e.pos.x - hero.pos.x, e.pos.y - hero.pos.y) <= range) {
-        if (e.distanceTraveled > bestDistTraveled) {
-          bestDistTraveled = e.distanceTraveled;
-          best = e;
-        }
+      if (Math.hypot(e.pos.x - hero.pos.x, e.pos.y - hero.pos.y) > range) continue;
+
+      let score = e.distanceTraveled;
+      if (priority === 'strong') {
+        score = e.hp;
+      } else if (priority === 'support') {
+        const isSpecial =
+          e.def.isBoss ||
+          e.def.ability === 'healer' ||
+          e.def.ability === 'bomber' ||
+          e.def.ability === 'splitter' ||
+          e.def.ability === 'warlord';
+        score = (isSpecial ? 10_000_000 : 0) + e.distanceTraveled;
+      }
+
+      if (score > bestScore || (score === bestScore && e.distanceTraveled > bestDist)) {
+        bestScore = score;
+        bestDist = e.distanceTraveled;
+        best = e;
       }
     }
     return best;
@@ -977,6 +1122,14 @@ export class TowerDefenseSimulation {
       bannerText: this.bannerText,
       stars,
       activeBoss,
+      fever: Math.round(this.fever),
+      feverActive: this.feverTimer > 0,
+      feverTimer: this.feverTimer,
+      fireCooldown: this.fireCooldown,
+      inspireCooldown: this.inspireCooldown,
+      inspireActive: this.inspireTimer > 0,
+      inspireTimer: this.inspireTimer,
+      traps: this.traps.map((t) => ({ ...t, pos: { ...t.pos } })),
       heroes: Array.from(this.heroes.values()).map((h) => {
         const ult = this.registry.skills.get(h.def.ultimateSkillId);
         return {
@@ -990,6 +1143,7 @@ export class TowerDefenseSimulation {
           ultimateCooldown: h.ultimateCooldown,
           ultimateIcon: ult?.icon ?? '⚡',
           ultimateName: ult?.name ?? '無雙',
+          targetPriority: h.targetPriority ?? 'first',
         };
       }),
     };

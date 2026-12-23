@@ -32,7 +32,13 @@ export class GameApp {
   private overlayEl!: HTMLElement;
   private modalEl!: HTMLElement;
   private cutinEl!: HTMLElement;
+  private shellEl!: HTMLElement;
+  private feverFillEl!: HTMLElement;
+  private feverTxtEl!: HTMLElement;
+  private fireBtnEl!: HTMLButtonElement;
+  private inspireBtnEl!: HTMLButtonElement;
 
+  private fireTargeting = false;
   private backendMode: 'cutout' | 'spritesheet' = 'cutout';
   private portraitUrls = new Map<string, string>();
   private lastPopoverKey = '';
@@ -163,6 +169,12 @@ export class GameApp {
               <span class="slip-label">波次</span>
               <span class="slip-val" id="hud-wave">0 / 8</span>
             </div>
+            <span class="slip-sep" aria-hidden="true"></span>
+            <div class="slip-item fever-item">
+              <span class="slip-label">狂熱</span>
+              <div class="fever-mini-track"><div class="fever-mini-fill" id="fever-fill" style="width:0%"></div></div>
+              <span class="slip-val fever-val" id="fever-txt">0%</span>
+            </div>
           </div>
 
           <div class="hud-group">
@@ -194,6 +206,17 @@ export class GameApp {
         <div class="ult-cutin hidden" id="ult-cutin"></div>
         <div class="popover hidden" id="hud-popover"></div>
 
+        <div class="tactics-rail" aria-label="主公錦囊">
+          <button class="tactic-btn fire" id="btn-tactic-fire" title="火計：點選戰場區域造成範圍傷害與緩速">
+            <span>🔥</span>
+            <small id="tactic-fire-txt">火計</small>
+          </button>
+          <button class="tactic-btn inspire" id="btn-tactic-inspire" title="鼓舞：全軍攻速+55% 攻擊+20%">
+            <span>🥁</span>
+            <small id="tactic-inspire-txt">鼓舞</small>
+          </button>
+        </div>
+
         <div class="zoom-controls" aria-label="縮放控制">
           <button class="zoom-btn" id="btn-zoom-in" title="放大地圖">＋</button>
           <button class="zoom-btn" id="btn-zoom-reset" title="重設全景">1×</button>
@@ -221,10 +244,15 @@ export class GameApp {
       </div>
     `;
 
+    this.shellEl = this.root.querySelector('.td-shell')!;
     this.goldEl = this.root.querySelector('#hud-gold')!;
     this.livesPlaqueEl = this.root.querySelector('#hud-lives-plaque')!;
     this.livesEl = this.root.querySelector('#hud-lives')!;
     this.waveEl = this.root.querySelector('#hud-wave')!;
+    this.feverFillEl = this.root.querySelector('#fever-fill')!;
+    this.feverTxtEl = this.root.querySelector('#fever-txt')!;
+    this.fireBtnEl = this.root.querySelector('#btn-tactic-fire')!;
+    this.inspireBtnEl = this.root.querySelector('#btn-tactic-inspire')!;
     this.bossBarWrapEl = this.root.querySelector('#boss-bar')!;
     this.bossNameEl = this.root.querySelector('#boss-name')!;
     this.bossHpTxtEl = this.root.querySelector('#boss-hp-txt')!;
@@ -321,6 +349,23 @@ export class GameApp {
       );
     });
 
+    this.fireBtnEl.addEventListener('click', () => {
+      if (this.sim.status !== 'playing' || this.sim.fireCooldown > 0) return;
+      this.fireTargeting = !this.fireTargeting;
+      this.fireBtnEl.classList.toggle('targeting', this.fireTargeting);
+      this.stageView.setFireTargetingMode(this.fireTargeting, (active) => {
+        this.fireTargeting = active;
+        this.fireBtnEl.classList.toggle('targeting', active);
+      });
+      if (this.fireTargeting) {
+        this.sim.showBanner('點選戰場施放火計！', 1.8);
+      }
+    });
+
+    this.inspireBtnEl.addEventListener('click', () => {
+      this.sim.castInspireTactic();
+    });
+
     window.addEventListener('keydown', (e) => {
       if (e.key === ' ') {
         e.preventDefault();
@@ -340,6 +385,21 @@ export class GameApp {
     this.livesEl.textContent = `${snap.lives} / ${snap.maxLives}`;
     this.livesPlaqueEl.className = snap.lives <= 3 ? 'slip-item danger' : 'slip-item jade';
     this.waveEl.textContent = `${Math.max(0, snap.waveIndex + 1)} / ${snap.totalWaves}`;
+
+    const feverPct = snap.feverActive ? Math.max(0, Math.min(100, (snap.feverTimer / 6) * 100)) : snap.fever;
+    this.feverFillEl.style.width = `${feverPct}%`;
+    this.feverTxtEl.textContent = snap.feverActive ? `${Math.ceil(snap.feverTimer)}s` : `${snap.fever}%`;
+    this.shellEl.classList.toggle('fever-active', snap.feverActive);
+
+    const fireTxt = this.root.querySelector('#tactic-fire-txt');
+    const inspireTxt = this.root.querySelector('#tactic-inspire-txt');
+    const canFire = snap.status === 'playing' && snap.fireCooldown <= 0;
+    const canInspire = snap.status === 'playing' && snap.inspireCooldown <= 0;
+    this.fireBtnEl.disabled = !canFire;
+    this.inspireBtnEl.disabled = !canInspire;
+    this.inspireBtnEl.classList.toggle('buff-active', snap.inspireActive);
+    if (fireTxt) fireTxt.textContent = snap.fireCooldown > 0 ? `${Math.ceil(snap.fireCooldown)}s` : this.fireTargeting ? '點戰場' : '火計';
+    if (inspireTxt) inspireTxt.textContent = snap.inspireActive ? `${Math.ceil(snap.inspireTimer)}s` : snap.inspireCooldown > 0 ? `${Math.ceil(snap.inspireCooldown)}s` : '鼓舞';
 
     this.speedBtnEl.textContent = `${snap.speedMultiplier}×`;
     this.speedBtnEl.classList.toggle('active', snap.speedMultiplier > 1);
@@ -405,7 +465,7 @@ export class GameApp {
     const hero = this.sim.heroes.get(pedId) ?? null;
     const key = [
       pedId,
-      hero ? `${hero.characterId}:${hero.level}:${Math.ceil(hero.ultimateCooldown)}:${hero.kills}` : 'empty',
+      hero ? `${hero.characterId}:${hero.level}:${Math.ceil(hero.ultimateCooldown)}:${hero.kills}:${hero.targetPriority ?? 'first'}` : 'empty',
       snap.gold,
       snap.status,
     ].join('|');
@@ -482,6 +542,12 @@ export class GameApp {
           <div><strong>${basic.icon} ${basic.name}：</strong>${basic.description}</div>
           <div style="margin-top:4px;"><strong>${ult.icon} ${ult.name}：</strong>${ult.description}</div>
         </div>
+        <div class="priority-row" role="group" aria-label="優先目標">
+          <span class="priority-label">目標</span>
+          <button class="priority-btn ${(hero.targetPriority ?? 'first') === 'first' ? 'active' : ''}" data-prio="first">最前</button>
+          <button class="priority-btn ${hero.targetPriority === 'strong' ? 'active' : ''}" data-prio="strong">最厚血</button>
+          <button class="priority-btn ${hero.targetPriority === 'support' ? 'active' : ''}" data-prio="support">特殊兵</button>
+        </div>
         <div class="pop-actions">
           <button class="act-btn" id="btn-pop-ult" ${hero.ultimateCooldown <= 0 && snap.status === 'playing' ? '' : 'disabled'}>
             ${hero.ultimateCooldown > 0 ? `⏳ 冷卻 ${Math.ceil(hero.ultimateCooldown)}s` : `${ult.icon} 施放【${ult.name}】`}
@@ -495,6 +561,11 @@ export class GameApp {
         </div>
       `;
       this.popoverEl.querySelector('#pop-x')?.addEventListener('click', () => this.sim.selectPedestal(null));
+      this.popoverEl.querySelectorAll<HTMLButtonElement>('[data-prio]').forEach((b) => {
+        b.addEventListener('click', () => {
+          this.sim.setHeroTargetPriority(pedId, b.dataset.prio as 'first' | 'strong' | 'support');
+        });
+      });
       this.popoverEl.querySelector('#btn-pop-ult')?.addEventListener('click', () => {
         this.sim.castUltimate(hero.characterId);
         this.sim.selectPedestal(null);

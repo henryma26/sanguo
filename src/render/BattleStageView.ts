@@ -1,4 +1,4 @@
-import { Application, ColorMatrixFilter, Container, DisplacementFilter, Graphics, Sprite, Text, Texture } from 'pixi.js';
+import { Application, ColorMatrixFilter, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import type { ResourceManager } from '../core/ResourceManager';
 import type { StageDef, Vec2 } from '../schemas';
 import type { TowerDefenseSimulation } from '../simulation/TowerDefenseSimulation';
@@ -79,8 +79,6 @@ export class BattleStageView {
   private readonly livingFxGfx = new Graphics();
   private readonly weatherFxGfx = new Graphics();
   private readonly stormDimGfx = new Graphics();
-  private windFilter: DisplacementFilter | null = null;
-  private windSprite: Sprite | null = null;
   private bossStormAlpha = 0;
   private lightningTimer = 3.2;
   private lightningFlash = 0;
@@ -113,6 +111,10 @@ export class BattleStageView {
   private shakeTimer = 0;
   private ultDimTimer = 0;
   private hoveredPedestalId: string | null = null;
+  private fireTargeting = false;
+  private onFireTargetDone: ((active: boolean) => void) | null = null;
+  private readonly trapLabels = new Map<string, Text>();
+  private readonly blastWaves: Array<{ x: number; y: number; radius: number; age: number; duration: number; color: number }> = [];
   private rendererOverride: 'cutout' | 'spritesheet' | 'spine' | undefined = undefined;
   private disposed = false;
 
@@ -241,22 +243,6 @@ export class BattleStageView {
     mapSprite.width = this.sim.stage.worldWidth;
     mapSprite.height = this.sim.stage.worldHeight;
     this.mapLayer.addChild(mapSprite);
-
-    // Localized wind displacement shader (Option A): gently sways painted banners, pine trees & sky clouds
-    // while keeping every stone road, bridge, watchtower & cliff 100% locked solid.
-    if (this.sim.stage.id === 'stage1_shu_twilight') {
-      const windTex = this.createStage1WindMapTexture();
-      const ws = new Sprite(windTex);
-      ws.width = this.sim.stage.worldWidth;
-      ws.height = this.sim.stage.worldHeight;
-      ws.visible = false;
-      this.mapLayer.addChild(ws);
-      const wf = new DisplacementFilter({ sprite: ws, scale: { x: 0, y: 0 } });
-      wf.resolution = 'inherit';
-      mapSprite.filters = [wf];
-      this.windSprite = ws;
-      this.windFilter = wf;
-    }
 
     this.buildMapVignette(this.sim.stage);
     this.buildForegroundAtmosphere(this.sim.stage);
@@ -428,75 +414,6 @@ export class BattleStageView {
     }
   }
 
-  private createStage1WindMapTexture(): Texture {
-    const w = 250;
-    const h = 150;
-    const sx = w / 1000;
-    const sy = h / 600;
-    const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext('2d')!;
-    // Neutral mid-gray = 0px displacement (every stone road, bridge, tower & cliff stays 100% solid)
-    ctx.fillStyle = 'rgb(128, 128, 128)';
-    ctx.fillRect(0, 0, w, h);
-
-    // Exact Stage 1 painted landmark zones: Yellow Turban banners, red castle flags, pine trees & sky clouds
-    const zones: Array<{ x: number; y: number; rx: number; ry: number; strength: number; phase: number }> = [
-      // Left portal yellow banners
-      { x: 42, y: 165, rx: 34, ry: 68, strength: 1.0, phase: 0.0 },
-      { x: 182, y: 128, rx: 30, ry: 56, strength: 1.0, phase: 1.1 },
-      // Mid-left bridge yellow war banner
-      { x: 306, y: 286, rx: 28, ry: 48, strength: 0.95, phase: 2.2 },
-      // Bottom-right camp yellow banner & tent cloth
-      { x: 858, y: 415, rx: 46, ry: 72, strength: 1.0, phase: 0.7 },
-      // Top-right castle gate red banners
-      { x: 814, y: 134, rx: 22, ry: 34, strength: 0.9, phase: 1.8 },
-      { x: 914, y: 178, rx: 22, ry: 34, strength: 0.9, phase: 2.7 },
-      // Major painted pine trees & foliage canopies
-      { x: 455, y: 62, rx: 62, ry: 56, strength: 0.72, phase: 0.4 },
-      { x: 775, y: 86, rx: 54, ry: 50, strength: 0.72, phase: 1.5 },
-      { x: 66, y: 360, rx: 88, ry: 120, strength: 0.76, phase: 2.1 },
-      { x: 946, y: 348, rx: 86, ry: 118, strength: 0.76, phase: 0.9 },
-      // Distant sky clouds
-      { x: 280, y: 32, rx: 180, ry: 42, strength: 0.85, phase: 0.3 },
-      { x: 660, y: 28, rx: 170, ry: 38, strength: 0.85, phase: 1.9 },
-    ];
-
-    const img = ctx.getImageData(0, 0, w, h);
-    const data = img.data;
-    for (const z of zones) {
-      const cx = z.x * sx;
-      const cy = z.y * sy;
-      const rx = z.rx * sx;
-      const ry = z.ry * sy;
-      const x0 = Math.max(0, Math.floor(cx - rx));
-      const x1 = Math.min(w - 1, Math.ceil(cx + rx));
-      const y0 = Math.max(0, Math.floor(cy - ry));
-      const y1 = Math.min(h - 1, Math.ceil(cy + ry));
-      for (let py = y0; py <= y1; py++) {
-        const ny = (py - cy) / ry;
-        for (let px = x0; px <= x1; px++) {
-          const nx = (px - cx) / rx;
-          const d2 = nx * nx + ny * ny;
-          if (d2 >= 1) continue;
-          const falloff = (1 - d2) * (1 - d2) * z.strength;
-          // Organic vertical wave variation so leaves/banner cloth ripple instead of rigid block-shifting
-          const waveX = Math.sin(py * 0.42 + px * 0.14 + z.phase) * 0.65 + 0.35;
-          const waveY = Math.cos(px * 0.36 + z.phase) * 0.45;
-          const idx = (py * w + px) * 4;
-          data[idx] = Math.max(0, Math.min(255, Math.round(data[idx] + waveX * 110 * falloff)));
-          data[idx + 1] = Math.max(0, Math.min(255, Math.round(data[idx + 1] + waveY * 70 * falloff)));
-        }
-      }
-    }
-    ctx.putImageData(img, 0, 0);
-
-    const tex = Texture.from(canvas);
-    this.generatedTextures.push(tex);
-    return tex;
-  }
-
   private buildPedestalWidgets(stage: StageDef): void {
     for (const ped of stage.pedestals) {
       // Painted octagonal stone pedestal sprite (shown when occupied, grounded & stone-tinted to match map)
@@ -585,8 +502,26 @@ export class BattleStageView {
       this.sim.events.on('enemyDied', ({ enemy }) => {
         this.vfx.spawnBurst({ x: enemy.pos.x, y: enemy.pos.y - 14 }, '#f59e0b', 14);
         this.vfx.spawnFlyingCoins({ x: enemy.pos.x, y: enemy.pos.y - 16 }, { x: 68, y: 24 }, enemy.def.isBoss ? 8 : 3);
+      }),
+      this.sim.events.on('trapTriggered', ({ pos, radius }) => {
+        this.blastWaves.push({ x: pos.x, y: pos.y, radius, age: 0, duration: 0.55, color: 0xf97316 });
+        this.blastWaves.push({ x: pos.x, y: pos.y, radius: radius * 0.65, age: 0, duration: 0.36, color: 0xfef08a });
+        this.vfx.spawnBurst(pos, '#fb923c', 36);
+        this.vfx.spawnBurst(pos, '#fef08a', 20);
+      }),
+      this.sim.events.on('tacticFire', ({ pos, radius }) => {
+        this.blastWaves.push({ x: pos.x, y: pos.y, radius, age: 0, duration: 0.65, color: 0xef4444 });
+        this.blastWaves.push({ x: pos.x, y: pos.y, radius: radius * 0.72, age: 0, duration: 0.44, color: 0xf59e0b });
+        this.vfx.spawnBurst(pos, '#ef4444', 42);
+        this.vfx.spawnBurst(pos, '#fde047', 24);
       })
     );
+  }
+
+  public setFireTargetingMode(active: boolean, onDone?: (active: boolean) => void): void {
+    this.fireTargeting = active;
+    if (onDone) this.onFireTargetDone = onDone;
+    this.app.canvas.style.cursor = active ? 'crosshair' : 'default';
   }
 
   public zoomBy(factor: number, focusClientX?: number, focusClientY?: number): void {
@@ -722,6 +657,21 @@ export class BattleStageView {
         return;
       }
       const wp = this.screenToWorld(ev.clientX, ev.clientY);
+      if (this.fireTargeting) {
+        this.sim.castFireTactic(wp);
+        this.fireTargeting = false;
+        canvas.style.cursor = 'default';
+        if (this.onFireTargetDone) this.onFireTargetDone(false);
+        return;
+      }
+      for (const trap of this.sim.traps) {
+        if (Math.hypot(wp.x - trap.pos.x, wp.y - trap.pos.y) <= 28) {
+          if (trap.timer <= 0 && this.sim.gold >= trap.cost && this.sim.status === 'playing') {
+            this.sim.triggerTrap(trap.id);
+          }
+          return;
+        }
+      }
       for (const ped of this.sim.stage.pedestals) {
         if (Math.hypot(wp.x - ped.pos.x, wp.y - ped.pos.y) <= 42) {
           const next = this.sim.selectedPedestalId === ped.id ? null : ped.id;
@@ -1049,14 +999,6 @@ export class BattleStageView {
     const ww = this.sim.stage.worldWidth;
     const wh = this.sim.stage.worldHeight;
 
-    // 0. Localized wind displacement sway for Stage 1 painted banners, pine trees & sky clouds
-    if (this.windFilter && this.windSprite) {
-      const gustX = Math.sin(t * 2.15) * 5.6 + Math.sin(t * 4.1) * 1.9;
-      const gustY = Math.cos(t * 1.75) * 1.8;
-      this.windFilter.scale.x = gustX;
-      this.windFilter.scale.y = gustY;
-    }
-
     // 1. Volumetric firelight bloom pulse
     for (let i = 0; i < this.brazierBloomSprites.length; i++) {
       const spr = this.brazierBloomSprites[i];
@@ -1212,6 +1154,79 @@ export class BattleStageView {
         }
       }
     }
+
+    // Interactive powder keg traps on chokepoints
+    for (const trap of this.sim.traps) {
+      const ready = trap.timer <= 0;
+      const canAfford = this.sim.gold >= trap.cost && this.sim.status === 'playing';
+      const tx = trap.pos.x;
+      const ty = trap.pos.y;
+
+      // Ground shadow & ready ring
+      sg.ellipse(tx, ty + 4, 16, 7).fill({ color: 0x05080f, alpha: 0.45 });
+      if (ready) {
+        g.ellipse(tx, ty + 2, 19 + pulse * 3.5, 9.5 + pulse * 1.8).stroke({
+          width: canAfford ? 1.8 : 1.1,
+          color: canAfford ? 0xf97316 : 0x78716c,
+          alpha: canAfford ? 0.55 + pulse * 0.35 : 0.32,
+        });
+      }
+      // Barrel body (crimson-bronze powder keg)
+      const bodyColor = ready ? 0xb91c1c : 0x3f3f46;
+      const hoopColor = ready ? 0xf59e0b : 0x71717a;
+      ov.roundRect(tx - 9, ty - 14, 18, 17, 4)
+        .fill({ color: bodyColor, alpha: ready ? 0.96 : 0.72 })
+        .stroke({ width: 1.4, color: hoopColor, alpha: 0.92 });
+      ov.rect(tx - 9.5, ty - 9, 19, 2.2).fill({ color: hoopColor, alpha: 0.9 });
+      ov.rect(tx - 9.5, ty - 2, 19, 2.2).fill({ color: hoopColor, alpha: 0.9 });
+      // Fuse spark when ready
+      if (ready && canAfford) {
+        ov.moveTo(tx, ty - 14).lineTo(tx + 4, ty - 19).stroke({ width: 1.4, color: 0xd6d3d1 });
+        ov.circle(tx + 4, ty - 20, 2.4 + pulse * 1.4).fill({ color: 0xfef08a, alpha: 0.95 });
+      }
+
+      let lbl = this.trapLabels.get(trap.id);
+      if (!lbl) {
+        lbl = new Text({
+          text: `${trap.cost}`,
+          style: {
+            fontFamily: 'system-ui, -apple-system, sans-serif',
+            fontSize: 10,
+            fontWeight: '800',
+            fill: 0xfef08a,
+            stroke: { color: 0x090b10, width: 3 },
+          },
+        });
+        lbl.anchor.set(0.5, 0);
+        this.badgeLayer.addChild(lbl);
+        this.trapLabels.set(trap.id, lbl);
+      }
+      lbl.position.set(tx, ty + 6);
+      if (ready) {
+        lbl.text = `🔥${trap.cost}`;
+        lbl.style.fill = canAfford ? 0xfef08a : 0x9ca3af;
+      } else {
+        lbl.text = `${Math.ceil(trap.timer)}s`;
+        lbl.style.fill = 0x94a3b8;
+      }
+    }
+
+    // Expanding explosion shockwaves (powder kegs & Fire Tactic)
+    for (let i = this.blastWaves.length - 1; i >= 0; i--) {
+      const bw = this.blastWaves[i];
+      bw.age += 1 / 60;
+      const p = Math.min(1, bw.age / bw.duration);
+      if (p >= 1) {
+        this.blastWaves.splice(i, 1);
+        continue;
+      }
+      const easeOut = 1 - Math.pow(1 - p, 2.5);
+      const r = bw.radius * easeOut;
+      const alpha = (1 - p) * 0.85;
+      ov.circle(bw.x, bw.y, r)
+        .fill({ color: bw.color, alpha: alpha * 0.22 })
+        .stroke({ width: 5 * (1 - p) + 1.5, color: bw.color, alpha });
+    }
   }
 
   private updateEmbers(dt: number): void {
@@ -1245,6 +1260,10 @@ export class BattleStageView {
       badge.plate.destroy({ children: true });
     }
     this.heroBadges.clear();
+    for (const lbl of this.trapLabels.values()) {
+      lbl.destroy();
+    }
+    this.trapLabels.clear();
     for (const ev of this.enemyViews.values()) ev.dispose();
     this.enemyViews.clear();
     for (const tex of this.generatedTextures) tex.destroy(true);

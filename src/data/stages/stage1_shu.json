@@ -61,6 +61,10 @@
     { "id": "ped_east_low", "name": "淵口點將台", "hint": "東南石台，死守東面彎道", "pos": { "x": 670, "y": 363 } },
     { "id": "ped_gate", "name": "雄關點將台", "hint": "城門前最後防線，死守 10 條據點生命！", "pos": { "x": 706, "y": 128 } }
   ],
+  "traps": [
+    { "id": "keg_1", "pos": { "x": 292, "y": 395 }, "cost": 45, "damage": 260, "radius": 135, "cooldown": 25 },
+    { "id": "keg_2", "pos": { "x": 612, "y": 335 }, "cost": 45, "damage": 260, "radius": 135, "cooldown": 25 }
+  ],
   "allowedHeroIds": ["guan_yu", "huang_zhong", "zhuge_liang", "ma_chao", "zhang_fei", "liu_bei", "zhao_yun"],
   "waves": [
     {

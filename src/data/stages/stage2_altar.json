@@ -62,6 +62,10 @@
     { "id": "s2_ped_south", "name": "幽洞南台", "hint": "西南崖邊高台，支援中遠程輸出", "pos": { "x": 182, "y": 494 } },
     { "id": "s2_ped_gate_g", "name": "深淵墩台", "hint": "橋下高台，補刀控場防線", "pos": { "x": 468, "y": 514 } }
   ],
+  "traps": [
+    { "id": "s2_keg_1", "pos": { "x": 542, "y": 362 }, "cost": 45, "damage": 260, "radius": 135, "cooldown": 25 },
+    { "id": "s2_keg_2", "pos": { "x": 755, "y": 325 }, "cost": 45, "damage": 260, "radius": 135, "cooldown": 25 }
+  ],
   "allowedHeroIds": ["guan_yu", "huang_zhong", "zhuge_liang", "ma_chao", "zhang_fei", "liu_bei", "zhao_yun"],
   "waves": [
     {

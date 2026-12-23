@@ -37,7 +37,18 @@ export const WaveGroupSchema = z.object({
   count: z.number().int().positive(),
   interval: z.number().positive(),
   startDelay: z.number().min(0).default(0),
+  lane: z.number().int().min(0).optional(),
 });
+
+export const TrapSchema = z.object({
+  id: z.string().min(1),
+  pos: Vec2Schema,
+  cost: z.number().int().min(0).default(45),
+  damage: z.number().positive().default(260),
+  radius: z.number().positive().default(135),
+  cooldown: z.number().positive().default(25),
+});
+export type TrapDef = z.infer<typeof TrapSchema>;
 
 export const WaveDefSchema = z.object({
   id: z.number().int().positive(),
@@ -62,6 +73,8 @@ export const StageSchema = z.object({
   gatePos: Vec2Schema.optional(),
   braziers: z.array(Vec2Schema).default([]),
   path: z.array(Vec2Schema).min(2),
+  paths: z.array(z.array(Vec2Schema).min(2)).optional(),
+  traps: z.array(TrapSchema).optional(),
   pedestals: z.array(PedestalSchema).min(1),
   allowedHeroIds: z.array(z.string().min(1)).min(1),
   waves: z.array(WaveDefSchema).min(1),
