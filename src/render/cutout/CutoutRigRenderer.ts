@@ -1,4 +1,4 @@
-import { ColorMatrixFilter, Container, Graphics, Matrix, Sprite } from 'pixi.js';
+import { ColorMatrixFilter, Container, Graphics, Sprite } from 'pixi.js';
 import type { LoadedCutoutAtlas, ResourceManager } from '../../core/ResourceManager';
 import type { ArchetypeDef, BoneDef, CharacterDef, PartOverride } from '../../schemas';
 import type { CharacterRenderState, ICharacterRenderer } from '../interfaces/ICharacterRenderer';
@@ -203,27 +203,40 @@ export class CutoutRigRenderer implements ICharacterRenderer {
     }
 
     // Second pass: 'back' drawLayer bones live outside the skeletal subtree, so compose their
-    // world transform manually from the (already updated) parent chain, excluding rigRoot.
+    // world transform using exact 2D forward kinematics from parent -> child (excluding rigRoot).
     for (const node of this.bones.values()) {
       if (node.def.drawLayer !== 'back') continue;
       const pose = evaluateBoneClip(clip, node.def.id, renderState.normalizedTime);
-      const m = new Matrix();
       const chain: Container[] = [];
       let p: Container | null = node.def.parent ? (this.bones.get(node.def.parent)?.container ?? null) : null;
       while (p && p !== this.rigRoot) {
         chain.unshift(p);
         p = p.parent;
       }
+      let wx = 0;
+      let wy = 0;
+      let wrot = 0;
+      let wsx = 1;
+      let wsy = 1;
       for (const c of chain) {
-        m.translate(c.x, c.y).rotate(c.rotation).scale(c.scale.x, c.scale.y);
+        const cosR = Math.cos(wrot);
+        const sinR = Math.sin(wrot);
+        wx += c.x * wsx * cosR - c.y * wsy * sinR;
+        wy += c.x * wsx * sinR + c.y * wsy * cosR;
+        wrot += c.rotation;
+        wsx *= c.scale.x;
+        wsy *= c.scale.y;
       }
-      m
-        .translate(node.def.x + pose.x, node.def.y + pose.y)
-        .rotate((node.def.rotation + pose.rotation) * DEG_TO_RAD)
-        .scale(node.def.scaleX * pose.scaleX, node.def.scaleY * pose.scaleY);
-      node.container.position.set(m.tx, m.ty);
-      node.container.rotation = Math.atan2(m.b, m.a);
-      node.container.scale.set(Math.hypot(m.a, m.b), Math.hypot(m.c, m.d));
+      const lx = node.def.x + pose.x;
+      const ly = node.def.y + pose.y;
+      const cosR = Math.cos(wrot);
+      const sinR = Math.sin(wrot);
+      node.container.position.set(
+        wx + lx * wsx * cosR - ly * wsy * sinR,
+        wy + lx * wsx * sinR + ly * wsy * cosR
+      );
+      node.container.rotation = wrot + (node.def.rotation + pose.rotation) * DEG_TO_RAD;
+      node.container.scale.set(wsx * node.def.scaleX * pose.scaleX, wsy * node.def.scaleY * pose.scaleY);
       node.container.alpha = pose.alpha;
     }
 
