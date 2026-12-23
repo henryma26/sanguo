@@ -1,0 +1,97 @@
+{
+  "id": "stage5_changban_bamboo",
+  "name": "長阪坡・迷霧竹海",
+  "route": "shu",
+  "worldWidth": 1000,
+  "worldHeight": 600,
+  "startingGold": 320,
+  "maxLives": 10,
+  "mapTexturePath": "assets/maps/stage5_changban.webp",
+  "bgmPath": "assets/audio/music/usualfight.mp3",
+  "spawnPos": { "x": 90, "y": 165 },
+  "gatePos": { "x": 868, "y": 208 },
+  "braziers": [
+    { "x": 148, "y": 135 },
+    { "x": 825, "y": 175 }
+  ],
+  "path": [
+    { "x": 90, "y": 165 },
+    { "x": 205, "y": 176 },
+    { "x": 288, "y": 200 },
+    { "x": 326, "y": 245 },
+    { "x": 308, "y": 330 },
+    { "x": 342, "y": 415 },
+    { "x": 410, "y": 456 },
+    { "x": 485, "y": 462 },
+    { "x": 558, "y": 432 },
+    { "x": 598, "y": 378 },
+    { "x": 605, "y": 275 },
+    { "x": 656, "y": 200 },
+    { "x": 748, "y": 196 },
+    { "x": 868, "y": 208 }
+  ],
+  "pedestals": [
+    { "id": "s5_ped_center", "name": "竹峽中台", "hint": "S形峽谷核心高台，兼顧東西兩段彎道！", "pos": { "x": 475, "y": 374 } },
+    { "id": "s5_ped_west", "name": "西澗石台", "hint": "俯瞰西口石道與瀑布拱橋", "pos": { "x": 215, "y": 289 } },
+    { "id": "s5_ped_mid_n", "name": "雲溪北台", "hint": "雙重折返上層攔截位", "pos": { "x": 425, "y": 248 } },
+    { "id": "s5_ped_south", "name": "南坡石台", "hint": "長彎道正南高台，最適合遠程射擊", "pos": { "x": 475, "y": 530 } },
+    { "id": "s5_ped_north", "name": "松風高台", "hint": "山泉上方要衝", "pos": { "x": 535, "y": 161 } },
+    { "id": "s5_ped_east", "name": "東溪石台", "hint": "拱橋南側最後防線", "pos": { "x": 725, "y": 321 } },
+    { "id": "s5_ped_gate", "name": "長阪雄關", "hint": "關門前最後一道點將台！", "pos": { "x": 765, "y": 120 } }
+  ],
+  "traps": [
+    { "id": "s5_keg_w", "pos": { "x": 342, "y": 415 }, "cost": 45, "damage": 280, "radius": 140, "cooldown": 25 },
+    { "id": "s5_keg_e", "pos": { "x": 605, "y": 275 }, "cost": 45, "damage": 280, "radius": 140, "cooldown": 25 }
+  ],
+  "props": [
+    { "type": "pine_tree", "x": 245, "y": 98, "scale": 0.44, "phase": 0.5 },
+    { "type": "pine_tree", "x": 665, "y": 78, "scale": 0.42, "flipX": true, "phase": 1.8 }
+  ],
+  "allowedHeroIds": ["guan_yu", "huang_zhong", "zhuge_liang", "ma_chao", "zhang_fei", "liu_bei", "zhao_yun", "lu_bu", "xu_chu", "dian_wei", "gan_ning", "pang_de", "wen_chou", "taishi_ci", "yan_liang", "zhang_liao", "sun_ce"],
+  "waves": [
+    {
+      "id": 1,
+      "title": "竹林斥候",
+      "announcement": "敵軍自山谷石道湧出！",
+      "clearBonus": 60,
+      "groups": [
+        { "enemyId": "yt_infantry", "count": 8, "interval": 1.0, "startDelay": 0.4 },
+        { "enemyId": "yt_cavalry", "count": 3, "interval": 1.3, "startDelay": 3.2 }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "迷霧重裝",
+      "announcement": "重盾兵與玄甲魔兵逼近長阪坡！",
+      "clearBonus": 75,
+      "groups": [
+        { "enemyId": "yt_shield", "count": 4, "interval": 1.8, "startDelay": 0.4 },
+        { "enemyId": "yt_ironclad", "count": 2, "interval": 2.4, "startDelay": 2.2 },
+        { "enemyId": "yt_taoist", "count": 2, "interval": 2.5, "startDelay": 3.5 }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "衝車破陣",
+      "announcement": "攻城車、督軍與召屍幡手登場！",
+      "clearBonus": 90,
+      "groups": [
+        { "enemyId": "yt_ram", "count": 1, "interval": 1.0, "startDelay": 0.4 },
+        { "enemyId": "yt_warlord", "count": 1, "interval": 1.0, "startDelay": 1.5 },
+        { "enemyId": "yt_bannerman", "count": 4, "interval": 2.1, "startDelay": 2.4 }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "竹海總攻",
+      "announcement": "首領【張角】領銜精英大軍殺到！",
+      "clearBonus": 150,
+      "groups": [
+        { "enemyId": "yt_shield", "count": 4, "interval": 1.6, "startDelay": 0.3 },
+        { "enemyId": "boss_zhangjiao", "count": 1, "interval": 1.0, "startDelay": 2.2 },
+        { "enemyId": "yt_taoist", "count": 2, "interval": 2.5, "startDelay": 3.2 },
+        { "enemyId": "yt_cavalry", "count": 6, "interval": 0.95, "startDelay": 4.2 }
+      ]
+    }
+  ]
+}

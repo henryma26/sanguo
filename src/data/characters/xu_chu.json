@@ -1,0 +1,44 @@
+{
+  "id": "xu_chu",
+  "name": "許褚",
+  "title": "金剛",
+  "faction": "wei",
+  "rarity": "SSR",
+  "archetypeId": "polearm",
+  "roleTag": "虎癡重擊・震地破盾",
+  "styleTag": "長柄",
+  "basicSkillId": "xu_chu_basic",
+  "ultimateSkillId": "xu_chu_ult",
+  "stats": {
+    "maxHp": 1520,
+    "attack": 65,
+    "attackSpeed": 1.0,
+    "range": 136,
+    "critChance": 0.25,
+    "critMultiplier": 1.75,
+    "armorPen": 0.18,
+    "deployCost": 120,
+    "upgradeCosts": [
+      100,
+      160
+    ]
+  },
+  "visual": {
+    "renderer": "cutout",
+    "atlasPath": "assets/characters/zhang_fei_cutout.json",
+    "portraitPath": "assets/ui/portrait_xuchu.webp",
+    "scale": 0.45,
+    "accentColor": "#3b82f6",
+    "parts": {},
+    "tierWeaponTints": [
+      "#ffffff",
+      "#3b82f6",
+      "#fef08a"
+    ]
+  },
+  "audio": {
+    "attackSfx": "spear_smash",
+    "ultimateSfx": "explosion",
+    "deploySfx": "horn"
+  }
+}

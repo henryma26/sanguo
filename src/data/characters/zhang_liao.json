@@ -1,0 +1,44 @@
+{
+  "id": "zhang_liao",
+  "name": "張遼",
+  "title": "威風",
+  "faction": "wei",
+  "rarity": "UR",
+  "archetypeId": "polearm",
+  "roleTag": "威震逍遙津・全能統帥",
+  "styleTag": "長柄",
+  "basicSkillId": "zhang_liao_basic",
+  "ultimateSkillId": "zhang_liao_ult",
+  "stats": {
+    "maxHp": 1744,
+    "attack": 63,
+    "attackSpeed": 1.24,
+    "range": 154,
+    "critChance": 0.19,
+    "critMultiplier": 1.9,
+    "armorPen": 0.14,
+    "deployCost": 145,
+    "upgradeCosts": [
+      115,
+      185
+    ]
+  },
+  "visual": {
+    "renderer": "cutout",
+    "atlasPath": "assets/characters/zhao_yun_cutout.json",
+    "portraitPath": "assets/ui/portrait_zhangliao.webp",
+    "scale": 0.45,
+    "accentColor": "#38bdf8",
+    "parts": {},
+    "tierWeaponTints": [
+      "#ffffff",
+      "#38bdf8",
+      "#fef08a"
+    ]
+  },
+  "audio": {
+    "attackSfx": "spear_smash",
+    "ultimateSfx": "explosion",
+    "deploySfx": "horn"
+  }
+}

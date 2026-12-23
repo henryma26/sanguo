@@ -1,0 +1,44 @@
+{
+  "id": "dian_wei",
+  "name": "典韋",
+  "title": "護衛",
+  "faction": "wei",
+  "rarity": "SSR",
+  "archetypeId": "polearm",
+  "roleTag": "古之惡來・雙戟近衛",
+  "styleTag": "長柄",
+  "basicSkillId": "dian_wei_basic",
+  "ultimateSkillId": "dian_wei_ult",
+  "stats": {
+    "maxHp": 1448,
+    "attack": 65,
+    "attackSpeed": 1.18,
+    "range": 134,
+    "critChance": 0.23,
+    "critMultiplier": 1.75,
+    "armorPen": 0.17,
+    "deployCost": 115,
+    "upgradeCosts": [
+      100,
+      160
+    ]
+  },
+  "visual": {
+    "renderer": "cutout",
+    "atlasPath": "assets/characters/zhang_fei_cutout.json",
+    "portraitPath": "assets/ui/portrait_dianwei.webp",
+    "scale": 0.45,
+    "accentColor": "#60a5fa",
+    "parts": {},
+    "tierWeaponTints": [
+      "#ffffff",
+      "#60a5fa",
+      "#fef08a"
+    ]
+  },
+  "audio": {
+    "attackSfx": "spear_smash",
+    "ultimateSfx": "explosion",
+    "deploySfx": "horn"
+  }
+}

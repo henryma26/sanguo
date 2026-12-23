@@ -188,6 +188,8 @@ export class GameApp {
                 <a class="tools-item" href="./index.html?stage=stage1_shu_twilight">🗺 第 1 關：烽火古道</a>
                 <a class="tools-item" href="./index.html?stage=stage2_yellow_turban_altar">🗺 第 2 關：黃巾祭壇</a>
                 <a class="tools-item" href="./index.html?stage=stage3_wheat_valley">🗺 第 3 關：焚麥雙隘（雙路）</a>
+                <a class="tools-item" href="./index.html?stage=stage4_chibi_naval">🗺 第 4 關：赤壁水寨（雙路）</a>
+                <a class="tools-item" href="./index.html?stage=stage5_changban_bamboo">🗺 第 5 關：長阪坡竹海</a>
                 <button class="tools-item" id="btn-backend" title="切換渲染後端：分件骨骼 vs 逐幀精靈表">🦴 渲染：分件骨骼</button>
                 <a class="tools-item" href="./workbench.html" title="開啟內部角色工廠與 Hit Frame 工具台">🛠 開啟角色工作台</a>
               </div>

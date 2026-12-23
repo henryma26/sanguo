@@ -309,5 +309,445 @@
       "ultimateSfx": "heavy_slash",
       "deploySfx": "horn"
     }
+  },
+  {
+    "id": "lu_bu",
+    "name": "呂布",
+    "title": "飛將",
+    "faction": "neutral",
+    "rarity": "UR",
+    "archetypeId": "polearm",
+    "roleTag": "無雙爆發・破甲橫掃",
+    "styleTag": "長柄",
+    "basicSkillId": "lu_bu_basic",
+    "ultimateSkillId": "lu_bu_ult",
+    "stats": {
+      "maxHp": 1696,
+      "attack": 68,
+      "attackSpeed": 1.28,
+      "range": 158,
+      "critChance": 0.31,
+      "critMultiplier": 1.9,
+      "armorPen": 0.22,
+      "deployCost": 160,
+      "upgradeCosts": [
+        115,
+        185
+      ]
+    },
+    "visual": {
+      "renderer": "cutout",
+      "atlasPath": "assets/characters/zhao_yun_cutout.json",
+      "portraitPath": "assets/ui/portrait_lubu.webp",
+      "scale": 0.45,
+      "accentColor": "#ef4444",
+      "parts": {},
+      "tierWeaponTints": [
+        "#ffffff",
+        "#ef4444",
+        "#fef08a"
+      ]
+    },
+    "audio": {
+      "attackSfx": "spear_smash",
+      "ultimateSfx": "explosion",
+      "deploySfx": "horn"
+    }
+  },
+  {
+    "id": "xu_chu",
+    "name": "許褚",
+    "title": "金剛",
+    "faction": "wei",
+    "rarity": "SSR",
+    "archetypeId": "polearm",
+    "roleTag": "虎癡重擊・震地破盾",
+    "styleTag": "長柄",
+    "basicSkillId": "xu_chu_basic",
+    "ultimateSkillId": "xu_chu_ult",
+    "stats": {
+      "maxHp": 1520,
+      "attack": 65,
+      "attackSpeed": 1.0,
+      "range": 136,
+      "critChance": 0.25,
+      "critMultiplier": 1.75,
+      "armorPen": 0.18,
+      "deployCost": 120,
+      "upgradeCosts": [
+        100,
+        160
+      ]
+    },
+    "visual": {
+      "renderer": "cutout",
+      "atlasPath": "assets/characters/zhang_fei_cutout.json",
+      "portraitPath": "assets/ui/portrait_xuchu.webp",
+      "scale": 0.45,
+      "accentColor": "#3b82f6",
+      "parts": {},
+      "tierWeaponTints": [
+        "#ffffff",
+        "#3b82f6",
+        "#fef08a"
+      ]
+    },
+    "audio": {
+      "attackSfx": "spear_smash",
+      "ultimateSfx": "explosion",
+      "deploySfx": "horn"
+    }
+  },
+  {
+    "id": "dian_wei",
+    "name": "典韋",
+    "title": "護衛",
+    "faction": "wei",
+    "rarity": "SSR",
+    "archetypeId": "polearm",
+    "roleTag": "古之惡來・雙戟近衛",
+    "styleTag": "長柄",
+    "basicSkillId": "dian_wei_basic",
+    "ultimateSkillId": "dian_wei_ult",
+    "stats": {
+      "maxHp": 1448,
+      "attack": 65,
+      "attackSpeed": 1.18,
+      "range": 134,
+      "critChance": 0.23,
+      "critMultiplier": 1.75,
+      "armorPen": 0.17,
+      "deployCost": 115,
+      "upgradeCosts": [
+        100,
+        160
+      ]
+    },
+    "visual": {
+      "renderer": "cutout",
+      "atlasPath": "assets/characters/zhang_fei_cutout.json",
+      "portraitPath": "assets/ui/portrait_dianwei.webp",
+      "scale": 0.45,
+      "accentColor": "#60a5fa",
+      "parts": {},
+      "tierWeaponTints": [
+        "#ffffff",
+        "#60a5fa",
+        "#fef08a"
+      ]
+    },
+    "audio": {
+      "attackSfx": "spear_smash",
+      "ultimateSfx": "explosion",
+      "deploySfx": "horn"
+    }
+  },
+  {
+    "id": "gan_ning",
+    "name": "甘寧",
+    "title": "威風",
+    "faction": "wu",
+    "rarity": "SSR",
+    "archetypeId": "polearm",
+    "roleTag": "錦帆突襲・高暴連斬",
+    "styleTag": "長柄",
+    "basicSkillId": "gan_ning_basic",
+    "ultimateSkillId": "gan_ning_ult",
+    "stats": {
+      "maxHp": 1688,
+      "attack": 64,
+      "attackSpeed": 1.26,
+      "range": 146,
+      "critChance": 0.22,
+      "critMultiplier": 1.75,
+      "armorPen": 0.16,
+      "deployCost": 120,
+      "upgradeCosts": [
+        100,
+        160
+      ]
+    },
+    "visual": {
+      "renderer": "cutout",
+      "atlasPath": "assets/characters/ma_chao_cutout.json",
+      "portraitPath": "assets/ui/portrait_ganning.webp",
+      "scale": 0.45,
+      "accentColor": "#f97316",
+      "parts": {},
+      "tierWeaponTints": [
+        "#ffffff",
+        "#f97316",
+        "#fef08a"
+      ]
+    },
+    "audio": {
+      "attackSfx": "sword_smash",
+      "ultimateSfx": "explosion",
+      "deploySfx": "horn"
+    }
+  },
+  {
+    "id": "pang_de",
+    "name": "龐德",
+    "title": "白馬",
+    "faction": "wei",
+    "rarity": "SSR",
+    "archetypeId": "polearm",
+    "roleTag": "抬棺決戰・破甲衝鋒",
+    "styleTag": "長柄",
+    "basicSkillId": "pang_de_basic",
+    "ultimateSkillId": "pang_de_ult",
+    "stats": {
+      "maxHp": 1640,
+      "attack": 64,
+      "attackSpeed": 1.18,
+      "range": 148,
+      "critChance": 0.22,
+      "critMultiplier": 1.75,
+      "armorPen": 0.16,
+      "deployCost": 115,
+      "upgradeCosts": [
+        100,
+        160
+      ]
+    },
+    "visual": {
+      "renderer": "cutout",
+      "atlasPath": "assets/characters/zhao_yun_cutout.json",
+      "portraitPath": "assets/ui/portrait_pangde.webp",
+      "scale": 0.45,
+      "accentColor": "#93c5fd",
+      "parts": {},
+      "tierWeaponTints": [
+        "#ffffff",
+        "#93c5fd",
+        "#fef08a"
+      ]
+    },
+    "audio": {
+      "attackSfx": "spear_smash",
+      "ultimateSfx": "explosion",
+      "deploySfx": "horn"
+    }
+  },
+  {
+    "id": "wen_chou",
+    "name": "文醜",
+    "title": "騎將",
+    "faction": "neutral",
+    "rarity": "SR",
+    "archetypeId": "polearm",
+    "roleTag": "河北猛將・疾風突刺",
+    "styleTag": "長柄",
+    "basicSkillId": "wen_chou_basic",
+    "ultimateSkillId": "wen_chou_ult",
+    "stats": {
+      "maxHp": 1624,
+      "attack": 64,
+      "attackSpeed": 1.14,
+      "range": 144,
+      "critChance": 0.22,
+      "critMultiplier": 1.75,
+      "armorPen": 0.16,
+      "deployCost": 90,
+      "upgradeCosts": [
+        100,
+        160
+      ]
+    },
+    "visual": {
+      "renderer": "cutout",
+      "atlasPath": "assets/characters/ma_chao_cutout.json",
+      "portraitPath": "assets/ui/portrait_wenchou.webp",
+      "scale": 0.45,
+      "accentColor": "#14b8a6",
+      "parts": {},
+      "tierWeaponTints": [
+        "#ffffff",
+        "#14b8a6",
+        "#fef08a"
+      ]
+    },
+    "audio": {
+      "attackSfx": "spear_smash",
+      "ultimateSfx": "explosion",
+      "deploySfx": "horn"
+    }
+  },
+  {
+    "id": "taishi_ci",
+    "name": "太史慈",
+    "title": "戟神",
+    "faction": "wu",
+    "rarity": "SSR",
+    "archetypeId": "archer",
+    "roleTag": "神射連珠・遠距貫甲",
+    "styleTag": "神射",
+    "basicSkillId": "taishi_ci_basic",
+    "ultimateSkillId": "taishi_ci_ult",
+    "stats": {
+      "maxHp": 1656,
+      "attack": 63,
+      "attackSpeed": 1.32,
+      "range": 254,
+      "critChance": 0.21,
+      "critMultiplier": 1.75,
+      "armorPen": 0.15,
+      "deployCost": 125,
+      "upgradeCosts": [
+        100,
+        160
+      ]
+    },
+    "visual": {
+      "renderer": "cutout",
+      "atlasPath": "assets/characters/huang_zhong_cutout.json",
+      "portraitPath": "assets/ui/portrait_taishici.webp",
+      "scale": 0.45,
+      "accentColor": "#fb923c",
+      "parts": {},
+      "tierWeaponTints": [
+        "#ffffff",
+        "#fb923c",
+        "#fef08a"
+      ]
+    },
+    "audio": {
+      "attackSfx": "arrow",
+      "ultimateSfx": "explosion",
+      "deploySfx": "horn"
+    }
+  },
+  {
+    "id": "yan_liang",
+    "name": "顏良",
+    "title": "威風",
+    "faction": "neutral",
+    "rarity": "SR",
+    "archetypeId": "polearm",
+    "roleTag": "勇冠三軍・範圍揮砍",
+    "styleTag": "長柄",
+    "basicSkillId": "yan_liang_basic",
+    "ultimateSkillId": "yan_liang_ult",
+    "stats": {
+      "maxHp": 1632,
+      "attack": 63,
+      "attackSpeed": 1.12,
+      "range": 142,
+      "critChance": 0.21,
+      "critMultiplier": 1.75,
+      "armorPen": 0.15,
+      "deployCost": 90,
+      "upgradeCosts": [
+        100,
+        160
+      ]
+    },
+    "visual": {
+      "renderer": "cutout",
+      "atlasPath": "assets/characters/guan_yu_cutout.json",
+      "portraitPath": "assets/ui/portrait_yanliang.webp",
+      "scale": 0.45,
+      "accentColor": "#2dd4bf",
+      "parts": {},
+      "tierWeaponTints": [
+        "#ffffff",
+        "#2dd4bf",
+        "#fef08a"
+      ]
+    },
+    "audio": {
+      "attackSfx": "sword_smash",
+      "ultimateSfx": "explosion",
+      "deploySfx": "horn"
+    }
+  },
+  {
+    "id": "zhang_liao",
+    "name": "張遼",
+    "title": "威風",
+    "faction": "wei",
+    "rarity": "UR",
+    "archetypeId": "polearm",
+    "roleTag": "威震逍遙津・全能統帥",
+    "styleTag": "長柄",
+    "basicSkillId": "zhang_liao_basic",
+    "ultimateSkillId": "zhang_liao_ult",
+    "stats": {
+      "maxHp": 1744,
+      "attack": 63,
+      "attackSpeed": 1.24,
+      "range": 154,
+      "critChance": 0.19,
+      "critMultiplier": 1.9,
+      "armorPen": 0.14,
+      "deployCost": 145,
+      "upgradeCosts": [
+        115,
+        185
+      ]
+    },
+    "visual": {
+      "renderer": "cutout",
+      "atlasPath": "assets/characters/zhao_yun_cutout.json",
+      "portraitPath": "assets/ui/portrait_zhangliao.webp",
+      "scale": 0.45,
+      "accentColor": "#38bdf8",
+      "parts": {},
+      "tierWeaponTints": [
+        "#ffffff",
+        "#38bdf8",
+        "#fef08a"
+      ]
+    },
+    "audio": {
+      "attackSfx": "spear_smash",
+      "ultimateSfx": "explosion",
+      "deploySfx": "horn"
+    }
+  },
+  {
+    "id": "sun_ce",
+    "name": "孫策",
+    "title": "勇將",
+    "faction": "wu",
+    "rarity": "SSR",
+    "archetypeId": "polearm",
+    "roleTag": "小霸王・霸氣範圍壓制",
+    "styleTag": "長柄",
+    "basicSkillId": "sun_ce_basic",
+    "ultimateSkillId": "sun_ce_ult",
+    "stats": {
+      "maxHp": 1736,
+      "attack": 63,
+      "attackSpeed": 1.22,
+      "range": 150,
+      "critChance": 0.19,
+      "critMultiplier": 1.75,
+      "armorPen": 0.14,
+      "deployCost": 130,
+      "upgradeCosts": [
+        100,
+        160
+      ]
+    },
+    "visual": {
+      "renderer": "cutout",
+      "atlasPath": "assets/characters/liu_bei_cutout.json",
+      "portraitPath": "assets/ui/portrait_sunce.webp",
+      "scale": 0.45,
+      "accentColor": "#ef4444",
+      "parts": {},
+      "tierWeaponTints": [
+        "#ffffff",
+        "#ef4444",
+        "#fef08a"
+      ]
+    },
+    "audio": {
+      "attackSfx": "spear_smash",
+      "ultimateSfx": "explosion",
+      "deploySfx": "horn"
+    }
   }
 ]

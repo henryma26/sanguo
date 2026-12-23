@@ -1,0 +1,123 @@
+{
+  "id": "stage4_chibi_naval",
+  "name": "赤壁・連環水寨",
+  "route": "wu",
+  "worldWidth": 1000,
+  "worldHeight": 600,
+  "startingGold": 320,
+  "maxLives": 10,
+  "mapTexturePath": "assets/maps/stage4_chibi.webp",
+  "bgmPath": "assets/audio/music/usualfight.mp3",
+  "spawnPos": { "x": 90, "y": 176 },
+  "gatePos": { "x": 865, "y": 286 },
+  "braziers": [
+    { "x": 148, "y": 152 },
+    { "x": 148, "y": 404 },
+    { "x": 828, "y": 252 },
+    { "x": 828, "y": 320 }
+  ],
+  "path": [
+    { "x": 90, "y": 176 },
+    { "x": 210, "y": 178 },
+    { "x": 340, "y": 218 },
+    { "x": 470, "y": 256 },
+    { "x": 600, "y": 236 },
+    { "x": 725, "y": 264 },
+    { "x": 865, "y": 286 }
+  ],
+  "paths": [
+    [
+      { "x": 90, "y": 176 },
+      { "x": 210, "y": 178 },
+      { "x": 340, "y": 218 },
+      { "x": 470, "y": 256 },
+      { "x": 600, "y": 236 },
+      { "x": 725, "y": 264 },
+      { "x": 865, "y": 286 }
+    ],
+    [
+      { "x": 90, "y": 428 },
+      { "x": 225, "y": 436 },
+      { "x": 360, "y": 426 },
+      { "x": 495, "y": 382 },
+      { "x": 620, "y": 368 },
+      { "x": 725, "y": 310 },
+      { "x": 865, "y": 286 }
+    ]
+  ],
+  "pedestals": [
+    { "id": "s4_ped_center", "name": "江心石墩", "hint": "扼守雙棧橋中央水面，極佳交叉火力位！", "pos": { "x": 565, "y": 297 } },
+    { "id": "s4_ped_west", "name": "西津哨台", "hint": "鎮守北南兩座木橋西側入口", "pos": { "x": 275, "y": 303 } },
+    { "id": "s4_ped_north", "name": "北岸石台", "hint": "攔截北線水寨來敵", "pos": { "x": 425, "y": 163 } },
+    { "id": "s4_ped_south", "name": "南岸石台", "hint": "攔截南線水寨來敵", "pos": { "x": 430, "y": 473 } },
+    { "id": "s4_ped_ne", "name": "連環北墩", "hint": "封鎖北橋匯合段", "pos": { "x": 685, "y": 172 } },
+    { "id": "s4_ped_se", "name": "連環南墩", "hint": "封鎖南橋匯合段", "pos": { "x": 690, "y": 444 } },
+    { "id": "s4_ped_gate", "name": "水門前哨", "hint": "水城正門最後防線！", "pos": { "x": 785, "y": 200 } }
+  ],
+  "traps": [
+    { "id": "s4_keg_n", "pos": { "x": 470, "y": 256 }, "cost": 45, "damage": 280, "radius": 140, "cooldown": 25 },
+    { "id": "s4_keg_s", "pos": { "x": 495, "y": 382 }, "cost": 45, "damage": 280, "radius": 140, "cooldown": 25 }
+  ],
+  "props": [
+    { "type": "yt_banner", "x": 148, "y": 152, "scale": 0.36, "phase": 0.5 },
+    { "type": "yt_banner", "x": 148, "y": 404, "scale": 0.36, "phase": 1.6 }
+  ],
+  "allowedHeroIds": ["guan_yu", "huang_zhong", "zhuge_liang", "ma_chao", "zhang_fei", "liu_bei", "zhao_yun", "lu_bu", "xu_chu", "dian_wei", "gan_ning", "pang_de", "wen_chou", "taishi_ci", "yan_liang", "zhang_liao", "sun_ce"],
+  "waves": [
+    {
+      "id": 1,
+      "title": "先鋒登棧",
+      "announcement": "南北兩座木棧橋同時有敵軍搶渡！",
+      "clearBonus": 65,
+      "groups": [
+        { "enemyId": "yt_infantry", "count": 6, "interval": 1.1, "startDelay": 0.4, "lane": 0 },
+        { "enemyId": "yt_infantry", "count": 6, "interval": 1.15, "startDelay": 1.0, "lane": 1 }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "火油輕騎",
+      "announcement": "高速騎兵與爆破兵衝過木橋！",
+      "clearBonus": 75,
+      "groups": [
+        { "enemyId": "yt_cavalry", "count": 4, "interval": 1.15, "startDelay": 0.4, "lane": 0 },
+        { "enemyId": "yt_bomber", "count": 3, "interval": 1.6, "startDelay": 0.9, "lane": 1 },
+        { "enemyId": "yt_shield", "count": 3, "interval": 1.9, "startDelay": 1.8, "lane": 1 }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "鐵甲壓橋",
+      "announcement": "玄甲魔兵護送妖道士進攻！",
+      "clearBonus": 85,
+      "groups": [
+        { "enemyId": "yt_ironclad", "count": 3, "interval": 2.3, "startDelay": 0.4, "lane": 0 },
+        { "enemyId": "yt_taoist", "count": 2, "interval": 2.5, "startDelay": 1.5, "lane": 0 },
+        { "enemyId": "yt_bannerman", "count": 3, "interval": 2.2, "startDelay": 1.2, "lane": 1 }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "雙督軍壓陣",
+      "announcement": "攻城車與督軍自南北兩線夾擊！",
+      "clearBonus": 100,
+      "groups": [
+        { "enemyId": "yt_ram", "count": 1, "interval": 1.0, "startDelay": 0.4, "lane": 0 },
+        { "enemyId": "yt_warlord", "count": 1, "interval": 1.0, "startDelay": 1.1, "lane": 1 },
+        { "enemyId": "yt_elite", "count": 4, "interval": 1.8, "startDelay": 2.2, "lane": 1 }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "赤壁決戰",
+      "announcement": "張角、張寶雙王親率水寨總攻！",
+      "clearBonus": 180,
+      "groups": [
+        { "enemyId": "boss_zhangbao", "count": 1, "interval": 1.0, "startDelay": 0.6, "lane": 0 },
+        { "enemyId": "boss_zhangjiao", "count": 1, "interval": 1.0, "startDelay": 2.8, "lane": 1 },
+        { "enemyId": "yt_taoist", "count": 2, "interval": 2.5, "startDelay": 3.5, "lane": 0 },
+        { "enemyId": "yt_cavalry", "count": 6, "interval": 1.0, "startDelay": 4.0, "lane": 1 }
+      ]
+    }
+  ]
+}

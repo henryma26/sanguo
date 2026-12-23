@@ -1,0 +1,44 @@
+{
+  "id": "sun_ce",
+  "name": "孫策",
+  "title": "勇將",
+  "faction": "wu",
+  "rarity": "SSR",
+  "archetypeId": "polearm",
+  "roleTag": "小霸王・霸氣範圍壓制",
+  "styleTag": "長柄",
+  "basicSkillId": "sun_ce_basic",
+  "ultimateSkillId": "sun_ce_ult",
+  "stats": {
+    "maxHp": 1736,
+    "attack": 63,
+    "attackSpeed": 1.22,
+    "range": 150,
+    "critChance": 0.19,
+    "critMultiplier": 1.75,
+    "armorPen": 0.14,
+    "deployCost": 130,
+    "upgradeCosts": [
+      100,
+      160
+    ]
+  },
+  "visual": {
+    "renderer": "cutout",
+    "atlasPath": "assets/characters/liu_bei_cutout.json",
+    "portraitPath": "assets/ui/portrait_sunce.webp",
+    "scale": 0.45,
+    "accentColor": "#ef4444",
+    "parts": {},
+    "tierWeaponTints": [
+      "#ffffff",
+      "#ef4444",
+      "#fef08a"
+    ]
+  },
+  "audio": {
+    "attackSfx": "spear_smash",
+    "ultimateSfx": "explosion",
+    "deploySfx": "horn"
+  }
+}

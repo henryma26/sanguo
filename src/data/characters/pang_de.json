@@ -1,0 +1,44 @@
+{
+  "id": "pang_de",
+  "name": "龐德",
+  "title": "白馬",
+  "faction": "wei",
+  "rarity": "SSR",
+  "archetypeId": "polearm",
+  "roleTag": "抬棺決戰・破甲衝鋒",
+  "styleTag": "長柄",
+  "basicSkillId": "pang_de_basic",
+  "ultimateSkillId": "pang_de_ult",
+  "stats": {
+    "maxHp": 1640,
+    "attack": 64,
+    "attackSpeed": 1.18,
+    "range": 148,
+    "critChance": 0.22,
+    "critMultiplier": 1.75,
+    "armorPen": 0.16,
+    "deployCost": 115,
+    "upgradeCosts": [
+      100,
+      160
+    ]
+  },
+  "visual": {
+    "renderer": "cutout",
+    "atlasPath": "assets/characters/zhao_yun_cutout.json",
+    "portraitPath": "assets/ui/portrait_pangde.webp",
+    "scale": 0.45,
+    "accentColor": "#93c5fd",
+    "parts": {},
+    "tierWeaponTints": [
+      "#ffffff",
+      "#93c5fd",
+      "#fef08a"
+    ]
+  },
+  "audio": {
+    "attackSfx": "spear_smash",
+    "ultimateSfx": "explosion",
+    "deploySfx": "horn"
+  }
+}

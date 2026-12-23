@@ -1,0 +1,44 @@
+{
+  "id": "gan_ning",
+  "name": "甘寧",
+  "title": "威風",
+  "faction": "wu",
+  "rarity": "SSR",
+  "archetypeId": "polearm",
+  "roleTag": "錦帆突襲・高暴連斬",
+  "styleTag": "長柄",
+  "basicSkillId": "gan_ning_basic",
+  "ultimateSkillId": "gan_ning_ult",
+  "stats": {
+    "maxHp": 1688,
+    "attack": 64,
+    "attackSpeed": 1.26,
+    "range": 146,
+    "critChance": 0.22,
+    "critMultiplier": 1.75,
+    "armorPen": 0.16,
+    "deployCost": 120,
+    "upgradeCosts": [
+      100,
+      160
+    ]
+  },
+  "visual": {
+    "renderer": "cutout",
+    "atlasPath": "assets/characters/ma_chao_cutout.json",
+    "portraitPath": "assets/ui/portrait_ganning.webp",
+    "scale": 0.45,
+    "accentColor": "#f97316",
+    "parts": {},
+    "tierWeaponTints": [
+      "#ffffff",
+      "#f97316",
+      "#fef08a"
+    ]
+  },
+  "audio": {
+    "attackSfx": "sword_smash",
+    "ultimateSfx": "explosion",
+    "deploySfx": "horn"
+  }
+}

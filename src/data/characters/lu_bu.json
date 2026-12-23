@@ -1,0 +1,44 @@
+{
+  "id": "lu_bu",
+  "name": "呂布",
+  "title": "飛將",
+  "faction": "neutral",
+  "rarity": "UR",
+  "archetypeId": "polearm",
+  "roleTag": "無雙爆發・破甲橫掃",
+  "styleTag": "長柄",
+  "basicSkillId": "lu_bu_basic",
+  "ultimateSkillId": "lu_bu_ult",
+  "stats": {
+    "maxHp": 1696,
+    "attack": 68,
+    "attackSpeed": 1.28,
+    "range": 158,
+    "critChance": 0.31,
+    "critMultiplier": 1.9,
+    "armorPen": 0.22,
+    "deployCost": 160,
+    "upgradeCosts": [
+      115,
+      185
+    ]
+  },
+  "visual": {
+    "renderer": "cutout",
+    "atlasPath": "assets/characters/zhao_yun_cutout.json",
+    "portraitPath": "assets/ui/portrait_lubu.webp",
+    "scale": 0.45,
+    "accentColor": "#ef4444",
+    "parts": {},
+    "tierWeaponTints": [
+      "#ffffff",
+      "#ef4444",
+      "#fef08a"
+    ]
+  },
+  "audio": {
+    "attackSfx": "spear_smash",
+    "ultimateSfx": "explosion",
+    "deploySfx": "horn"
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "id": "yan_liang",
+  "name": "顏良",
+  "title": "威風",
+  "faction": "neutral",
+  "rarity": "SR",
+  "archetypeId": "polearm",
+  "roleTag": "勇冠三軍・範圍揮砍",
+  "styleTag": "長柄",
+  "basicSkillId": "yan_liang_basic",
+  "ultimateSkillId": "yan_liang_ult",
+  "stats": {
+    "maxHp": 1632,
+    "attack": 63,
+    "attackSpeed": 1.12,
+    "range": 142,
+    "critChance": 0.21,
+    "critMultiplier": 1.75,
+    "armorPen": 0.15,
+    "deployCost": 90,
+    "upgradeCosts": [
+      100,
+      160
+    ]
+  },
+  "visual": {
+    "renderer": "cutout",
+    "atlasPath": "assets/characters/guan_yu_cutout.json",
+    "portraitPath": "assets/ui/portrait_yanliang.webp",
+    "scale": 0.45,
+    "accentColor": "#2dd4bf",
+    "parts": {},
+    "tierWeaponTints": [
+      "#ffffff",
+      "#2dd4bf",
+      "#fef08a"
+    ]
+  },
+  "audio": {
+    "attackSfx": "sword_smash",
+    "ultimateSfx": "explosion",
+    "deploySfx": "horn"
+  }
+}

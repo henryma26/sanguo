@@ -8,64 +8,283 @@
   "maxLives": 10,
   "mapTexturePath": "assets/maps/stage1_twilight_canyon.webp",
   "bgmPath": "assets/audio/music/usualfight.mp3",
-  "spawnPos": { "x": 112, "y": 158 },
-  "gatePos": { "x": 868, "y": 162 },
+  "spawnPos": {
+    "x": 112,
+    "y": 158
+  },
+  "gatePos": {
+    "x": 868,
+    "y": 162
+  },
   "braziers": [
-    { "x": 147, "y": 246 },
-    { "x": 230, "y": 196 },
-    { "x": 452, "y": 300 },
-    { "x": 445, "y": 492 },
-    { "x": 580, "y": 444 },
-    { "x": 626, "y": 318 },
-    { "x": 562, "y": 112 },
-    { "x": 646, "y": 158 },
-    { "x": 816, "y": 172 },
-    { "x": 896, "y": 228 }
+    {
+      "x": 147,
+      "y": 246
+    },
+    {
+      "x": 230,
+      "y": 196
+    },
+    {
+      "x": 452,
+      "y": 300
+    },
+    {
+      "x": 445,
+      "y": 492
+    },
+    {
+      "x": 580,
+      "y": 444
+    },
+    {
+      "x": 626,
+      "y": 318
+    },
+    {
+      "x": 562,
+      "y": 112
+    },
+    {
+      "x": 646,
+      "y": 158
+    },
+    {
+      "x": 816,
+      "y": 172
+    },
+    {
+      "x": 896,
+      "y": 228
+    }
   ],
   "path": [
-    { "x": 112, "y": 158 },
-    { "x": 148, "y": 196 },
-    { "x": 186, "y": 228 },
-    { "x": 226, "y": 252 },
-    { "x": 258, "y": 294 },
-    { "x": 270, "y": 344 },
-    { "x": 268, "y": 396 },
-    { "x": 286, "y": 442 },
-    { "x": 330, "y": 468 },
-    { "x": 394, "y": 472 },
-    { "x": 456, "y": 466 },
-    { "x": 518, "y": 450 },
-    { "x": 570, "y": 418 },
-    { "x": 592, "y": 376 },
-    { "x": 568, "y": 348 },
-    { "x": 520, "y": 324 },
-    { "x": 474, "y": 280 },
-    { "x": 448, "y": 234 },
-    { "x": 454, "y": 192 },
-    { "x": 484, "y": 164 },
-    { "x": 532, "y": 156 },
-    { "x": 586, "y": 166 },
-    { "x": 638, "y": 188 },
-    { "x": 694, "y": 210 },
-    { "x": 758, "y": 210 },
-    { "x": 818, "y": 194 },
-    { "x": 868, "y": 162 }
+    {
+      "x": 112,
+      "y": 158
+    },
+    {
+      "x": 148,
+      "y": 196
+    },
+    {
+      "x": 186,
+      "y": 228
+    },
+    {
+      "x": 226,
+      "y": 252
+    },
+    {
+      "x": 258,
+      "y": 294
+    },
+    {
+      "x": 270,
+      "y": 344
+    },
+    {
+      "x": 268,
+      "y": 396
+    },
+    {
+      "x": 286,
+      "y": 442
+    },
+    {
+      "x": 330,
+      "y": 468
+    },
+    {
+      "x": 394,
+      "y": 472
+    },
+    {
+      "x": 456,
+      "y": 466
+    },
+    {
+      "x": 518,
+      "y": 450
+    },
+    {
+      "x": 570,
+      "y": 418
+    },
+    {
+      "x": 592,
+      "y": 376
+    },
+    {
+      "x": 568,
+      "y": 348
+    },
+    {
+      "x": 520,
+      "y": 324
+    },
+    {
+      "x": 474,
+      "y": 280
+    },
+    {
+      "x": 448,
+      "y": 234
+    },
+    {
+      "x": 454,
+      "y": 192
+    },
+    {
+      "x": 484,
+      "y": 164
+    },
+    {
+      "x": 532,
+      "y": 156
+    },
+    {
+      "x": 586,
+      "y": 166
+    },
+    {
+      "x": 638,
+      "y": 188
+    },
+    {
+      "x": 694,
+      "y": 210
+    },
+    {
+      "x": 758,
+      "y": 210
+    },
+    {
+      "x": 818,
+      "y": 194
+    },
+    {
+      "x": 868,
+      "y": 162
+    }
   ],
   "pedestals": [
-    { "id": "ped_mid_left", "name": "中峽點將台", "hint": "扼守西橋落口與南谷大迴彎，兼顧前後雙段石橋（首發黃金位！）", "pos": { "x": 353, "y": 328 } },
-    { "id": "ped_west_top", "name": "西堡點將台", "hint": "俯瞰西橋入口與中段石橋，火力覆蓋極廣", "pos": { "x": 356, "y": 190 } },
-    { "id": "ped_west_low", "name": "南橋點將台", "hint": "鎮守西面石橋南側咽喉", "pos": { "x": 185, "y": 363 } },
-    { "id": "ped_south", "name": "南崖點將台", "hint": "西南崖底高台，攔截南谷長道敵軍", "pos": { "x": 371, "y": 500 } },
-    { "id": "ped_north", "name": "北嶺點將台", "hint": "最高點石堡，封鎖整段北嶺拱橋", "pos": { "x": 529, "y": 83 } },
-    { "id": "ped_center_east", "name": "東環點將台", "hint": "位於中東迴旋中心，雙向夾擊拱橋上下兩段！", "pos": { "x": 602, "y": 228 } },
-    { "id": "ped_east_low", "name": "淵口點將台", "hint": "東南石台，死守東面彎道", "pos": { "x": 670, "y": 363 } },
-    { "id": "ped_gate", "name": "雄關點將台", "hint": "城門前最後防線，死守 10 條據點生命！", "pos": { "x": 706, "y": 128 } }
+    {
+      "id": "ped_mid_left",
+      "name": "中峽點將台",
+      "hint": "扼守西橋落口與南谷大迴彎，兼顧前後雙段石橋（首發黃金位！）",
+      "pos": {
+        "x": 353,
+        "y": 328
+      }
+    },
+    {
+      "id": "ped_west_top",
+      "name": "西堡點將台",
+      "hint": "俯瞰西橋入口與中段石橋，火力覆蓋極廣",
+      "pos": {
+        "x": 356,
+        "y": 190
+      }
+    },
+    {
+      "id": "ped_west_low",
+      "name": "南橋點將台",
+      "hint": "鎮守西面石橋南側咽喉",
+      "pos": {
+        "x": 185,
+        "y": 363
+      }
+    },
+    {
+      "id": "ped_south",
+      "name": "南崖點將台",
+      "hint": "西南崖底高台，攔截南谷長道敵軍",
+      "pos": {
+        "x": 371,
+        "y": 500
+      }
+    },
+    {
+      "id": "ped_north",
+      "name": "北嶺點將台",
+      "hint": "最高點石堡，封鎖整段北嶺拱橋",
+      "pos": {
+        "x": 529,
+        "y": 83
+      }
+    },
+    {
+      "id": "ped_center_east",
+      "name": "東環點將台",
+      "hint": "位於中東迴旋中心，雙向夾擊拱橋上下兩段！",
+      "pos": {
+        "x": 602,
+        "y": 228
+      }
+    },
+    {
+      "id": "ped_east_low",
+      "name": "淵口點將台",
+      "hint": "東南石台，死守東面彎道",
+      "pos": {
+        "x": 670,
+        "y": 363
+      }
+    },
+    {
+      "id": "ped_gate",
+      "name": "雄關點將台",
+      "hint": "城門前最後防線，死守 10 條據點生命！",
+      "pos": {
+        "x": 706,
+        "y": 128
+      }
+    }
   ],
   "traps": [
-    { "id": "keg_1", "pos": { "x": 292, "y": 395 }, "cost": 45, "damage": 260, "radius": 135, "cooldown": 25 },
-    { "id": "keg_2", "pos": { "x": 612, "y": 335 }, "cost": 45, "damage": 260, "radius": 135, "cooldown": 25 }
+    {
+      "id": "keg_1",
+      "pos": {
+        "x": 292,
+        "y": 395
+      },
+      "cost": 45,
+      "damage": 260,
+      "radius": 135,
+      "cooldown": 25
+    },
+    {
+      "id": "keg_2",
+      "pos": {
+        "x": 612,
+        "y": 335
+      },
+      "cost": 45,
+      "damage": 260,
+      "radius": 135,
+      "cooldown": 25
+    }
   ],
-  "allowedHeroIds": ["guan_yu", "huang_zhong", "zhuge_liang", "ma_chao", "zhang_fei", "liu_bei", "zhao_yun"],
+  "allowedHeroIds": [
+    "guan_yu",
+    "huang_zhong",
+    "zhuge_liang",
+    "ma_chao",
+    "zhang_fei",
+    "liu_bei",
+    "zhao_yun",
+    "lu_bu",
+    "xu_chu",
+    "dian_wei",
+    "gan_ning",
+    "pang_de",
+    "wen_chou",
+    "taishi_ci",
+    "yan_liang",
+    "zhang_liao",
+    "sun_ce"
+  ],
   "waves": [
     {
       "id": 1,
@@ -73,8 +292,18 @@
       "announcement": "敵軍步卒湧入古道！",
       "clearBonus": 50,
       "groups": [
-        { "enemyId": "yt_infantry", "count": 6, "interval": 1.15, "startDelay": 0.4 },
-        { "enemyId": "yt_bomber", "count": 2, "interval": 1.8, "startDelay": 2.4 }
+        {
+          "enemyId": "yt_infantry",
+          "count": 6,
+          "interval": 1.15,
+          "startDelay": 0.4
+        },
+        {
+          "enemyId": "yt_bomber",
+          "count": 2,
+          "interval": 1.8,
+          "startDelay": 2.4
+        }
       ]
     },
     {
@@ -83,10 +312,30 @@
       "announcement": "妖法道士與召屍幡手登場！",
       "clearBonus": 65,
       "groups": [
-        { "enemyId": "yt_shield", "count": 3, "interval": 2.0, "startDelay": 0.3 },
-        { "enemyId": "yt_taoist", "count": 2, "interval": 2.6, "startDelay": 1.1 },
-        { "enemyId": "yt_bannerman", "count": 2, "interval": 2.8, "startDelay": 2.2 },
-        { "enemyId": "yt_infantry", "count": 5, "interval": 1.0, "startDelay": 1.8 }
+        {
+          "enemyId": "yt_shield",
+          "count": 3,
+          "interval": 2.0,
+          "startDelay": 0.3
+        },
+        {
+          "enemyId": "yt_taoist",
+          "count": 2,
+          "interval": 2.6,
+          "startDelay": 1.1
+        },
+        {
+          "enemyId": "yt_bannerman",
+          "count": 2,
+          "interval": 2.8,
+          "startDelay": 2.2
+        },
+        {
+          "enemyId": "yt_infantry",
+          "count": 5,
+          "interval": 1.0,
+          "startDelay": 1.8
+        }
       ]
     },
     {
@@ -95,9 +344,24 @@
       "announcement": "高甲玄甲魔兵與輕騎協同！",
       "clearBonus": 75,
       "groups": [
-        { "enemyId": "yt_ironclad", "count": 2, "interval": 2.6, "startDelay": 0.4 },
-        { "enemyId": "yt_cavalry", "count": 5, "interval": 1.25, "startDelay": 1.5 },
-        { "enemyId": "yt_bomber", "count": 3, "interval": 1.6, "startDelay": 3.5 }
+        {
+          "enemyId": "yt_ironclad",
+          "count": 2,
+          "interval": 2.6,
+          "startDelay": 0.4
+        },
+        {
+          "enemyId": "yt_cavalry",
+          "count": 5,
+          "interval": 1.25,
+          "startDelay": 1.5
+        },
+        {
+          "enemyId": "yt_bomber",
+          "count": 3,
+          "interval": 1.6,
+          "startDelay": 3.5
+        }
       ]
     },
     {
@@ -106,10 +370,30 @@
       "announcement": "妖木攻城車與鐵旗督軍壓境！",
       "clearBonus": 90,
       "groups": [
-        { "enemyId": "yt_ram", "count": 1, "interval": 1.0, "startDelay": 0.5 },
-        { "enemyId": "yt_warlord", "count": 1, "interval": 1.0, "startDelay": 1.4 },
-        { "enemyId": "yt_taoist", "count": 2, "interval": 2.4, "startDelay": 2.2 },
-        { "enemyId": "yt_elite", "count": 3, "interval": 2.0, "startDelay": 3.2 }
+        {
+          "enemyId": "yt_ram",
+          "count": 1,
+          "interval": 1.0,
+          "startDelay": 0.5
+        },
+        {
+          "enemyId": "yt_warlord",
+          "count": 1,
+          "interval": 1.0,
+          "startDelay": 1.4
+        },
+        {
+          "enemyId": "yt_taoist",
+          "count": 2,
+          "interval": 2.4,
+          "startDelay": 2.2
+        },
+        {
+          "enemyId": "yt_elite",
+          "count": 3,
+          "interval": 2.0,
+          "startDelay": 3.2
+        }
       ]
     },
     {
@@ -118,10 +402,30 @@
       "announcement": "首領【張寶】親率妖兵殺到！",
       "clearBonus": 100,
       "groups": [
-        { "enemyId": "yt_shield", "count": 3, "interval": 1.6, "startDelay": 0.3 },
-        { "enemyId": "boss_zhangbao", "count": 1, "interval": 1.0, "startDelay": 3.0 },
-        { "enemyId": "yt_bannerman", "count": 2, "interval": 2.4, "startDelay": 4.0 },
-        { "enemyId": "yt_taoist", "count": 2, "interval": 2.8, "startDelay": 5.0 }
+        {
+          "enemyId": "yt_shield",
+          "count": 3,
+          "interval": 1.6,
+          "startDelay": 0.3
+        },
+        {
+          "enemyId": "boss_zhangbao",
+          "count": 1,
+          "interval": 1.0,
+          "startDelay": 3.0
+        },
+        {
+          "enemyId": "yt_bannerman",
+          "count": 2,
+          "interval": 2.4,
+          "startDelay": 4.0
+        },
+        {
+          "enemyId": "yt_taoist",
+          "count": 2,
+          "interval": 2.8,
+          "startDelay": 5.0
+        }
       ]
     },
     {
@@ -130,10 +434,30 @@
       "announcement": "大批輕騎與玄甲魔兵交替衝鋒！",
       "clearBonus": 115,
       "groups": [
-        { "enemyId": "yt_cavalry", "count": 8, "interval": 0.95, "startDelay": 0.3 },
-        { "enemyId": "yt_ironclad", "count": 3, "interval": 2.2, "startDelay": 2.2 },
-        { "enemyId": "yt_warlord", "count": 2, "interval": 3.0, "startDelay": 3.8 },
-        { "enemyId": "yt_bomber", "count": 4, "interval": 1.2, "startDelay": 5.0 }
+        {
+          "enemyId": "yt_cavalry",
+          "count": 8,
+          "interval": 0.95,
+          "startDelay": 0.3
+        },
+        {
+          "enemyId": "yt_ironclad",
+          "count": 3,
+          "interval": 2.2,
+          "startDelay": 2.2
+        },
+        {
+          "enemyId": "yt_warlord",
+          "count": 2,
+          "interval": 3.0,
+          "startDelay": 3.8
+        },
+        {
+          "enemyId": "yt_bomber",
+          "count": 4,
+          "interval": 1.2,
+          "startDelay": 5.0
+        }
       ]
     },
     {
@@ -142,11 +466,36 @@
       "announcement": "主力精銳傾巢而出，準備施放無雙技！",
       "clearBonus": 135,
       "groups": [
-        { "enemyId": "yt_ram", "count": 2, "interval": 4.2, "startDelay": 0.4 },
-        { "enemyId": "yt_ironclad", "count": 4, "interval": 1.8, "startDelay": 1.2 },
-        { "enemyId": "yt_bannerman", "count": 3, "interval": 2.2, "startDelay": 2.5 },
-        { "enemyId": "yt_taoist", "count": 2, "interval": 2.6, "startDelay": 3.8 },
-        { "enemyId": "yt_cavalry", "count": 7, "interval": 0.9, "startDelay": 5.5 }
+        {
+          "enemyId": "yt_ram",
+          "count": 2,
+          "interval": 4.2,
+          "startDelay": 0.4
+        },
+        {
+          "enemyId": "yt_ironclad",
+          "count": 4,
+          "interval": 1.8,
+          "startDelay": 1.2
+        },
+        {
+          "enemyId": "yt_bannerman",
+          "count": 3,
+          "interval": 2.2,
+          "startDelay": 2.5
+        },
+        {
+          "enemyId": "yt_taoist",
+          "count": 2,
+          "interval": 2.6,
+          "startDelay": 3.8
+        },
+        {
+          "enemyId": "yt_cavalry",
+          "count": 7,
+          "interval": 0.9,
+          "startDelay": 5.5
+        }
       ]
     },
     {
@@ -155,12 +504,42 @@
       "announcement": "最終首領【天公將軍・張角】御駕親征！",
       "clearBonus": 200,
       "groups": [
-        { "enemyId": "yt_warlord", "count": 2, "interval": 3.2, "startDelay": 0.3 },
-        { "enemyId": "yt_ram", "count": 1, "interval": 1.0, "startDelay": 1.5 },
-        { "enemyId": "boss_zhangjiao", "count": 1, "interval": 1.0, "startDelay": 3.0 },
-        { "enemyId": "yt_taoist", "count": 2, "interval": 2.8, "startDelay": 4.5 },
-        { "enemyId": "yt_ironclad", "count": 3, "interval": 2.0, "startDelay": 6.0 },
-        { "enemyId": "yt_bomber", "count": 4, "interval": 1.2, "startDelay": 7.5 }
+        {
+          "enemyId": "yt_warlord",
+          "count": 2,
+          "interval": 3.2,
+          "startDelay": 0.3
+        },
+        {
+          "enemyId": "yt_ram",
+          "count": 1,
+          "interval": 1.0,
+          "startDelay": 1.5
+        },
+        {
+          "enemyId": "boss_zhangjiao",
+          "count": 1,
+          "interval": 1.0,
+          "startDelay": 3.0
+        },
+        {
+          "enemyId": "yt_taoist",
+          "count": 2,
+          "interval": 2.8,
+          "startDelay": 4.5
+        },
+        {
+          "enemyId": "yt_ironclad",
+          "count": 3,
+          "interval": 2.0,
+          "startDelay": 6.0
+        },
+        {
+          "enemyId": "yt_bomber",
+          "count": 4,
+          "interval": 1.2,
+          "startDelay": 7.5
+        }
       ]
     }
   ]

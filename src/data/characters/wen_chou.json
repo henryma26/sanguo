@@ -1,0 +1,44 @@
+{
+  "id": "wen_chou",
+  "name": "文醜",
+  "title": "騎將",
+  "faction": "neutral",
+  "rarity": "SR",
+  "archetypeId": "polearm",
+  "roleTag": "河北猛將・疾風突刺",
+  "styleTag": "長柄",
+  "basicSkillId": "wen_chou_basic",
+  "ultimateSkillId": "wen_chou_ult",
+  "stats": {
+    "maxHp": 1624,
+    "attack": 64,
+    "attackSpeed": 1.14,
+    "range": 144,
+    "critChance": 0.22,
+    "critMultiplier": 1.75,
+    "armorPen": 0.16,
+    "deployCost": 90,
+    "upgradeCosts": [
+      100,
+      160
+    ]
+  },
+  "visual": {
+    "renderer": "cutout",
+    "atlasPath": "assets/characters/ma_chao_cutout.json",
+    "portraitPath": "assets/ui/portrait_wenchou.webp",
+    "scale": 0.45,
+    "accentColor": "#14b8a6",
+    "parts": {},
+    "tierWeaponTints": [
+      "#ffffff",
+      "#14b8a6",
+      "#fef08a"
+    ]
+  },
+  "audio": {
+    "attackSfx": "spear_smash",
+    "ultimateSfx": "explosion",
+    "deploySfx": "horn"
+  }
+}

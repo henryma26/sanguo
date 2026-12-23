@@ -1,0 +1,44 @@
+{
+  "id": "taishi_ci",
+  "name": "太史慈",
+  "title": "戟神",
+  "faction": "wu",
+  "rarity": "SSR",
+  "archetypeId": "archer",
+  "roleTag": "神射連珠・遠距貫甲",
+  "styleTag": "神射",
+  "basicSkillId": "taishi_ci_basic",
+  "ultimateSkillId": "taishi_ci_ult",
+  "stats": {
+    "maxHp": 1656,
+    "attack": 63,
+    "attackSpeed": 1.32,
+    "range": 254,
+    "critChance": 0.21,
+    "critMultiplier": 1.75,
+    "armorPen": 0.15,
+    "deployCost": 125,
+    "upgradeCosts": [
+      100,
+      160
+    ]
+  },
+  "visual": {
+    "renderer": "cutout",
+    "atlasPath": "assets/characters/huang_zhong_cutout.json",
+    "portraitPath": "assets/ui/portrait_taishici.webp",
+    "scale": 0.45,
+    "accentColor": "#fb923c",
+    "parts": {},
+    "tierWeaponTints": [
+      "#ffffff",
+      "#fb923c",
+      "#fef08a"
+    ]
+  },
+  "audio": {
+    "attackSfx": "arrow",
+    "ultimateSfx": "explosion",
+    "deploySfx": "horn"
+  }
+}

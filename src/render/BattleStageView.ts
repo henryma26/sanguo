@@ -1716,8 +1716,11 @@ export class BattleStageView {
       fl.spr.alpha = life * 0.94;
     }
 
-    // Animate independent layered props (ZERO warping of static stone cliffs/roads!)
+    // Animate independent layered props (ZERO warping of static stone cliffs/roads!) + grounded contact shadow
     for (const sp of this.swayingProps) {
+      const shRx = sp.type === 'pine_tree' ? 32 * Math.abs(sp.baseScaleX) : 10 * Math.abs(sp.baseScaleX);
+      const shRy = sp.type === 'pine_tree' ? 11 * sp.baseScaleY : 4.5 * sp.baseScaleY;
+      sg.ellipse(sp.spr.x, sp.spr.y + 1, shRx, shRy).fill({ color: 0x05080f, alpha: sp.type === 'pine_tree' ? 0.42 : 0.34 });
       if (sp.type === 'pine_tree') {
         const sway = Math.sin(nowT * 1.15 + sp.phase) * 0.032 + Math.sin(nowT * 2.3 + sp.phase * 1.7) * 0.011;
         sp.spr.skew.x = sway;
