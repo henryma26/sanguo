@@ -1048,35 +1048,35 @@ export class BattleStageView {
         const innerColor = selected ? 0xe0f2fe : 0x38bdf8;
 
         // Soft outer cyan fluorescent bloom (fitted snugly inside watchtower battlements)
-        g.ellipse(ped.pos.x, ped.pos.y, 24 + pulse * 1.8, 12.2 + pulse * 0.9).fill({
+        g.ellipse(ped.pos.x, ped.pos.y, 21.5 + pulse * 1.4, 10.9 + pulse * 0.7).fill({
           color: 0x0ea5e9,
           alpha: selected || hovered ? 0.28 : 0.12 + pulse * 0.08,
         });
         // Bright neon blue ring
-        g.ellipse(ped.pos.x, ped.pos.y, 21, 10.6)
+        g.ellipse(ped.pos.x, ped.pos.y, 18.8, 9.5)
           .fill({ color: 0x38bdf8, alpha: selected || hovered ? 0.24 : 0.1 + pulse * 0.06 })
           .stroke({
-            width: selected ? 2.4 : hovered ? 2.0 : 1.6,
+            width: selected ? 2.2 : hovered ? 1.9 : 1.5,
             color: outerColor,
             alpha: glowAlpha,
           });
         // Crisp fluorescent inner core ring
-        g.ellipse(ped.pos.x, ped.pos.y, 13.5 + pulse * 1.1, 6.8 + pulse * 0.55).stroke({
+        g.ellipse(ped.pos.x, ped.pos.y, 12.2 + pulse * 0.9, 6.2 + pulse * 0.45).stroke({
           width: 1.2,
           color: innerColor,
           alpha: glowAlpha * 0.92,
         });
-        g.ellipse(ped.pos.x, ped.pos.y, 6, 3).fill({
+        g.ellipse(ped.pos.x, ped.pos.y, 5.4, 2.7).fill({
           color: 0xe0f2fe,
           alpha: 0.3 + pulse * 0.28,
         });
         // 4 subtle cyan fluorescent cardinal ticks
         for (let k = 0; k < 4; k++) {
           const a = (k * Math.PI) / 2;
-          const x1 = ped.pos.x + Math.cos(a) * 14;
-          const y1 = ped.pos.y + Math.sin(a) * 7.1;
-          const x2 = ped.pos.x + Math.cos(a) * 21;
-          const y2 = ped.pos.y + Math.sin(a) * 10.6;
+          const x1 = ped.pos.x + Math.cos(a) * 12.6;
+          const y1 = ped.pos.y + Math.sin(a) * 6.4;
+          const x2 = ped.pos.x + Math.cos(a) * 18.8;
+          const y2 = ped.pos.y + Math.sin(a) * 9.5;
           g.moveTo(x1, y1).lineTo(x2, y2).stroke({ width: 1.2, color: innerColor, alpha: glowAlpha * 0.85 });
         }
       }
