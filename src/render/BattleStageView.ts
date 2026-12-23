@@ -86,6 +86,15 @@ export class BattleStageView {
   private readonly pedestalGfx = new Graphics();
   private readonly brazierBloomSprites: Sprite[] = [];
   private readonly mistWisps: MistWisp[] = [];
+  private readonly cloudShadows: Array<{ sprite: Sprite; x: number; y: number; speedX: number; baseAlpha: number }> = [];
+  private readonly ghostWisps: Array<{ x: number; y: number; ampX: number; ampY: number; speed: number; phase: number; color: number }> = [];
+  private readonly livingFxGfx = new Graphics();
+  private readonly weatherFxGfx = new Graphics();
+  private readonly stormDimGfx = new Graphics();
+  private bossStormAlpha = 0;
+  private lightningTimer = 3.2;
+  private lightningFlash = 0;
+  private lightningX = 500;
   private spawnGlowSprite: Sprite | null = null;
   private gateGlowSprite: Sprite | null = null;
   private readonly generatedTextures: Texture[] = [];
@@ -170,11 +179,14 @@ export class BattleStageView {
       this.pedestalLayer,
       this.overlayGfx,
       this.dimGfx,
+      this.stormDimGfx,
       this.foregroundAtmosphereLayer,
+      this.livingFxGfx,
       this.actorLayer,
       this.projectileGfx,
       this.vfx.view,
       this.emberGfx,
+      this.weatherFxGfx,
       this.badgeLayer
     );
     // Pedestal shadows render underneath pedestal sprites; accent rings render on top of sprites
@@ -387,17 +399,27 @@ export class BattleStageView {
     this.gateGlowSprite.blendMode = 'screen';
     this.mapLayer.addChild(this.gateGlowSprite);
 
-    const mistTex = this.createRadialTexture(128, [
-      [0, 'rgba(130, 175, 195, 0.42)'],
-      [0.45, 'rgba(95, 142, 165, 0.20)'],
-      [1, 'rgba(70, 110, 135, 0)'],
-    ]);
+    const isAltar = stage.id.includes('altar');
+    const mistTex = this.createRadialTexture(
+      128,
+      isAltar
+        ? [
+            [0, 'rgba(168, 85, 247, 0.34)'],
+            [0.45, 'rgba(126, 34, 206, 0.16)'],
+            [1, 'rgba(88, 28, 135, 0)'],
+          ]
+        : [
+            [0, 'rgba(52, 211, 153, 0.30)'],
+            [0.45, 'rgba(45, 165, 145, 0.15)'],
+            [1, 'rgba(30, 95, 95, 0)'],
+          ]
+    );
 
     const mistConfigs = [
-      { x: 240, y: 240, w: 340, h: 120, speedX: 7, ampY: 6, alpha: 0.14 },
-      { x: 640, y: 510, w: 380, h: 135, speedX: -6, ampY: 7, alpha: 0.16 },
-      { x: 480, y: 90, w: 320, h: 110, speedX: 5, ampY: 5, alpha: 0.12 },
-      { x: 820, y: 245, w: 300, h: 115, speedX: -5, ampY: 6, alpha: 0.12 },
+      { x: 240, y: 240, w: 340, h: 120, speedX: 9, ampY: 6, alpha: 0.17 },
+      { x: 640, y: 510, w: 380, h: 135, speedX: -8, ampY: 7, alpha: 0.19 },
+      { x: 480, y: 95, w: 320, h: 110, speedX: 6.5, ampY: 5, alpha: 0.13 },
+      { x: 820, y: 255, w: 300, h: 115, speedX: -7, ampY: 6, alpha: 0.15 },
     ];
     for (let i = 0; i < mistConfigs.length; i++) {
       const mc = mistConfigs[i];
@@ -417,6 +439,59 @@ export class BattleStageView {
         ampY: mc.ampY,
         phase: i * 1.6,
         baseAlpha: mc.alpha,
+      });
+    }
+
+    // Slow-drifting soft overhead cloud shadows for subtle living weather
+    const cloudTex = this.createRadialTexture(128, [
+      [0, 'rgba(6, 10, 20, 0.42)'],
+      [0.55, 'rgba(6, 10, 20, 0.18)'],
+      [1, 'rgba(6, 10, 20, 0)'],
+    ]);
+    const cloudSpecs = [
+      { x: 180, y: 150, w: 540, h: 220, speedX: 11, alpha: 0.22 },
+      { x: 690, y: 390, w: 620, h: 260, speedX: 8.5, alpha: 0.2 },
+      { x: 940, y: 120, w: 480, h: 200, speedX: 13.5, alpha: 0.18 },
+    ];
+    for (const cs of cloudSpecs) {
+      const spr = new Sprite(cloudTex);
+      spr.anchor.set(0.5, 0.5);
+      spr.position.set(cs.x, cs.y);
+      spr.width = cs.w;
+      spr.height = cs.h;
+      spr.alpha = cs.alpha;
+      this.foregroundAtmosphereLayer.addChild(spr);
+      this.cloudShadows.push({ sprite: spr, x: cs.x, y: cs.y, speedX: cs.speedX, baseAlpha: cs.alpha });
+    }
+
+    // Floating eerie ghostly wisps over the canyon abyss
+    const wispPalette = isAltar ? [0xd8b4fe, 0xfde047, 0xa855f7] : [0x6ee7b7, 0x34d399, 0x7dd3fc];
+    const wispAnchors = isAltar
+      ? [
+          { x: 300, y: 290 },
+          { x: 345, y: 340 },
+          { x: 525, y: 475 },
+          { x: 750, y: 215 },
+          { x: 210, y: 410 },
+          { x: 570, y: 540 },
+        ]
+      : [
+          { x: 245, y: 215 },
+          { x: 280, y: 455 },
+          { x: 475, y: 335 },
+          { x: 515, y: 520 },
+          { x: 790, y: 415 },
+          { x: 140, y: 390 },
+        ];
+    for (let i = 0; i < wispAnchors.length; i++) {
+      this.ghostWisps.push({
+        x: wispAnchors[i].x,
+        y: wispAnchors[i].y,
+        ampX: 10 + (i % 3) * 4,
+        ampY: 8 + (i % 2) * 5,
+        speed: 0.75 + (i % 3) * 0.22,
+        phase: i * 1.37,
+        color: wispPalette[i % wispPalette.length],
       });
     }
   }
@@ -970,20 +1045,110 @@ export class BattleStageView {
 
   private updateForegroundAtmosphere(dt: number): void {
     const t = this.sim.simTime;
+    const ww = this.sim.stage.worldWidth;
+    const wh = this.sim.stage.worldHeight;
+
+    // 1. Volumetric firelight bloom pulse
     for (let i = 0; i < this.brazierBloomSprites.length; i++) {
       const spr = this.brazierBloomSprites[i];
-      const flick = 0.88 + 0.12 * Math.sin(t * 8.2 + i * 2.3);
-      spr.alpha = 0.13 * flick;
-      spr.scale.set(1.22 * flick, 1.02 * flick);
+      const flick = 0.86 + 0.14 * Math.sin(t * 9.2 + i * 2.3);
+      spr.alpha = 0.16 * flick;
+      spr.scale.set(1.24 * flick, 1.04 * flick);
     }
 
-    const ww = this.sim.stage.worldWidth;
+    // 2. Stage-tinted drifting valley miasma mist
     for (const m of this.mistWisps) {
       m.baseX += m.speedX * dt;
       if (m.baseX > ww + 180) m.baseX = -180;
       if (m.baseX < -180) m.baseX = ww + 180;
       m.sprite.position.set(m.baseX, m.baseY + Math.sin(t * 0.55 + m.phase) * m.ampY);
       m.sprite.alpha = m.baseAlpha * (0.8 + 0.2 * Math.sin(t * 0.45 + m.phase));
+    }
+
+    // 3. Slow-drifting overhead cloud shadows
+    for (const cs of this.cloudShadows) {
+      cs.x += cs.speedX * dt;
+      if (cs.x > ww + 280) cs.x = -280;
+      cs.sprite.position.set(cs.x, cs.y + Math.sin(t * 0.2 + cs.speedX) * 8);
+      cs.sprite.alpha = cs.baseAlpha;
+    }
+
+    // 4. Ghostly abyss wisps + swaying war banners + brazier sparks
+    const lg = this.livingFxGfx;
+    lg.clear();
+    for (const w of this.ghostWisps) {
+      const wx = w.x + Math.sin(t * w.speed + w.phase) * w.ampX;
+      const wy = w.y + Math.cos(t * w.speed * 0.85 + w.phase) * w.ampY;
+      const glow = 0.35 + 0.35 * (0.5 + 0.5 * Math.sin(t * 3.1 + w.phase));
+      lg.circle(wx, wy, 9.5).fill({ color: w.color, alpha: glow * 0.16 });
+      lg.circle(wx, wy, 3.2).fill({ color: w.color, alpha: glow * 0.68 });
+      lg.circle(wx, wy, 1.3).fill({ color: 0xffffff, alpha: glow * 0.88 });
+    }
+
+    // Animated swaying pennants flanking the spawn & defense gate
+    const isAltar = this.sim.stage.id.includes('altar');
+    const sp = this.sim.stage.spawnPos ?? this.sim.stage.path[0];
+    const gp = this.sim.stage.gatePos ?? this.sim.stage.path[this.sim.stage.path.length - 1];
+    const flagSpecs = [
+      { x: sp.x + 28, y: sp.y - 44, col: isAltar ? 0xca8a04 : 0xd97706, dir: 1 },
+      { x: gp.x - 18, y: gp.y - 54, col: 0x059669, dir: -1 },
+    ];
+    for (let i = 0; i < flagSpecs.length; i++) {
+      const f = flagSpecs[i];
+      const wave1 = Math.sin(t * 4.2 + i * 1.4) * 5;
+      const wave2 = Math.sin(t * 4.2 - 0.9 + i * 1.4) * 7;
+      lg.moveTo(f.x, f.y + 34).lineTo(f.x, f.y - 2).stroke({ width: 2, color: 0x3b2f25, alpha: 0.85 });
+      lg.poly([
+        f.x, f.y,
+        f.x + f.dir * 16, f.y + 3 + wave1 * 0.45,
+        f.x + f.dir * 26, f.y + 7 + wave2 * 0.6,
+        f.x + f.dir * 14, f.y + 13 + wave1 * 0.35,
+        f.x, f.y + 14,
+      ]).fill({ color: f.col, alpha: 0.78 });
+    }
+
+    // Tiny rising sparks flickering off every brazier
+    for (let i = 0; i < this.sim.stage.braziers.length; i++) {
+      const b = this.sim.stage.braziers[i];
+      for (let s = 0; s < 2; s++) {
+        const life = (t * (0.9 + s * 0.3) + i * 0.47 + s * 0.5) % 1;
+        const sx = b.x + Math.sin(t * 6 + i * 2 + s * 3) * (3 + life * 9);
+        const sy = b.y - 14 - life * 32;
+        lg.circle(sx, sy, (1.4 - life * 0.8)).fill({ color: s === 0 ? 0xfef08a : 0xfb923c, alpha: (1 - life) * 0.85 });
+      }
+    }
+
+    // 5. Boss-wave storm darkening & occasional distant lightning horizon flash
+    const hasBoss = this.sim.enemies.some((e) => e.alive && e.def.isBoss);
+    const targetStorm = hasBoss ? 0.16 : 0;
+    this.bossStormAlpha += (targetStorm - this.bossStormAlpha) * Math.min(1, dt * 1.4);
+
+    const sdg = this.stormDimGfx;
+    sdg.clear();
+    if (this.bossStormAlpha > 0.005) {
+      sdg.rect(0, 0, ww, wh).fill({ color: 0x050914, alpha: this.bossStormAlpha });
+    }
+
+    const wg = this.weatherFxGfx;
+    wg.clear();
+    if (hasBoss) {
+      this.lightningTimer -= dt;
+      if (this.lightningTimer <= 0) {
+        this.lightningTimer = 4.2 + Math.random() * 5.0;
+        this.lightningFlash = 1.0;
+        this.lightningX = 160 + Math.random() * (ww - 320);
+      }
+    }
+    if (this.lightningFlash > 0) {
+      this.lightningFlash = Math.max(0, this.lightningFlash - dt * 3.8);
+      const a = this.lightningFlash;
+      wg.rect(0, 0, ww, wh).fill({ color: 0xbae6fd, alpha: a * 0.1 });
+      const lx = this.lightningX;
+      wg.moveTo(lx, 0)
+        .lineTo(lx - 14, 46)
+        .lineTo(lx + 10, 92)
+        .lineTo(lx - 18, 152)
+        .stroke({ width: 2.2, color: 0xe0f2fe, alpha: a * 0.72 });
     }
   }
 
