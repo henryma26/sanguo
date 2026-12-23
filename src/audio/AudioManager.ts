@@ -15,7 +15,9 @@ export type SfxId =
   | 'coin'
   | 'enemy_die_human'
   | 'enemy_die_armor'
-  | 'enemy_die_monster';
+  | 'enemy_die_monster'
+  | 'spear_smash'
+  | 'sword_smash';
 
 /**
  * Commercial Web Audio Manager:
@@ -156,7 +158,8 @@ export class AudioManager {
     if (this.commonSfxPreloaded) return;
     this.commonSfxPreloaded = true;
     await Promise.allSettled([
-      this.preloadSfxBuffer('clash', 'assets/audio/sfx/heroes/herosmash.mp3'),
+      this.preloadSfxBuffer('spear_smash', 'assets/audio/sfx/heroes/herospearsmash.mp3'),
+      this.preloadSfxBuffer('sword_smash', 'assets/audio/sfx/heroes/heroswordsmash.mp3'),
       this.preloadSfxBuffer('arrow', 'assets/audio/sfx/heroes/herobow.mp3'),
       this.preloadSfxBuffer('enemy_die_human', 'assets/audio/sfx/enemies/humandie.mp3'),
       this.preloadSfxBuffer('enemy_die_armor', 'assets/audio/sfx/enemies/hugearmordie.mp3'),

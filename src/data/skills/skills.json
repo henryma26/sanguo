@@ -13,7 +13,7 @@
     "slowFactor": 0,
     "slowDuration": 0,
     "armorBreak": 0.15,
-    "sfx": "clash",
+    "sfx": "spear_smash",
     "vfx": {
       "type": "slash_arc",
       "primaryColor": "#10b981",
@@ -161,7 +161,7 @@
     "slowFactor": 0.15,
     "slowDuration": 1.2,
     "armorBreak": 0.2,
-    "sfx": "clash",
+    "sfx": "spear_smash",
     "vfx": {
       "type": "slash_arc",
       "primaryColor": "#38bdf8",
@@ -210,7 +210,7 @@
     "slowFactor": 0,
     "slowDuration": 0,
     "armorBreak": 0.25,
-    "sfx": "heavy_slash",
+    "sfx": "spear_smash",
     "vfx": {
       "type": "slash_arc",
       "primaryColor": "#ef4444",
@@ -258,7 +258,7 @@
     "slowFactor": 0.12,
     "slowDuration": 1.5,
     "armorBreak": 0.15,
-    "sfx": "clash",
+    "sfx": "sword_smash",
     "vfx": {
       "type": "slash_arc",
       "primaryColor": "#eab308",
@@ -306,7 +306,7 @@
     "slowFactor": 0.12,
     "slowDuration": 1.0,
     "armorBreak": 0.22,
-    "sfx": "clash",
+    "sfx": "spear_smash",
     "vfx": {
       "type": "slash_arc",
       "primaryColor": "#bae6fd",

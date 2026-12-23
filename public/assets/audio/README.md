@@ -8,8 +8,9 @@ public/assets/audio/
 │   └── usualfight.mp3   # 第 1、2 關戰鬥 BGM
 └── sfx/
     ├── heroes/          # 英雄普攻、必殺技、語音等
-    │   ├── herosmash.mp3   # 近戰英雄普攻音效
-    │   └── herobow.mp3     # 弓箭英雄射擊音效
+    │   ├── herobow.mp3        # 弓箭英雄射擊音效
+    │   ├── herospearsmash.mp3 # 槍／長柄英雄普攻音效
+    │   └── heroswordsmash.mp3 # 劍英雄普攻音效
     ├── enemies/         # 敵軍登場、技能、陣亡音效
     │   ├── humandie.mp3       # 一般人類士兵陣亡音效
     │   ├── hugearmordie.mp3   # 重甲兵／盾兵／精英／攻城車陣亡音效

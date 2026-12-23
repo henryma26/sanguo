@@ -39,7 +39,7 @@
       ]
     },
     "audio": {
-      "attackSfx": "clash",
+      "attackSfx": "spear_smash",
       "ultimateSfx": "explosion",
       "deploySfx": "horn"
     }
@@ -173,7 +173,7 @@
       ]
     },
     "audio": {
-      "attackSfx": "clash",
+      "attackSfx": "spear_smash",
       "ultimateSfx": "heavy_slash",
       "deploySfx": "horn"
     }
@@ -217,7 +217,7 @@
       ]
     },
     "audio": {
-      "attackSfx": "heavy_slash",
+      "attackSfx": "spear_smash",
       "ultimateSfx": "explosion",
       "deploySfx": "horn"
     }
@@ -261,7 +261,7 @@
       ]
     },
     "audio": {
-      "attackSfx": "clash",
+      "attackSfx": "sword_smash",
       "ultimateSfx": "thunder",
       "deploySfx": "horn"
     }
@@ -305,7 +305,7 @@
       ]
     },
     "audio": {
-      "attackSfx": "clash",
+      "attackSfx": "spear_smash",
       "ultimateSfx": "heavy_slash",
       "deploySfx": "horn"
     }

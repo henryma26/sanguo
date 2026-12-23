@@ -37,7 +37,7 @@
     ]
   },
   "audio": {
-    "attackSfx": "clash",
+    "attackSfx": "sword_smash",
     "ultimateSfx": "thunder",
     "deploySfx": "horn"
   }
