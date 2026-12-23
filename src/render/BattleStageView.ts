@@ -16,16 +16,6 @@ interface EmberParticle {
   phase: number;
 }
 
-interface MistWisp {
-  sprite: Sprite;
-  baseX: number;
-  baseY: number;
-  speedX: number;
-  ampY: number;
-  phase: number;
-  baseAlpha: number;
-}
-
 interface HeroBadgeEntry {
   /** Compact antique-gold star pip shown at pedestal rim during normal gameplay */
   starPip: Text;
@@ -85,9 +75,7 @@ export class BattleStageView {
   private readonly pedestalShadowGfx = new Graphics();
   private readonly pedestalGfx = new Graphics();
   private readonly brazierBloomSprites: Sprite[] = [];
-  private readonly mistWisps: MistWisp[] = [];
   private readonly cloudShadows: Array<{ sprite: Sprite; x: number; y: number; speedX: number; baseAlpha: number }> = [];
-  private readonly ghostWisps: Array<{ x: number; y: number; ampX: number; ampY: number; speed: number; phase: number; color: number }> = [];
   private readonly livingFxGfx = new Graphics();
   private readonly weatherFxGfx = new Graphics();
   private readonly stormDimGfx = new Graphics();
@@ -399,50 +387,6 @@ export class BattleStageView {
     this.gateGlowSprite.blendMode = 'screen';
     this.mapLayer.addChild(this.gateGlowSprite);
 
-    const isAltar = stage.id.includes('altar');
-    const mistTex = this.createRadialTexture(
-      128,
-      isAltar
-        ? [
-            [0, 'rgba(192, 132, 252, 0.62)'],
-            [0.45, 'rgba(147, 51, 234, 0.32)'],
-            [1, 'rgba(88, 28, 135, 0)'],
-          ]
-        : [
-            [0, 'rgba(52, 211, 153, 0.58)'],
-            [0.45, 'rgba(16, 185, 129, 0.28)'],
-            [1, 'rgba(6, 95, 70, 0)'],
-          ]
-    );
-
-    const mistConfigs = [
-      { x: 240, y: 240, w: 380, h: 145, speedX: 20, ampY: 10, alpha: 0.38 },
-      { x: 640, y: 510, w: 420, h: 155, speedX: -18, ampY: 11, alpha: 0.42 },
-      { x: 480, y: 95, w: 360, h: 130, speedX: 15, ampY: 8, alpha: 0.3 },
-      { x: 820, y: 255, w: 340, h: 135, speedX: -16, ampY: 9, alpha: 0.34 },
-      { x: 140, y: 420, w: 340, h: 130, speedX: 14, ampY: 8, alpha: 0.32 },
-    ];
-    for (let i = 0; i < mistConfigs.length; i++) {
-      const mc = mistConfigs[i];
-      const spr = new Sprite(mistTex);
-      spr.anchor.set(0.5, 0.5);
-      spr.position.set(mc.x, mc.y);
-      spr.width = mc.w;
-      spr.height = mc.h;
-      spr.blendMode = 'screen';
-      spr.alpha = mc.alpha;
-      this.foregroundAtmosphereLayer.addChild(spr);
-      this.mistWisps.push({
-        sprite: spr,
-        baseX: mc.x,
-        baseY: mc.y,
-        speedX: mc.speedX,
-        ampY: mc.ampY,
-        phase: i * 1.6,
-        baseAlpha: mc.alpha,
-      });
-    }
-
     // Slow-drifting soft overhead cloud shadows for subtle living weather
     const cloudTex = this.createRadialTexture(128, [
       [0, 'rgba(6, 10, 20, 0.58)'],
@@ -463,41 +407,6 @@ export class BattleStageView {
       spr.alpha = cs.alpha;
       this.foregroundAtmosphereLayer.addChild(spr);
       this.cloudShadows.push({ sprite: spr, x: cs.x, y: cs.y, speedX: cs.speedX, baseAlpha: cs.alpha });
-    }
-
-    // Floating eerie ghostly wisps over the canyon abyss
-    const wispPalette = isAltar ? [0xd8b4fe, 0xfde047, 0xc084fc] : [0x6ee7b7, 0x34d399, 0x7dd3fc];
-    const wispAnchors = isAltar
-      ? [
-          { x: 300, y: 290 },
-          { x: 345, y: 340 },
-          { x: 525, y: 475 },
-          { x: 750, y: 215 },
-          { x: 210, y: 410 },
-          { x: 570, y: 540 },
-          { x: 430, y: 240 },
-          { x: 860, y: 440 },
-        ]
-      : [
-          { x: 245, y: 215 },
-          { x: 280, y: 455 },
-          { x: 475, y: 335 },
-          { x: 515, y: 520 },
-          { x: 790, y: 415 },
-          { x: 140, y: 390 },
-          { x: 420, y: 185 },
-          { x: 640, y: 305 },
-        ];
-    for (let i = 0; i < wispAnchors.length; i++) {
-      this.ghostWisps.push({
-        x: wispAnchors[i].x,
-        y: wispAnchors[i].y,
-        ampX: 14 + (i % 3) * 6,
-        ampY: 11 + (i % 2) * 6,
-        speed: 0.95 + (i % 3) * 0.28,
-        phase: i * 1.37,
-        color: wispPalette[i % wispPalette.length],
-      });
     }
   }
 
@@ -1061,16 +970,7 @@ export class BattleStageView {
       spr.scale.set(1.24 * flick, 1.04 * flick);
     }
 
-    // 2. Stage-tinted drifting valley miasma mist
-    for (const m of this.mistWisps) {
-      m.baseX += m.speedX * dt;
-      if (m.baseX > ww + 180) m.baseX = -180;
-      if (m.baseX < -180) m.baseX = ww + 180;
-      m.sprite.position.set(m.baseX, m.baseY + Math.sin(t * 0.55 + m.phase) * m.ampY);
-      m.sprite.alpha = m.baseAlpha * (0.8 + 0.2 * Math.sin(t * 0.45 + m.phase));
-    }
-
-    // 3. Slow-drifting overhead cloud shadows
+    // 2. Slow-drifting overhead cloud shadows
     for (const cs of this.cloudShadows) {
       cs.x += cs.speedX * dt;
       if (cs.x > ww + 280) cs.x = -280;
@@ -1078,45 +978,9 @@ export class BattleStageView {
       cs.sprite.alpha = cs.baseAlpha;
     }
 
-    // 4. Ghostly abyss wisps + swaying war banners + brazier sparks
+    // 3. Lively rising sparks flickering off every brazier
     const lg = this.livingFxGfx;
     lg.clear();
-    for (const w of this.ghostWisps) {
-      const wx = w.x + Math.sin(t * w.speed + w.phase) * w.ampX;
-      const wy = w.y + Math.cos(t * w.speed * 0.85 + w.phase) * w.ampY;
-      const glow = 0.52 + 0.48 * (0.5 + 0.5 * Math.sin(t * 3.1 + w.phase));
-      lg.circle(wx, wy, 16).fill({ color: w.color, alpha: glow * 0.24 });
-      lg.circle(wx, wy, 5.4).fill({ color: w.color, alpha: glow * 0.82 });
-      lg.circle(wx, wy, 2.2).fill({ color: 0xffffff, alpha: glow * 0.95 });
-    }
-
-    // Animated swaying war pennants flanking spawn & defense gate
-    const isAltar = this.sim.stage.id.includes('altar');
-    const sp = this.sim.stage.spawnPos ?? this.sim.stage.path[0];
-    const gp = this.sim.stage.gatePos ?? this.sim.stage.path[this.sim.stage.path.length - 1];
-    const flagSpecs = [
-      { x: sp.x + 28, y: sp.y - 46, col: isAltar ? 0xca8a04 : 0xd97706, dir: 1 },
-      { x: sp.x - 24, y: sp.y - 42, col: isAltar ? 0xa855f7 : 0xca8a04, dir: -1 },
-      { x: gp.x - 20, y: gp.y - 56, col: 0x059669, dir: -1 },
-      { x: gp.x + 18, y: gp.y - 52, col: 0x10b981, dir: 1 },
-    ];
-    for (let i = 0; i < flagSpecs.length; i++) {
-      const f = flagSpecs[i];
-      const wave1 = Math.sin(t * 4.6 + i * 1.4) * 6;
-      const wave2 = Math.sin(t * 4.6 - 1.0 + i * 1.4) * 9;
-      lg.moveTo(f.x, f.y + 38).lineTo(f.x, f.y - 3).stroke({ width: 2.4, color: 0x453528, alpha: 0.95 });
-      lg.poly([
-        f.x, f.y,
-        f.x + f.dir * 20, f.y + 3 + wave1 * 0.45,
-        f.x + f.dir * 34, f.y + 8 + wave2 * 0.65,
-        f.x + f.dir * 18, f.y + 15 + wave1 * 0.35,
-        f.x, f.y + 17,
-      ])
-        .fill({ color: f.col, alpha: 0.9 })
-        .stroke({ width: 1.0, color: 0xfde68a, alpha: 0.65 });
-    }
-
-    // Lively rising sparks flickering off every brazier
     for (let i = 0; i < this.sim.stage.braziers.length; i++) {
       const b = this.sim.stage.braziers[i];
       for (let s = 0; s < 3; s++) {
