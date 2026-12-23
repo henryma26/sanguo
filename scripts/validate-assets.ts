@@ -124,7 +124,7 @@ function main(): void {
   }
 
   console.log('\n=== Validating Stages ===');
-  for (const stageFile of ['stage1_shu.json', 'stage2_altar.json']) {
+  for (const stageFile of ['stage1_shu.json', 'stage2_altar.json', 'stage3_wheat.json']) {
     const stage = StageSchema.parse(readJson(path.join(ROOT, `src/data/stages/${stageFile}`)));
     assertPublicAsset(stage.mapTexturePath, stage.id);
     assertPublicAsset(stage.bgmPath, stage.id);

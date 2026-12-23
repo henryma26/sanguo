@@ -6,6 +6,7 @@ import skillsJson from './skills/skills.json';
 import enemiesJson from './stages/enemies.json';
 import stage1ShuJson from './stages/stage1_shu.json';
 import stage2AltarJson from './stages/stage2_altar.json';
+import stage3WheatJson from './stages/stage3_wheat.json';
 import {
   ArchetypeSchema,
   CharacterSchema,
@@ -61,8 +62,10 @@ export function loadGameDataBundle(): GameDataBundle {
   const stages = new Map<string, StageDef>();
   const stage1 = StageSchema.parse(stage1ShuJson);
   const stage2 = StageSchema.parse(stage2AltarJson);
+  const stage3 = StageSchema.parse(stage3WheatJson);
   stages.set(stage1.id, stage1);
   stages.set(stage2.id, stage2);
+  stages.set(stage3.id, stage3);
 
   cachedBundle = {
     archetypes,

@@ -1,0 +1,179 @@
+{
+  "id": "stage3_wheat_valley",
+  "name": "黃巾・焚麥雙隘",
+  "route": "shu",
+  "worldWidth": 1000,
+  "worldHeight": 600,
+  "startingGold": 300,
+  "maxLives": 10,
+  "mapTexturePath": "assets/maps/stage3_wheat_valley.webp",
+  "bgmPath": "assets/audio/music/usualfight.mp3",
+  "spawnPos": { "x": 95, "y": 195 },
+  "gatePos": { "x": 876, "y": 282 },
+  "braziers": [
+    { "x": 152, "y": 165 },
+    { "x": 152, "y": 395 },
+    { "x": 842, "y": 250 },
+    { "x": 842, "y": 318 }
+  ],
+  "path": [
+    { "x": 95, "y": 195 },
+    { "x": 165, "y": 190 },
+    { "x": 245, "y": 165 },
+    { "x": 340, "y": 145 },
+    { "x": 445, "y": 155 },
+    { "x": 542, "y": 198 },
+    { "x": 625, "y": 248 },
+    { "x": 700, "y": 295 },
+    { "x": 788, "y": 292 },
+    { "x": 876, "y": 282 }
+  ],
+  "paths": [
+    [
+      { "x": 95, "y": 195 },
+      { "x": 165, "y": 190 },
+      { "x": 245, "y": 165 },
+      { "x": 340, "y": 145 },
+      { "x": 445, "y": 155 },
+      { "x": 542, "y": 198 },
+      { "x": 625, "y": 248 },
+      { "x": 700, "y": 295 },
+      { "x": 788, "y": 292 },
+      { "x": 876, "y": 282 }
+    ],
+    [
+      { "x": 95, "y": 425 },
+      { "x": 180, "y": 435 },
+      { "x": 275, "y": 458 },
+      { "x": 385, "y": 465 },
+      { "x": 490, "y": 435 },
+      { "x": 568, "y": 386 },
+      { "x": 638, "y": 334 },
+      { "x": 700, "y": 295 },
+      { "x": 788, "y": 292 },
+      { "x": 876, "y": 282 }
+    ]
+  ],
+  "pedestals": [
+    { "id": "s3_ped_center", "name": "雙匯黃金台", "hint": "扼守南北雙道匯合咽喉，群傷必殺神位！", "pos": { "x": 525, "y": 292 } },
+    { "id": "s3_ped_west", "name": "西隘墩台", "hint": "兼顧南北雙出兵口前沿火力", "pos": { "x": 255, "y": 275 } },
+    { "id": "s3_ped_north_mid", "name": "北麥高台", "hint": "攔截北路來軍，適合遠程或長柄武將", "pos": { "x": 365, "y": 248 } },
+    { "id": "s3_ped_south_mid", "name": "南麥高台", "hint": "攔截南路來軍，防範輕騎偷襲", "pos": { "x": 385, "y": 368 } },
+    { "id": "s3_ped_ne", "name": "北岩堡台", "hint": "守衛匯合口北側高崖", "pos": { "x": 665, "y": 185 } },
+    { "id": "s3_ped_se", "name": "南岩堡台", "hint": "守衛匯合口南側高崖", "pos": { "x": 695, "y": 405 } },
+    { "id": "s3_ped_gate", "name": "雄關前哨", "hint": "城門前最後防線，死守漢室要衝！", "pos": { "x": 776, "y": 191 } }
+  ],
+  "traps": [
+    { "id": "s3_keg_n", "pos": { "x": 542, "y": 198 }, "cost": 45, "damage": 260, "radius": 135, "cooldown": 25 },
+    { "id": "s3_keg_s", "pos": { "x": 568, "y": 386 }, "cost": 45, "damage": 260, "radius": 135, "cooldown": 25 }
+  ],
+  "props": [
+    { "type": "pine_tree", "x": 45, "y": 95, "scale": 0.62, "phase": 0.2 },
+    { "type": "pine_tree", "x": 415, "y": 72, "scale": 0.56, "flipX": true, "phase": 1.1 },
+    { "type": "pine_tree", "x": 625, "y": 82, "scale": 0.64, "phase": 2.3 },
+    { "type": "pine_tree", "x": 808, "y": 102, "scale": 0.54, "flipX": true, "phase": 3.0 },
+    { "type": "pine_tree", "x": 52, "y": 548, "scale": 0.68, "flipX": true, "phase": 0.7 },
+    { "type": "pine_tree", "x": 528, "y": 572, "scale": 0.58, "phase": 1.9 },
+    { "type": "pine_tree", "x": 845, "y": 512, "scale": 0.72, "flipX": true, "phase": 2.8 },
+    { "type": "yt_banner", "x": 146, "y": 162, "scale": 0.42, "phase": 0.4 },
+    { "type": "yt_banner", "x": 146, "y": 392, "scale": 0.42, "phase": 1.7 },
+    { "type": "yt_banner", "x": 292, "y": 290, "scale": 0.36, "flipX": true, "phase": 2.5 },
+    { "type": "yt_banner", "x": 495, "y": 95, "scale": 0.4, "phase": 3.6 },
+    { "type": "yt_banner", "x": 642, "y": 488, "scale": 0.42, "flipX": true, "phase": 4.2 }
+  ],
+  "allowedHeroIds": ["guan_yu", "huang_zhong", "zhuge_liang", "ma_chao", "zhang_fei", "liu_bei", "zhao_yun"],
+  "waves": [
+    {
+      "id": 1,
+      "title": "雙路先鋒",
+      "announcement": "南北雙隘同時湧現黃巾步卒！",
+      "clearBonus": 60,
+      "groups": [
+        { "enemyId": "yt_infantry", "count": 5, "interval": 1.15, "startDelay": 0.4, "lane": 0 },
+        { "enemyId": "yt_infantry", "count": 5, "interval": 1.2, "startDelay": 1.0, "lane": 1 }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "分兵誘敵",
+      "announcement": "北路重盾、南路自爆鬼夾擊！",
+      "clearBonus": 70,
+      "groups": [
+        { "enemyId": "yt_shield", "count": 3, "interval": 2.0, "startDelay": 0.4, "lane": 0 },
+        { "enemyId": "yt_bomber", "count": 3, "interval": 1.8, "startDelay": 1.1, "lane": 1 },
+        { "enemyId": "yt_infantry", "count": 6, "interval": 1.0, "startDelay": 2.2, "lane": 0 }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "疾風雙騎",
+      "announcement": "黃巾輕騎自兩路高速衝陣！",
+      "clearBonus": 80,
+      "groups": [
+        { "enemyId": "yt_cavalry", "count": 4, "interval": 1.2, "startDelay": 0.4, "lane": 0 },
+        { "enemyId": "yt_cavalry", "count": 4, "interval": 1.2, "startDelay": 1.2, "lane": 1 },
+        { "enemyId": "yt_taoist", "count": 2, "interval": 2.6, "startDelay": 2.8, "lane": 0 }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "玄甲幡陣",
+      "announcement": "玄甲魔兵與召屍幡手登場！",
+      "clearBonus": 90,
+      "groups": [
+        { "enemyId": "yt_ironclad", "count": 2, "interval": 2.8, "startDelay": 0.4, "lane": 0 },
+        { "enemyId": "yt_bannerman", "count": 3, "interval": 2.4, "startDelay": 0.8, "lane": 1 },
+        { "enemyId": "yt_taoist", "count": 2, "interval": 2.6, "startDelay": 3.0, "lane": 1 }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "地公突襲",
+      "announcement": "首領【張寶】由北路殺入，南路輕騎牽制！",
+      "clearBonus": 115,
+      "groups": [
+        { "enemyId": "yt_shield", "count": 3, "interval": 1.6, "startDelay": 0.3, "lane": 0 },
+        { "enemyId": "boss_zhangbao", "count": 1, "interval": 1.0, "startDelay": 2.5, "lane": 0 },
+        { "enemyId": "yt_cavalry", "count": 5, "interval": 1.1, "startDelay": 1.8, "lane": 1 },
+        { "enemyId": "yt_taoist", "count": 2, "interval": 2.6, "startDelay": 4.2, "lane": 0 }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "衝車雙壓",
+      "announcement": "攻城車與督軍自雙路壓境！",
+      "clearBonus": 120,
+      "groups": [
+        { "enemyId": "yt_ram", "count": 1, "interval": 1.0, "startDelay": 0.4, "lane": 0 },
+        { "enemyId": "yt_warlord", "count": 1, "interval": 1.0, "startDelay": 0.9, "lane": 1 },
+        { "enemyId": "yt_elite", "count": 4, "interval": 1.9, "startDelay": 2.0, "lane": 1 },
+        { "enemyId": "yt_bomber", "count": 4, "interval": 1.5, "startDelay": 2.5, "lane": 0 }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "焚麥狂潮",
+      "announcement": "全軍總攻前夕！善用火計與火藥桶！",
+      "clearBonus": 135,
+      "groups": [
+        { "enemyId": "yt_ironclad", "count": 3, "interval": 2.2, "startDelay": 0.4, "lane": 0 },
+        { "enemyId": "yt_ironclad", "count": 2, "interval": 2.4, "startDelay": 1.0, "lane": 1 },
+        { "enemyId": "yt_bannerman", "count": 3, "interval": 2.2, "startDelay": 2.4, "lane": 0 },
+        { "enemyId": "yt_cavalry", "count": 6, "interval": 0.95, "startDelay": 3.0, "lane": 1 }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "蒼天已死",
+      "announcement": "大賢良師【張角】親率雙路魔軍決戰！",
+      "clearBonus": 180,
+      "groups": [
+        { "enemyId": "yt_warlord", "count": 1, "interval": 1.0, "startDelay": 0.3, "lane": 0 },
+        { "enemyId": "boss_zhangjiao", "count": 1, "interval": 1.0, "startDelay": 2.2, "lane": 1 },
+        { "enemyId": "yt_ram", "count": 1, "interval": 1.0, "startDelay": 3.0, "lane": 0 },
+        { "enemyId": "yt_taoist", "count": 2, "interval": 2.6, "startDelay": 3.5, "lane": 1 },
+        { "enemyId": "yt_bannerman", "count": 3, "interval": 2.2, "startDelay": 4.2, "lane": 0 }
+      ]
+    }
+  ]
+}

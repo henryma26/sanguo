@@ -121,6 +121,13 @@ export class BattleStageView {
   private fireFlameFrames: Texture[] = [];
   private readonly vfxSpriteLayer = new Container();
   private readonly trapSprites = new Map<string, Sprite>();
+  private readonly swayingProps: Array<{
+    spr: Sprite;
+    type: 'pine_tree' | 'yt_banner';
+    phase: number;
+    baseScaleX: number;
+    baseScaleY: number;
+  }> = [];
   private readonly trapLabels = new Map<string, Text>();
   private readonly fireZoneGfx = new Graphics();
   private readonly blastWaves: Array<{ x: number; y: number; radius: number; age: number; duration: number; color: number }> = [];
@@ -341,6 +348,37 @@ export class BattleStageView {
     mapSprite.width = this.sim.stage.worldWidth;
     mapSprite.height = this.sim.stage.worldHeight;
     this.mapLayer.addChild(mapSprite);
+
+    // Mount independent swaying layered props (pine trees, Yellow Turban war banners)
+    const stageProps = this.sim.stage.props ?? [];
+    if (stageProps.length > 0) {
+      const [pineTex, bannerTex] = await Promise.all([
+        this.resources.acquireTexture('assets/props/pine_tree.png').catch(() => null),
+        this.resources.acquireTexture('assets/props/yt_banner.png').catch(() => null),
+      ]);
+      this.preloadedKeys.push('tex:assets/props/pine_tree.png', 'tex:assets/props/yt_banner.png');
+      if (!this.disposed) {
+        for (const p of stageProps) {
+          const tex = p.type === 'pine_tree' ? pineTex : bannerTex;
+          if (!tex) continue;
+          const spr = new Sprite(tex);
+          spr.anchor.set(0.5, 0.94);
+          spr.position.set(p.x, p.y);
+          spr.zIndex = Math.round(p.y);
+          const sx = (p.flipX ? -1 : 1) * (p.scale ?? 1);
+          const sy = p.scale ?? 1;
+          spr.scale.set(sx, sy);
+          this.actorLayer.addChild(spr);
+          this.swayingProps.push({
+            spr,
+            type: p.type,
+            phase: p.phase ?? Math.random() * Math.PI * 2,
+            baseScaleX: sx,
+            baseScaleY: sy,
+          });
+        }
+      }
+    }
 
     this.buildMapVignette(this.sim.stage);
     this.buildForegroundAtmosphere(this.sim.stage);
@@ -1678,6 +1716,19 @@ export class BattleStageView {
       fl.spr.alpha = life * 0.94;
     }
 
+    // Animate independent layered props (ZERO warping of static stone cliffs/roads!)
+    for (const sp of this.swayingProps) {
+      if (sp.type === 'pine_tree') {
+        const sway = Math.sin(nowT * 1.15 + sp.phase) * 0.032 + Math.sin(nowT * 2.3 + sp.phase * 1.7) * 0.011;
+        sp.spr.skew.x = sway;
+        sp.spr.scale.set(sp.baseScaleX, sp.baseScaleY * (1 + Math.sin(nowT * 1.4 + sp.phase) * 0.012));
+      } else {
+        const wave = Math.sin(nowT * 2.9 + sp.phase) * 0.068 + Math.sin(nowT * 5.6 + sp.phase * 1.3) * 0.026;
+        sp.spr.skew.x = wave;
+        sp.spr.rotation = Math.sin(nowT * 2.1 + sp.phase) * 0.028;
+      }
+    }
+
     // Live fiery targeting reticle while player is aiming Fire Tactic
     if (this.fireTargeting && this.fireAimPos) {
       const ax = this.fireAimPos.x;
@@ -1729,6 +1780,8 @@ export class BattleStageView {
       spr.destroy();
     }
     this.trapSprites.clear();
+    for (const sp of this.swayingProps) sp.spr.destroy();
+    this.swayingProps.length = 0;
     for (const ex of this.spriteExplosions) ex.spr.destroy();
     this.spriteExplosions.length = 0;
     for (const mt of this.fireMeteors) mt.spr.destroy();

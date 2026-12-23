@@ -59,6 +59,16 @@ export const WaveDefSchema = z.object({
 });
 export type WaveDef = z.infer<typeof WaveDefSchema>;
 
+export const StagePropSchema = z.object({
+  type: z.enum(['pine_tree', 'yt_banner']),
+  x: z.number(),
+  y: z.number(),
+  scale: z.number().default(1),
+  flipX: z.boolean().optional(),
+  phase: z.number().optional(),
+});
+export type StagePropDef = z.infer<typeof StagePropSchema>;
+
 export const StageSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
@@ -75,6 +85,7 @@ export const StageSchema = z.object({
   path: z.array(Vec2Schema).min(2),
   paths: z.array(z.array(Vec2Schema).min(2)).optional(),
   traps: z.array(TrapSchema).optional(),
+  props: z.array(StagePropSchema).optional(),
   pedestals: z.array(PedestalSchema).min(1),
   allowedHeroIds: z.array(z.string().min(1)).min(1),
   waves: z.array(WaveDefSchema).min(1),
