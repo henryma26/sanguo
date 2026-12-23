@@ -1,4 +1,4 @@
-import { Application, ColorMatrixFilter, Container, Graphics, Sprite, Text, Texture } from 'pixi.js';
+import { Application, ColorMatrixFilter, Container, DisplacementFilter, Graphics, Sprite, Text, Texture } from 'pixi.js';
 import type { ResourceManager } from '../core/ResourceManager';
 import type { StageDef, Vec2 } from '../schemas';
 import type { TowerDefenseSimulation } from '../simulation/TowerDefenseSimulation';
@@ -79,6 +79,8 @@ export class BattleStageView {
   private readonly livingFxGfx = new Graphics();
   private readonly weatherFxGfx = new Graphics();
   private readonly stormDimGfx = new Graphics();
+  private windFilter: DisplacementFilter | null = null;
+  private windSprite: Sprite | null = null;
   private bossStormAlpha = 0;
   private lightningTimer = 3.2;
   private lightningFlash = 0;
@@ -239,6 +241,22 @@ export class BattleStageView {
     mapSprite.width = this.sim.stage.worldWidth;
     mapSprite.height = this.sim.stage.worldHeight;
     this.mapLayer.addChild(mapSprite);
+
+    // Localized wind displacement shader (Option A): gently sways painted banners, pine trees & sky clouds
+    // while keeping every stone road, bridge, watchtower & cliff 100% locked solid.
+    if (this.sim.stage.id === 'stage1_shu_twilight') {
+      const windTex = this.createStage1WindMapTexture();
+      const ws = new Sprite(windTex);
+      ws.width = this.sim.stage.worldWidth;
+      ws.height = this.sim.stage.worldHeight;
+      ws.visible = false;
+      this.mapLayer.addChild(ws);
+      const wf = new DisplacementFilter({ sprite: ws, scale: { x: 0, y: 0 } });
+      wf.resolution = 'inherit';
+      mapSprite.filters = [wf];
+      this.windSprite = ws;
+      this.windFilter = wf;
+    }
 
     this.buildMapVignette(this.sim.stage);
     this.buildForegroundAtmosphere(this.sim.stage);
@@ -408,6 +426,75 @@ export class BattleStageView {
       this.foregroundAtmosphereLayer.addChild(spr);
       this.cloudShadows.push({ sprite: spr, x: cs.x, y: cs.y, speedX: cs.speedX, baseAlpha: cs.alpha });
     }
+  }
+
+  private createStage1WindMapTexture(): Texture {
+    const w = 250;
+    const h = 150;
+    const sx = w / 1000;
+    const sy = h / 600;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d')!;
+    // Neutral mid-gray = 0px displacement (every stone road, bridge, tower & cliff stays 100% solid)
+    ctx.fillStyle = 'rgb(128, 128, 128)';
+    ctx.fillRect(0, 0, w, h);
+
+    // Exact Stage 1 painted landmark zones: Yellow Turban banners, red castle flags, pine trees & sky clouds
+    const zones: Array<{ x: number; y: number; rx: number; ry: number; strength: number; phase: number }> = [
+      // Left portal yellow banners
+      { x: 42, y: 165, rx: 34, ry: 68, strength: 1.0, phase: 0.0 },
+      { x: 182, y: 128, rx: 30, ry: 56, strength: 1.0, phase: 1.1 },
+      // Mid-left bridge yellow war banner
+      { x: 306, y: 286, rx: 28, ry: 48, strength: 0.95, phase: 2.2 },
+      // Bottom-right camp yellow banner & tent cloth
+      { x: 858, y: 415, rx: 46, ry: 72, strength: 1.0, phase: 0.7 },
+      // Top-right castle gate red banners
+      { x: 814, y: 134, rx: 22, ry: 34, strength: 0.9, phase: 1.8 },
+      { x: 914, y: 178, rx: 22, ry: 34, strength: 0.9, phase: 2.7 },
+      // Major painted pine trees & foliage canopies
+      { x: 455, y: 62, rx: 62, ry: 56, strength: 0.72, phase: 0.4 },
+      { x: 775, y: 86, rx: 54, ry: 50, strength: 0.72, phase: 1.5 },
+      { x: 66, y: 360, rx: 88, ry: 120, strength: 0.76, phase: 2.1 },
+      { x: 946, y: 348, rx: 86, ry: 118, strength: 0.76, phase: 0.9 },
+      // Distant sky clouds
+      { x: 280, y: 32, rx: 180, ry: 42, strength: 0.85, phase: 0.3 },
+      { x: 660, y: 28, rx: 170, ry: 38, strength: 0.85, phase: 1.9 },
+    ];
+
+    const img = ctx.getImageData(0, 0, w, h);
+    const data = img.data;
+    for (const z of zones) {
+      const cx = z.x * sx;
+      const cy = z.y * sy;
+      const rx = z.rx * sx;
+      const ry = z.ry * sy;
+      const x0 = Math.max(0, Math.floor(cx - rx));
+      const x1 = Math.min(w - 1, Math.ceil(cx + rx));
+      const y0 = Math.max(0, Math.floor(cy - ry));
+      const y1 = Math.min(h - 1, Math.ceil(cy + ry));
+      for (let py = y0; py <= y1; py++) {
+        const ny = (py - cy) / ry;
+        for (let px = x0; px <= x1; px++) {
+          const nx = (px - cx) / rx;
+          const d2 = nx * nx + ny * ny;
+          if (d2 >= 1) continue;
+          const falloff = (1 - d2) * (1 - d2) * z.strength;
+          // Organic vertical wave variation so leaves/banner cloth ripple instead of rigid block-shifting
+          const waveX = Math.sin(py * 0.42 + px * 0.14 + z.phase) * 0.65 + 0.35;
+          const waveY = Math.cos(px * 0.36 + z.phase) * 0.45;
+          const idx = (py * w + px) * 4;
+          data[idx] = Math.max(0, Math.min(255, Math.round(data[idx] + waveX * 110 * falloff)));
+          data[idx + 1] = Math.max(0, Math.min(255, Math.round(data[idx + 1] + waveY * 70 * falloff)));
+        }
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+
+    const tex = Texture.from(canvas);
+    this.generatedTextures.push(tex);
+    return tex;
   }
 
   private buildPedestalWidgets(stage: StageDef): void {
@@ -961,6 +1048,14 @@ export class BattleStageView {
     const t = this.sim.simTime;
     const ww = this.sim.stage.worldWidth;
     const wh = this.sim.stage.worldHeight;
+
+    // 0. Localized wind displacement sway for Stage 1 painted banners, pine trees & sky clouds
+    if (this.windFilter && this.windSprite) {
+      const gustX = Math.sin(t * 2.15) * 5.6 + Math.sin(t * 4.1) * 1.9;
+      const gustY = Math.cos(t * 1.75) * 1.8;
+      this.windFilter.scale.x = gustX;
+      this.windFilter.scale.y = gustY;
+    }
 
     // 1. Volumetric firelight bloom pulse
     for (let i = 0; i < this.brazierBloomSprites.length; i++) {
