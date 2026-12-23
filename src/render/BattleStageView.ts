@@ -115,10 +115,42 @@ export class BattleStageView {
   private fireAimPos: { x: number; y: number } | null = null;
   private onFireTargetDone: ((active: boolean) => void) | null = null;
   private powderKegTex: Texture | null = null;
+  private barrelBlastTex: Texture | null = null;
+  private fireMeteorTex: Texture | null = null;
+  private fireFlameTex: Texture | null = null;
+  private readonly vfxSpriteLayer = new Container();
   private readonly trapSprites = new Map<string, Sprite>();
   private readonly trapLabels = new Map<string, Text>();
   private readonly fireZoneGfx = new Graphics();
   private readonly blastWaves: Array<{ x: number; y: number; radius: number; age: number; duration: number; color: number }> = [];
+  private readonly spriteExplosions: Array<{
+    spr: Sprite;
+    age: number;
+    duration: number;
+    startScale: number;
+    endScale: number;
+  }> = [];
+  private readonly fireMeteors: Array<{
+    spr: Sprite;
+    startX: number;
+    startY: number;
+    targetX: number;
+    targetY: number;
+    delay: number;
+    age: number;
+    duration: number;
+    scale: number;
+    spawnFlameOnHit: boolean;
+  }> = [];
+  private readonly paintedFlames: Array<{
+    spr: Sprite;
+    age: number;
+    duration: number;
+    baseScaleX: number;
+    baseScaleY: number;
+    phase: number;
+    delay: number;
+  }> = [];
   private readonly burnZones: Array<{
     x: number;
     y: number;
@@ -202,6 +234,7 @@ export class BattleStageView {
       this.foregroundAtmosphereLayer,
       this.livingFxGfx,
       this.actorLayer,
+      this.vfxSpriteLayer,
       this.projectileGfx,
       this.vfx.view,
       this.emberGfx,
@@ -218,6 +251,9 @@ export class BattleStageView {
     const ped2Promise = this.resources.acquireTexture('assets/ui/pedestal_lv2.webp');
     const ped3Promise = this.resources.acquireTexture('assets/ui/pedestal_lv3.webp');
     const kegPromise = this.resources.acquireTexture('assets/props/powder_keg.png').catch(() => null);
+    const blastPromise = this.resources.acquireTexture('assets/vfx/barrel_blast.webp').catch(() => null);
+    const meteorPromise = this.resources.acquireTexture('assets/vfx/fire_meteor.webp').catch(() => null);
+    const flamePromise = this.resources.acquireTexture('assets/vfx/fire_flame.webp').catch(() => null);
     const enemyAtlasPromise = this.resources.acquireCutoutAtlas('assets/enemies/yellow_turban_enemies.json');
     const dragonVfxPromise = this.resources.acquireTexture('assets/vfx/guanyu_dragon_vfx.webp');
     const arrowVfxPromise = this.resources.acquireTexture('assets/vfx/huangzhong_arrow_vfx.webp');
@@ -230,6 +266,9 @@ export class BattleStageView {
       'tex:assets/ui/pedestal_lv2.webp',
       'tex:assets/ui/pedestal_lv3.webp',
       'tex:assets/props/powder_keg.png',
+      'tex:assets/vfx/barrel_blast.webp',
+      'tex:assets/vfx/fire_meteor.webp',
+      'tex:assets/vfx/fire_flame.webp',
       'cutout:assets/enemies/yellow_turban_enemies.json',
       'tex:assets/vfx/guanyu_dragon_vfx.webp',
       'tex:assets/vfx/huangzhong_arrow_vfx.webp',
@@ -246,12 +285,15 @@ export class BattleStageView {
       this.preloadedKeys.push(`cutout:${def.visual.atlasPath}`);
     });
 
-    const [mapTex, p1, p2, p3, kegTex, enemyAtlas, dragonTex, arrowTex, spearTex, roarTex, swordsTex, dragonSpearTex] = await Promise.all([
+    const [mapTex, p1, p2, p3, kegTex, blastTex, meteorTex, flameTex, enemyAtlas, dragonTex, arrowTex, spearTex, roarTex, swordsTex, dragonSpearTex] = await Promise.all([
       mapPromise,
       ped1Promise,
       ped2Promise,
       ped3Promise,
       kegPromise,
+      blastPromise,
+      meteorPromise,
+      flamePromise,
       enemyAtlasPromise,
       dragonVfxPromise,
       arrowVfxPromise,
@@ -265,6 +307,9 @@ export class BattleStageView {
 
     this.pedestalTextures = [p1, p2, p3];
     this.powderKegTex = kegTex;
+    this.barrelBlastTex = blastTex;
+    this.fireMeteorTex = meteorTex;
+    this.fireFlameTex = flameTex;
     this.enemyAtlas = enemyAtlas;
     this.vfx.setDragonTexture(dragonTex);
     this.vfx.setArrowTexture(arrowTex);
@@ -535,28 +580,85 @@ export class BattleStageView {
         this.vfx.spawnFlyingCoins({ x: enemy.pos.x, y: enemy.pos.y - 16 }, { x: 68, y: 24 }, enemy.def.isBoss ? 8 : 3);
       }),
       this.sim.events.on('trapTriggered', ({ pos, radius }) => {
-        this.blastWaves.push({ x: pos.x, y: pos.y, radius, age: 0, duration: 0.48, color: 0xf97316 });
-        this.blastWaves.push({ x: pos.x, y: pos.y, radius: radius * 0.58, age: 0, duration: 0.28, color: 0xfef08a });
-        const seeds = Array.from({ length: 8 }, (_, k) => {
-          const ang = (k / 8) * Math.PI * 2 + Math.random() * 0.5;
-          const dist = Math.random() * radius * 0.45;
-          return { ox: Math.cos(ang) * dist, oy: Math.sin(ang) * dist * 0.55, phase: Math.random() * 6.28, size: 0.75 + Math.random() * 0.5 };
+        // Horizontal supersonic shockwave ring + warm core blast wave
+        this.blastWaves.push({ x: pos.x, y: pos.y, radius, age: 0, duration: 0.45, color: 0xffffff });
+        this.blastWaves.push({ x: pos.x, y: pos.y, radius: radius * 0.72, age: 0, duration: 0.34, color: 0xf97316 });
+
+        // Huge hand-painted barrel blast sprite (solid broken wooden staves + glowing core)
+        if (this.barrelBlastTex) {
+          const spr = new Sprite(this.barrelBlastTex);
+          spr.anchor.set(0.5, 0.56);
+          spr.position.set(pos.x, pos.y - 14);
+          spr.scale.set(0.24);
+          this.vfxSpriteLayer.addChild(spr);
+          this.spriteExplosions.push({ spr, age: 0, duration: 0.62, startScale: 0.24, endScale: 0.92 });
+        }
+
+        // 4 diagonal streaking fireball shrapnel bolts bursting outward
+        if (this.fireMeteorTex) {
+          const dirs = [
+            { dx: -1, dy: -0.45 },
+            { dx: 1, dy: -0.45 },
+            { dx: -0.82, dy: 0.38 },
+            { dx: 0.82, dy: 0.38 },
+          ];
+          for (const d of dirs) {
+            const spr = new Sprite(this.fireMeteorTex);
+            spr.anchor.set(0.24, 0.76);
+            spr.blendMode = 'add';
+            spr.rotation = Math.atan2(d.dy, d.dx) - Math.PI * 0.75;
+            this.vfxSpriteLayer.addChild(spr);
+            this.fireMeteors.push({
+              spr,
+              startX: pos.x,
+              startY: pos.y - 16,
+              targetX: pos.x + d.dx * radius * 1.05,
+              targetY: pos.y - 8 + d.dy * radius * 0.72,
+              delay: 0,
+              age: 0,
+              duration: 0.32,
+              scale: 0.26,
+              spawnFlameOnHit: false,
+            });
+          }
+        }
+
+        // Lingering painted fire patches inside the scorch crater
+        if (this.fireFlameTex) {
+          for (let k = 0; k < 3; k++) {
+            const ang = (k / 3) * Math.PI * 2 + Math.random() * 0.6;
+            const dist = k === 0 ? 0 : 20 + Math.random() * 18;
+            const spr = new Sprite(this.fireFlameTex);
+            spr.anchor.set(0.5, 0.88);
+            spr.blendMode = 'add';
+            spr.position.set(pos.x + Math.cos(ang) * dist, pos.y + Math.sin(ang) * dist * 0.55);
+            spr.alpha = 0;
+            this.vfxSpriteLayer.addChild(spr);
+            const sc = k === 0 ? 0.52 : 0.36;
+            this.paintedFlames.push({ spr, age: 0, duration: 2.9, baseScaleX: sc, baseScaleY: sc * 1.08, phase: Math.random() * 6.28, delay: 0.08 });
+          }
+        }
+
+        const seeds = Array.from({ length: 6 }, (_, k) => {
+          const ang = (k / 6) * Math.PI * 2 + Math.random() * 0.5;
+          const dist = Math.random() * radius * 0.42;
+          return { ox: Math.cos(ang) * dist, oy: Math.sin(ang) * dist * 0.5, phase: Math.random() * 6.28, size: 0.75 + Math.random() * 0.4 };
         });
-        this.burnZones.push({ x: pos.x, y: pos.y, radius: radius * 0.65, age: 0, duration: 3.4, intensity: 0.78, seeds });
-        for (let i = 0; i < 16; i++) {
+        this.burnZones.push({ x: pos.x, y: pos.y, radius: radius * 0.72, age: 0, duration: 3.2, intensity: 0.72, seeds });
+        for (let i = 0; i < 18; i++) {
           const ang = Math.random() * Math.PI * 2;
-          const spd = 95 + Math.random() * 190;
+          const spd = 105 + Math.random() * 210;
           this.barrelSplinters.push({
             x: pos.x,
-            y: pos.y - 10,
+            y: pos.y - 12,
             vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd * 0.6 - (80 + Math.random() * 110),
+            vy: Math.sin(ang) * spd * 0.6 - (90 + Math.random() * 120),
             rot: Math.random() * Math.PI * 2,
             vr: (Math.random() - 0.5) * 18,
             age: 0,
-            duration: 0.65 + Math.random() * 0.45,
-            w: 6 + Math.random() * 7,
-            h: 2.5 + Math.random() * 2.5,
+            duration: 0.7 + Math.random() * 0.45,
+            w: 7 + Math.random() * 8,
+            h: 2.8 + Math.random() * 2.5,
             color: i % 4 === 0 ? 0x44403c : i % 3 === 0 ? 0x5c3a21 : 0x8b5a2b,
           });
         }
@@ -564,17 +666,54 @@ export class BattleStageView {
         this.vfx.spawnBurst(pos, '#fef08a', 26);
       }),
       this.sim.events.on('tacticFire', ({ pos, radius }) => {
-        this.blastWaves.push({ x: pos.x, y: pos.y, radius, age: 0, duration: 0.55, color: 0xef4444 });
-        this.blastWaves.push({ x: pos.x, y: pos.y, radius: radius * 0.68, age: 0, duration: 0.34, color: 0xfde047 });
-        const seeds = Array.from({ length: 14 }, (_, k) => {
-          const ang = (k / 14) * Math.PI * 2 + Math.random() * 0.45;
-          const dist = Math.pow(Math.random(), 0.7) * radius * 0.68;
-          return { ox: Math.cos(ang) * dist, oy: Math.sin(ang) * dist * 0.58, phase: Math.random() * 6.28, size: 0.9 + Math.random() * 0.7 };
+        this.blastWaves.push({ x: pos.x, y: pos.y, radius, age: 0, duration: 0.52, color: 0xf97316 });
+
+        // Focused localized barrage of 8 blazing falling meteors (top-right -> target zone)
+        const meteorCount = 8;
+        for (let m = 0; m < meteorCount; m++) {
+          const ang = (m / meteorCount) * Math.PI * 2 + Math.random() * 0.45;
+          const dist = m === 0 ? 0 : Math.pow(Math.random(), 0.72) * radius * 0.68;
+          const tx = pos.x + Math.cos(ang) * dist;
+          const ty = pos.y + Math.sin(ang) * dist * 0.58;
+          const delay = m === 0 ? 0 : 0.05 + m * 0.068;
+
+          if (this.fireMeteorTex) {
+            const spr = new Sprite(this.fireMeteorTex);
+            spr.anchor.set(0.24, 0.76);
+            spr.blendMode = 'add';
+            spr.alpha = 0;
+            this.vfxSpriteLayer.addChild(spr);
+            this.fireMeteors.push({
+              spr,
+              startX: tx + 195 + (Math.random() - 0.5) * 40,
+              startY: ty - 295 - Math.random() * 55,
+              targetX: tx,
+              targetY: ty,
+              delay,
+              age: 0,
+              duration: 0.34,
+              scale: m === 0 ? 0.58 : 0.38 + Math.random() * 0.16,
+              spawnFlameOnHit: true,
+            });
+          } else if (this.fireFlameTex) {
+            const spr = new Sprite(this.fireFlameTex);
+            spr.anchor.set(0.5, 0.88);
+            spr.blendMode = 'add';
+            spr.position.set(tx, ty);
+            this.vfxSpriteLayer.addChild(spr);
+            const sc = m === 0 ? 0.66 : 0.44 + Math.random() * 0.2;
+            this.paintedFlames.push({ spr, age: 0, duration: 4.5, baseScaleX: sc, baseScaleY: sc * 1.1, phase: Math.random() * 6.28, delay });
+          }
+        }
+
+        const seeds = Array.from({ length: 8 }, (_, k) => {
+          const ang = (k / 8) * Math.PI * 2 + Math.random() * 0.45;
+          const dist = Math.pow(Math.random(), 0.72) * radius * 0.65;
+          return { ox: Math.cos(ang) * dist, oy: Math.sin(ang) * dist * 0.56, phase: Math.random() * 6.28, size: 0.85 + Math.random() * 0.55 };
         });
-        this.burnZones.push({ x: pos.x, y: pos.y, radius: radius * 0.85, age: 0, duration: 4.8, intensity: 1.0, seeds });
-        this.vfx.spawnBurst(pos, '#ef4444', 52);
-        this.vfx.spawnBurst(pos, '#f97316', 38);
-        this.vfx.spawnBurst(pos, '#fef08a', 22);
+        this.burnZones.push({ x: pos.x, y: pos.y, radius: radius * 0.85, age: 0, duration: 4.8, intensity: 0.9, seeds });
+        this.vfx.spawnBurst(pos, '#ef4444', 44);
+        this.vfx.spawnBurst(pos, '#fde047', 22);
       })
     );
   }
@@ -1229,13 +1368,25 @@ export class BattleStageView {
       const tx = trap.pos.x;
       const ty = trap.pos.y;
 
-      // Ground contact shadow & subtle ready pulse ring
-      sg.ellipse(tx, ty + 4, 18, 7.5).fill({ color: 0x05080f, alpha: ready ? 0.56 : 0.25 });
+      // Ground contact shadow & dashed glowing red-orange AoE range ring (matches Reference 2)
+      sg.ellipse(tx, ty + 4, 20, 8.5).fill({ color: 0x05080f, alpha: ready ? 0.58 : 0.25 });
       if (ready) {
-        g.ellipse(tx, ty + 2, 20 + pulse * 3.5, 9.5 + pulse * 1.8).stroke({
-          width: canAfford ? 1.8 : 1.0,
-          color: canAfford ? 0xf97316 : 0x78716c,
-          alpha: canAfford ? 0.5 + pulse * 0.35 : 0.28,
+        const rx = 38;
+        const ry = 20;
+        const segs = 12;
+        const dashColor = canAfford ? 0xf97316 : 0x78716c;
+        const dashAlpha = canAfford ? 0.55 + pulse * 0.35 : 0.25;
+        for (let s = 0; s < segs; s++) {
+          const a0 = (s / segs) * Math.PI * 2 + t * 0.25;
+          const a1 = a0 + (Math.PI * 2) / segs * 0.58;
+          g.moveTo(tx + Math.cos(a0) * rx, ty + Math.sin(a0) * ry)
+            .lineTo(tx + Math.cos(a1) * rx, ty + Math.sin(a1) * ry)
+            .stroke({ width: canAfford ? 2.2 : 1.2, color: dashColor, alpha: dashAlpha });
+        }
+        g.ellipse(tx, ty + 2, 22 + pulse * 3, 10.5 + pulse * 1.5).stroke({
+          width: canAfford ? 1.5 : 0.9,
+          color: canAfford ? 0xef4444 : 0x78716c,
+          alpha: canAfford ? 0.42 + pulse * 0.28 : 0.2,
         });
       }
 
@@ -1243,15 +1394,15 @@ export class BattleStageView {
         let spr = this.trapSprites.get(trap.id);
         if (!spr) {
           spr = new Sprite(this.powderKegTex);
-          spr.anchor.set(0.5, 0.9);
+          spr.anchor.set(0.5, 0.92);
           this.actorLayer.addChild(spr);
           this.trapSprites.set(trap.id, spr);
         }
-        spr.position.set(tx, ty + 5);
+        spr.position.set(tx, ty + 6);
         spr.zIndex = Math.round(ty);
         const breathe = ready && canAfford ? 1 + pulse * 0.04 : 1;
-        spr.scale.set(0.32 * breathe, 0.32 * breathe);
-        spr.alpha = ready ? 1 : 0.36;
+        spr.scale.set(0.28 * breathe, 0.28 * breathe);
+        spr.alpha = ready ? 1 : 0.35;
         spr.tint = ready ? (canAfford ? 0xffffff : 0xb0b0b0) : 0x57534e;
       } else {
         // Fallback primitive barrel while texture loads
@@ -1260,10 +1411,13 @@ export class BattleStageView {
           .stroke({ width: 1.4, color: 0xf59e0b, alpha: 0.9 });
       }
 
-      // Live fuse spark flickering at top of ready keg
+      // Live fuse spark + floating tap indicator bobbing above ready keg
       if (ready && canAfford) {
-        ov.circle(tx + 7, ty - 41, 2.2 + pulse * 1.6).fill({ color: 0xfef08a, alpha: 0.95 });
-        ov.circle(tx + 7, ty - 41, 5.2 + pulse * 2.2).fill({ color: 0xf97316, alpha: 0.32 });
+        ov.circle(tx + 10, ty - 41, 2.2 + pulse * 1.8).fill({ color: 0xfef08a, alpha: 0.95 });
+        ov.circle(tx + 10, ty - 41, 5.5 + pulse * 2.5).fill({ color: 0xf97316, alpha: 0.34 });
+        const bobY = ty - 58 - Math.sin(t * 4.2) * 3.5;
+        ov.circle(tx, bobY, 7.5).fill({ color: 0x1c120e, alpha: 0.72 }).stroke({ width: 1.6, color: 0xf97316, alpha: 0.9 });
+        ov.circle(tx, bobY, 3.2 + pulse * 1.2).fill({ color: 0xfef08a, alpha: 0.95 });
       }
 
       let lbl = this.trapLabels.get(trap.id);
@@ -1386,7 +1540,7 @@ export class BattleStageView {
         .stroke({ width: sp.h, color: sp.color, alpha: a });
     }
 
-    // Expanding explosion shockwaves (powder kegs & Fire Tactic)
+    // Expanding horizontal explosion shockwaves (powder kegs & Fire Tactic)
     for (let i = this.blastWaves.length - 1; i >= 0; i--) {
       const bw = this.blastWaves[i];
       bw.age += 1 / 60;
@@ -1398,9 +1552,95 @@ export class BattleStageView {
       const easeOut = 1 - Math.pow(1 - p, 2.5);
       const r = bw.radius * easeOut;
       const alpha = (1 - p) * 0.85;
-      ov.circle(bw.x, bw.y, r)
-        .fill({ color: bw.color, alpha: alpha * 0.16 })
-        .stroke({ width: 5 * (1 - p) + 1.5, color: bw.color, alpha });
+      ov.ellipse(bw.x, bw.y, r, r * 0.56)
+        .fill({ color: bw.color, alpha: alpha * 0.14 })
+        .stroke({ width: 4.5 * (1 - p) + 1.4, color: bw.color, alpha });
+    }
+
+    // Painted Barrel Blast Explosion Sprites (solid broken staves + glowing core)
+    for (let i = this.spriteExplosions.length - 1; i >= 0; i--) {
+      const ex = this.spriteExplosions[i];
+      ex.age += 1 / 60;
+      const p = Math.min(1, ex.age / ex.duration);
+      if (p >= 1) {
+        ex.spr.destroy();
+        this.spriteExplosions.splice(i, 1);
+        continue;
+      }
+      const ease = 1 - Math.pow(1 - p, 3);
+      const sc = ex.startScale + (ex.endScale - ex.startScale) * ease;
+      ex.spr.scale.set(sc);
+      ex.spr.alpha = p < 0.25 ? 1 : Math.max(0, 1 - (p - 0.25) / 0.75);
+    }
+
+    // Diagonal Falling Fire Meteors & Barrel Fireball Shrapnel
+    for (let i = this.fireMeteors.length - 1; i >= 0; i--) {
+      const mt = this.fireMeteors[i];
+      if (mt.delay > 0) {
+        mt.delay -= 1 / 60;
+        continue;
+      }
+      mt.age += 1 / 60;
+      const p = Math.min(1, mt.age / mt.duration);
+      if (p >= 1) {
+        if (mt.spawnFlameOnHit) {
+          this.blastWaves.push({ x: mt.targetX, y: mt.targetY, radius: 46, age: 0, duration: 0.28, color: 0xfde047 });
+          if (this.barrelBlastTex) {
+            const bspr = new Sprite(this.barrelBlastTex);
+            bspr.anchor.set(0.5, 0.56);
+            bspr.position.set(mt.targetX, mt.targetY - 10);
+            bspr.scale.set(0.18);
+            bspr.blendMode = 'add';
+            this.vfxSpriteLayer.addChild(bspr);
+            this.spriteExplosions.push({ spr: bspr, age: 0, duration: 0.38, startScale: 0.18, endScale: 0.44 });
+          }
+          if (this.fireFlameTex) {
+            const fspr = new Sprite(this.fireFlameTex);
+            fspr.anchor.set(0.5, 0.88);
+            fspr.blendMode = 'add';
+            fspr.position.set(mt.targetX, mt.targetY + 4);
+            fspr.alpha = 0;
+            this.vfxSpriteLayer.addChild(fspr);
+            const fsc = 0.46 + Math.random() * 0.2;
+            this.paintedFlames.push({ spr: fspr, age: 0, duration: 4.1, baseScaleX: fsc, baseScaleY: fsc * 1.12, phase: Math.random() * 6.28, delay: 0 });
+          }
+          this.vfx.spawnBurst({ x: mt.targetX, y: mt.targetY }, '#f97316', 12);
+        }
+        mt.spr.destroy();
+        this.fireMeteors.splice(i, 1);
+        continue;
+      }
+      const easeIn = p * p;
+      mt.spr.alpha = Math.min(1, p / 0.15) * (mt.spawnFlameOnHit ? 1 : 1 - p * 0.85);
+      mt.spr.position.set(
+        mt.startX + (mt.targetX - mt.startX) * easeIn,
+        mt.startY + (mt.targetY - mt.startY) * easeIn
+      );
+      mt.spr.scale.set(mt.scale * (0.85 + p * 0.25));
+    }
+
+    // Roaring Hand-Painted Bonfire Flame Patches (additive breathing & swaying)
+    for (let i = this.paintedFlames.length - 1; i >= 0; i--) {
+      const fl = this.paintedFlames[i];
+      if (fl.delay > 0) {
+        fl.delay -= 1 / 60;
+        continue;
+      }
+      fl.age += 1 / 60;
+      const p = Math.min(1, fl.age / fl.duration);
+      if (p >= 1) {
+        fl.spr.destroy();
+        this.paintedFlames.splice(i, 1);
+        continue;
+      }
+      const fadeIn = Math.min(1, fl.age / 0.16);
+      const fadeOut = Math.min(1, (1 - p) / 0.3);
+      const life = fadeIn * fadeOut;
+      const flick = Math.sin(nowT * 15 + fl.phase);
+      const sway = Math.cos(nowT * 9 + fl.phase) * 0.06;
+      fl.spr.scale.set(fl.baseScaleX * (0.94 + flick * 0.07), fl.baseScaleY * (0.9 + Math.abs(flick) * 0.16) * Math.max(0.35, life));
+      fl.spr.skew.x = sway;
+      fl.spr.alpha = life * (0.84 + flick * 0.12);
     }
 
     // Live fiery targeting reticle while player is aiming Fire Tactic
@@ -1454,6 +1694,12 @@ export class BattleStageView {
       spr.destroy();
     }
     this.trapSprites.clear();
+    for (const ex of this.spriteExplosions) ex.spr.destroy();
+    this.spriteExplosions.length = 0;
+    for (const mt of this.fireMeteors) mt.spr.destroy();
+    this.fireMeteors.length = 0;
+    for (const fl of this.paintedFlames) fl.spr.destroy();
+    this.paintedFlames.length = 0;
     for (const ev of this.enemyViews.values()) ev.dispose();
     this.enemyViews.clear();
     for (const tex of this.generatedTextures) tex.destroy(true);
