@@ -623,28 +623,23 @@ export class BattleStageView {
           }
         }
 
-        // Lingering painted fire patches inside the scorch crater
+        // Lingering painted fire patches strictly clamped to the nearest road segments!
         if (this.fireFlameTex) {
-          for (let k = 0; k < 3; k++) {
-            const ang = (k / 3) * Math.PI * 2 + Math.random() * 0.6;
-            const dist = k === 0 ? 0 : 20 + Math.random() * 18;
+          const roadSpots = this.sampleRoadPointsInRadius(pos, radius * 0.72, 3);
+          for (let k = 0; k < roadSpots.length; k++) {
+            const pt = roadSpots[k];
             const spr = new Sprite(this.fireFlameTex);
             spr.anchor.set(0.5, 0.88);
             spr.blendMode = 'add';
-            spr.position.set(pos.x + Math.cos(ang) * dist, pos.y + Math.sin(ang) * dist * 0.55);
+            spr.position.set(pt.x, pt.y + 4);
             spr.alpha = 0;
             this.vfxSpriteLayer.addChild(spr);
-            const sc = k === 0 ? 0.52 : 0.36;
-            this.paintedFlames.push({ spr, age: 0, duration: 2.9, baseScaleX: sc, baseScaleY: sc * 1.08, phase: Math.random() * 6.28, delay: 0.08 });
+            const sc = k === 0 ? 0.48 : 0.35;
+            this.paintedFlames.push({ spr, age: 0, duration: 2.8, baseScaleX: sc, baseScaleY: sc * 1.08, phase: Math.random() * 6.28, delay: 0.08 });
+            this.burnZones.push({ x: pt.x, y: pt.y, radius: 42, age: 0, duration: 2.8, intensity: 0.65, seeds: [] });
           }
         }
 
-        const seeds = Array.from({ length: 6 }, (_, k) => {
-          const ang = (k / 6) * Math.PI * 2 + Math.random() * 0.5;
-          const dist = Math.random() * radius * 0.42;
-          return { ox: Math.cos(ang) * dist, oy: Math.sin(ang) * dist * 0.5, phase: Math.random() * 6.28, size: 0.75 + Math.random() * 0.4 };
-        });
-        this.burnZones.push({ x: pos.x, y: pos.y, radius: radius * 0.72, age: 0, duration: 3.2, intensity: 0.72, seeds });
         for (let i = 0; i < 18; i++) {
           const ang = Math.random() * Math.PI * 2;
           const spd = 105 + Math.random() * 210;
@@ -662,19 +657,16 @@ export class BattleStageView {
             color: i % 4 === 0 ? 0x44403c : i % 3 === 0 ? 0x5c3a21 : 0x8b5a2b,
           });
         }
-        this.vfx.spawnBurst(pos, '#fb923c', 44);
-        this.vfx.spawnBurst(pos, '#fef08a', 26);
+        this.vfx.spawnBurst(pos, '#fb923c', 22);
       }),
       this.sim.events.on('tacticFire', ({ pos, radius }) => {
-        this.blastWaves.push({ x: pos.x, y: pos.y, radius, age: 0, duration: 0.52, color: 0xf97316 });
+        // Sample ONLY actual road points inside the Fire Tactic radius so flames never float in mid-air!
+        const roadTargets = this.sampleRoadPointsInRadius(pos, radius * 0.92, 8);
+        const anchor = roadTargets[0] ?? this.snapToNearestRoadPoint(pos);
+        this.blastWaves.push({ x: anchor.x, y: anchor.y, radius: radius * 0.85, age: 0, duration: 0.48, color: 0xf97316 });
 
-        // Focused localized barrage of 8 blazing falling meteors (top-right -> target zone)
-        const meteorCount = 8;
-        for (let m = 0; m < meteorCount; m++) {
-          const ang = (m / meteorCount) * Math.PI * 2 + Math.random() * 0.45;
-          const dist = m === 0 ? 0 : Math.pow(Math.random(), 0.72) * radius * 0.68;
-          const tx = pos.x + Math.cos(ang) * dist;
-          const ty = pos.y + Math.sin(ang) * dist * 0.58;
+        for (let m = 0; m < roadTargets.length; m++) {
+          const pt = roadTargets[m];
           const delay = m === 0 ? 0 : 0.05 + m * 0.068;
 
           if (this.fireMeteorTex) {
@@ -685,37 +677,102 @@ export class BattleStageView {
             this.vfxSpriteLayer.addChild(spr);
             this.fireMeteors.push({
               spr,
-              startX: tx + 195 + (Math.random() - 0.5) * 40,
-              startY: ty - 295 - Math.random() * 55,
-              targetX: tx,
-              targetY: ty,
+              startX: pt.x + 195 + (Math.random() - 0.5) * 35,
+              startY: pt.y - 295 - Math.random() * 45,
+              targetX: pt.x,
+              targetY: pt.y,
               delay,
               age: 0,
               duration: 0.34,
-              scale: m === 0 ? 0.58 : 0.38 + Math.random() * 0.16,
+              scale: m === 0 ? 0.56 : 0.38 + Math.random() * 0.14,
               spawnFlameOnHit: true,
             });
           } else if (this.fireFlameTex) {
             const spr = new Sprite(this.fireFlameTex);
             spr.anchor.set(0.5, 0.88);
             spr.blendMode = 'add';
-            spr.position.set(tx, ty);
+            spr.position.set(pt.x, pt.y + 4);
             this.vfxSpriteLayer.addChild(spr);
-            const sc = m === 0 ? 0.66 : 0.44 + Math.random() * 0.2;
-            this.paintedFlames.push({ spr, age: 0, duration: 4.5, baseScaleX: sc, baseScaleY: sc * 1.1, phase: Math.random() * 6.28, delay });
+            const sc = m === 0 ? 0.62 : 0.42 + Math.random() * 0.16;
+            this.paintedFlames.push({ spr, age: 0, duration: 4.2, baseScaleX: sc, baseScaleY: sc * 1.1, phase: Math.random() * 6.28, delay });
           }
+          // Subtle scorch crater strictly on the road underneath each impact
+          this.burnZones.push({ x: pt.x, y: pt.y, radius: 46, age: 0, duration: 4.4, intensity: 0.85, seeds: [] });
         }
-
-        const seeds = Array.from({ length: 8 }, (_, k) => {
-          const ang = (k / 8) * Math.PI * 2 + Math.random() * 0.45;
-          const dist = Math.pow(Math.random(), 0.72) * radius * 0.65;
-          return { ox: Math.cos(ang) * dist, oy: Math.sin(ang) * dist * 0.56, phase: Math.random() * 6.28, size: 0.85 + Math.random() * 0.55 };
-        });
-        this.burnZones.push({ x: pos.x, y: pos.y, radius: radius * 0.85, age: 0, duration: 4.8, intensity: 0.9, seeds });
-        this.vfx.spawnBurst(pos, '#ef4444', 44);
-        this.vfx.spawnBurst(pos, '#fde047', 22);
+        this.vfx.spawnBurst(anchor, '#f97316', 18);
       })
     );
+  }
+
+  private getAllRoadPaths(): Vec2[][] {
+    if (this.sim.stage.paths && this.sim.stage.paths.length > 0) {
+      return this.sim.stage.paths;
+    }
+    return [this.sim.stage.path];
+  }
+
+  private snapToNearestRoadPoint(pos: Vec2): Vec2 {
+    let best: Vec2 = { x: pos.x, y: pos.y };
+    let bestD2 = Infinity;
+    for (const path of this.getAllRoadPaths()) {
+      for (let i = 0; i < path.length - 1; i++) {
+        const a = path[i];
+        const b = path[i + 1];
+        const abx = b.x - a.x;
+        const aby = b.y - a.y;
+        const len2 = abx * abx + aby * aby || 1;
+        const t = Math.max(0, Math.min(1, ((pos.x - a.x) * abx + (pos.y - a.y) * aby) / len2));
+        const px = a.x + abx * t;
+        const py = a.y + aby * t;
+        const d2 = (pos.x - px) ** 2 + (pos.y - py) ** 2;
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          best = { x: px, y: py };
+        }
+      }
+    }
+    return best;
+  }
+
+  private sampleRoadPointsInRadius(pos: Vec2, radius: number, count: number): Vec2[] {
+    const candidates: Vec2[] = [];
+    for (const path of this.getAllRoadPaths()) {
+      for (let i = 0; i < path.length - 1; i++) {
+        const a = path[i];
+        const b = path[i + 1];
+        const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+        const steps = Math.max(1, Math.floor(segLen / 18));
+        for (let s = 0; s <= steps; s++) {
+          const t = s / steps;
+          const px = a.x + (b.x - a.x) * t;
+          const py = a.y + (b.y - a.y) * t;
+          if (Math.hypot(px - pos.x, py - pos.y) <= radius) {
+            candidates.push({ x: px, y: py });
+          }
+        }
+      }
+    }
+    if (candidates.length === 0) {
+      return [this.snapToNearestRoadPoint(pos)];
+    }
+    // Evenly pick spaced points along the road so flames cover the road surface naturally
+    const chosen: Vec2[] = [];
+    if (candidates.length <= count) {
+      return candidates.map((p) => ({
+        x: p.x + (Math.random() - 0.5) * 14,
+        y: p.y + (Math.random() - 0.5) * 6,
+      }));
+    }
+    const stride = candidates.length / count;
+    for (let k = 0; k < count; k++) {
+      const idx = Math.min(candidates.length - 1, Math.floor(k * stride + Math.random() * Math.min(2, stride * 0.4)));
+      const p = candidates[idx];
+      chosen.push({
+        x: p.x + (Math.random() - 0.5) * 16,
+        y: p.y + (Math.random() - 0.5) * 7,
+      });
+    }
+    return chosen;
   }
 
   public setFireTargetingMode(active: boolean, onDone?: (active: boolean) => void): void {
@@ -1462,61 +1519,15 @@ export class BattleStageView {
       const fadeOut = Math.min(1, (1 - p) / 0.28);
       const life = fadeIn * fadeOut;
 
-      // Dark scorched ground crater + glowing ember bed
-      fg.ellipse(bz.x, bz.y, bz.radius * 0.92, bz.radius * 0.52).fill({
+      // Subtle dark scorched road patch + warm glowing ember bed directly underneath painted flame sprites
+      fg.ellipse(bz.x, bz.y, bz.radius * 0.72, bz.radius * 0.38).fill({
         color: 0x1c120e,
-        alpha: 0.52 * (1 - p * 0.55),
+        alpha: 0.44 * (1 - p * 0.55),
       });
-      fg.ellipse(bz.x, bz.y, bz.radius * 0.72, bz.radius * 0.4).fill({
+      fg.ellipse(bz.x, bz.y, bz.radius * 0.54, bz.radius * 0.28).fill({
         color: 0xea580c,
-        alpha: (0.24 + 0.08 * Math.sin(nowT * 14 + i)) * life * bz.intensity,
+        alpha: (0.2 + 0.06 * Math.sin(nowT * 14 + i)) * life * bz.intensity,
       });
-      // Initial white-hot flash when fire first erupts
-      if (bz.age < 0.24) {
-        const ft = 1 - bz.age / 0.24;
-        fg.ellipse(bz.x, bz.y, bz.radius * (0.6 + 0.35 * (1 - ft)), bz.radius * 0.42).fill({
-          color: 0xfef08a,
-          alpha: ft * 0.65,
-        });
-      }
-
-      // Layered flickering flame tongues & rising dark smoke puffs across the burn zone
-      for (let k = 0; k < bz.seeds.length; k++) {
-        const sd = bz.seeds[k];
-        const fx = bz.x + sd.ox;
-        const fy = bz.y + sd.oy;
-        const sc = sd.size * bz.intensity;
-        const flick = Math.sin(nowT * 18 + sd.phase);
-        const h = (26 + flick * 7) * sc * Math.max(0.3, life);
-        const w = (10.5 + Math.cos(nowT * 12 + sd.phase) * 1.5) * sc;
-
-        // Rising smoke curl behind flame
-        const sp = ((nowT * 0.95 + sd.phase * 0.16) % 1);
-        fg.circle(
-          fx + Math.sin(nowT * 3 + sd.phase) * 8,
-          fy - 14 - sp * 46 * sc,
-          (8 + sp * 11) * sc
-        ).fill({ color: 0x1c1917, alpha: (1 - sp) * 0.34 * life });
-
-        // Outer crimson-red flame tongue
-        fg.moveTo(fx - w, fy)
-          .quadraticCurveTo(fx - w * 0.7, fy - h * 0.65, fx + flick * 4.5, fy - h)
-          .quadraticCurveTo(fx + w * 0.7, fy - h * 0.65, fx + w, fy)
-          .closePath()
-          .fill({ color: 0xdc2626, alpha: 0.78 * life });
-        // Mid orange flame tongue
-        fg.moveTo(fx - w * 0.68, fy)
-          .quadraticCurveTo(fx - w * 0.4, fy - h * 0.5, fx + flick * 2.5, fy - h * 0.74)
-          .quadraticCurveTo(fx + w * 0.4, fy - h * 0.5, fx + w * 0.68, fy)
-          .closePath()
-          .fill({ color: 0xf97316, alpha: 0.88 * life });
-        // Inner golden-yellow hot core
-        fg.moveTo(fx - w * 0.34, fy)
-          .quadraticCurveTo(fx, fy - h * 0.3, fx, fy - h * 0.46)
-          .quadraticCurveTo(fx, fy - h * 0.3, fx + w * 0.34, fy)
-          .closePath()
-          .fill({ color: 0xfef08a, alpha: 0.9 * life });
-      }
     }
 
     // Flying wooden barrel splinters on detonation

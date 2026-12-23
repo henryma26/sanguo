@@ -133,7 +133,7 @@ export class EnemyPixiView {
       sg.circle(dx - e.facing * 5, -3.5, isCav ? 2.6 : 1.7).fill({ color: 0xd6c7a9, alpha: 0.2 });
     }
 
-    // Real flickering flames & rising smoke curls when enemy is on fire!
+    // Clean burning glow & rising embers on ignited enemies (no cartoon triangles)
     const bg = this.burnGfx;
     bg.clear();
     const isBurning = e.alive && (e.burnTimer ?? 0) > 0.05;
@@ -141,47 +141,15 @@ export class EnemyPixiView {
       this.burnClock += 1 / 60;
       const bt = this.burnClock;
       const sc = e.def.scale * (isBoss ? 1.25 : 1);
-      // Warm ground glow under burning feet
-      bg.ellipse(0, -14 * sc, 16 * sc, 20 * sc).fill({ color: 0xf97316, alpha: 0.16 + 0.08 * Math.sin(bt * 18) });
-      // Rising dark smoke puffs
-      for (let s = 0; s < 2; s++) {
-        const sp = ((bt * 1.4 + s * 0.5) % 1);
-        const sx = Math.sin(bt * 4 + s * 2.1) * 6 * sc;
-        const sy = (-28 - sp * 32) * sc;
-        bg.circle(sx, sy, (4.5 + sp * 4.5) * sc).fill({ color: 0x1c1917, alpha: (1 - sp) * 0.42 });
-      }
-      // 3 layered flickering flame tongues (crimson -> orange -> bright yellow)
-      const tongues = [-8, 0, 8];
-      for (let k = 0; k < tongues.length; k++) {
-        const fx = tongues[k] * sc + Math.sin(bt * 14 + k * 2.2) * 2.2 * sc;
-        const fy = (-8 - (k === 1 ? 6 : 2)) * sc - hopY * 0.6;
-        const h = (k === 1 ? 26 : 18) * sc + Math.sin(bt * 20 + k * 1.7) * 5 * sc;
-        const w = (k === 1 ? 8 : 6) * sc;
-        // Outer deep red-orange flame
-        bg.moveTo(fx - w, fy)
-          .quadraticCurveTo(fx - w * 0.6, fy - h * 0.65, fx + Math.sin(bt * 16 + k) * 3.5, fy - h)
-          .quadraticCurveTo(fx + w * 0.6, fy - h * 0.65, fx + w, fy)
-          .closePath()
-          .fill({ color: 0xef4444, alpha: 0.85 });
-        // Middle bright orange flame
-        bg.moveTo(fx - w * 0.68, fy)
-          .quadraticCurveTo(fx - w * 0.35, fy - h * 0.5, fx + Math.sin(bt * 19 + k) * 2.2, fy - h * 0.72)
-          .quadraticCurveTo(fx + w * 0.35, fy - h * 0.5, fx + w * 0.68, fy)
-          .closePath()
-          .fill({ color: 0xf97316, alpha: 0.9 });
-        // Inner golden-yellow hot core
-        bg.moveTo(fx - w * 0.35, fy)
-          .quadraticCurveTo(fx, fy - h * 0.32, fx, fy - h * 0.44)
-          .quadraticCurveTo(fx, fy - h * 0.32, fx + w * 0.35, fy)
-          .closePath()
-          .fill({ color: 0xfef08a, alpha: 0.92 });
-      }
+      // Warm soft firelight aura around burning body
+      bg.ellipse(0, -18 * sc, 15 * sc, 21 * sc).fill({ color: 0xf97316, alpha: 0.14 + 0.06 * Math.sin(bt * 16) });
+      bg.ellipse(0, -14 * sc, 9 * sc, 14 * sc).fill({ color: 0xfde047, alpha: 0.1 + 0.05 * Math.sin(bt * 22) });
       // Rising glowing ember sparks
-      for (let m = 0; m < 2; m++) {
-        const mp = ((bt * 2.2 + m * 0.47) % 1);
-        const ex = Math.sin(bt * 9 + m * 4) * 11 * sc;
-        const ey = (-18 - mp * 34) * sc;
-        bg.circle(ex, ey, 1.5 * sc).fill({ color: 0xfde047, alpha: (1 - mp) * 0.95 });
+      for (let m = 0; m < 4; m++) {
+        const mp = ((bt * 1.9 + m * 0.25) % 1);
+        const ex = Math.sin(bt * 8 + m * 2.1) * 10 * sc;
+        const ey = (-12 - mp * 38) * sc;
+        bg.circle(ex, ey, (1.8 - mp * 0.6) * sc).fill({ color: m % 2 === 0 ? 0xfde047 : 0xf97316, alpha: (1 - mp) * 0.92 });
       }
     }
 
