@@ -404,22 +404,23 @@ export class BattleStageView {
       128,
       isAltar
         ? [
-            [0, 'rgba(168, 85, 247, 0.34)'],
-            [0.45, 'rgba(126, 34, 206, 0.16)'],
+            [0, 'rgba(192, 132, 252, 0.62)'],
+            [0.45, 'rgba(147, 51, 234, 0.32)'],
             [1, 'rgba(88, 28, 135, 0)'],
           ]
         : [
-            [0, 'rgba(52, 211, 153, 0.30)'],
-            [0.45, 'rgba(45, 165, 145, 0.15)'],
-            [1, 'rgba(30, 95, 95, 0)'],
+            [0, 'rgba(52, 211, 153, 0.58)'],
+            [0.45, 'rgba(16, 185, 129, 0.28)'],
+            [1, 'rgba(6, 95, 70, 0)'],
           ]
     );
 
     const mistConfigs = [
-      { x: 240, y: 240, w: 340, h: 120, speedX: 9, ampY: 6, alpha: 0.17 },
-      { x: 640, y: 510, w: 380, h: 135, speedX: -8, ampY: 7, alpha: 0.19 },
-      { x: 480, y: 95, w: 320, h: 110, speedX: 6.5, ampY: 5, alpha: 0.13 },
-      { x: 820, y: 255, w: 300, h: 115, speedX: -7, ampY: 6, alpha: 0.15 },
+      { x: 240, y: 240, w: 380, h: 145, speedX: 20, ampY: 10, alpha: 0.38 },
+      { x: 640, y: 510, w: 420, h: 155, speedX: -18, ampY: 11, alpha: 0.42 },
+      { x: 480, y: 95, w: 360, h: 130, speedX: 15, ampY: 8, alpha: 0.3 },
+      { x: 820, y: 255, w: 340, h: 135, speedX: -16, ampY: 9, alpha: 0.34 },
+      { x: 140, y: 420, w: 340, h: 130, speedX: 14, ampY: 8, alpha: 0.32 },
     ];
     for (let i = 0; i < mistConfigs.length; i++) {
       const mc = mistConfigs[i];
@@ -444,14 +445,14 @@ export class BattleStageView {
 
     // Slow-drifting soft overhead cloud shadows for subtle living weather
     const cloudTex = this.createRadialTexture(128, [
-      [0, 'rgba(6, 10, 20, 0.42)'],
-      [0.55, 'rgba(6, 10, 20, 0.18)'],
+      [0, 'rgba(6, 10, 20, 0.58)'],
+      [0.55, 'rgba(6, 10, 20, 0.26)'],
       [1, 'rgba(6, 10, 20, 0)'],
     ]);
     const cloudSpecs = [
-      { x: 180, y: 150, w: 540, h: 220, speedX: 11, alpha: 0.22 },
-      { x: 690, y: 390, w: 620, h: 260, speedX: 8.5, alpha: 0.2 },
-      { x: 940, y: 120, w: 480, h: 200, speedX: 13.5, alpha: 0.18 },
+      { x: 180, y: 150, w: 580, h: 240, speedX: 24, alpha: 0.34 },
+      { x: 690, y: 390, w: 660, h: 280, speedX: 19, alpha: 0.32 },
+      { x: 940, y: 120, w: 520, h: 220, speedX: 28, alpha: 0.28 },
     ];
     for (const cs of cloudSpecs) {
       const spr = new Sprite(cloudTex);
@@ -465,7 +466,7 @@ export class BattleStageView {
     }
 
     // Floating eerie ghostly wisps over the canyon abyss
-    const wispPalette = isAltar ? [0xd8b4fe, 0xfde047, 0xa855f7] : [0x6ee7b7, 0x34d399, 0x7dd3fc];
+    const wispPalette = isAltar ? [0xd8b4fe, 0xfde047, 0xc084fc] : [0x6ee7b7, 0x34d399, 0x7dd3fc];
     const wispAnchors = isAltar
       ? [
           { x: 300, y: 290 },
@@ -474,6 +475,8 @@ export class BattleStageView {
           { x: 750, y: 215 },
           { x: 210, y: 410 },
           { x: 570, y: 540 },
+          { x: 430, y: 240 },
+          { x: 860, y: 440 },
         ]
       : [
           { x: 245, y: 215 },
@@ -482,14 +485,16 @@ export class BattleStageView {
           { x: 515, y: 520 },
           { x: 790, y: 415 },
           { x: 140, y: 390 },
+          { x: 420, y: 185 },
+          { x: 640, y: 305 },
         ];
     for (let i = 0; i < wispAnchors.length; i++) {
       this.ghostWisps.push({
         x: wispAnchors[i].x,
         y: wispAnchors[i].y,
-        ampX: 10 + (i % 3) * 4,
-        ampY: 8 + (i % 2) * 5,
-        speed: 0.75 + (i % 3) * 0.22,
+        ampX: 14 + (i % 3) * 6,
+        ampY: 11 + (i % 2) * 6,
+        speed: 0.95 + (i % 3) * 0.28,
         phase: i * 1.37,
         color: wispPalette[i % wispPalette.length],
       });
@@ -1079,48 +1084,52 @@ export class BattleStageView {
     for (const w of this.ghostWisps) {
       const wx = w.x + Math.sin(t * w.speed + w.phase) * w.ampX;
       const wy = w.y + Math.cos(t * w.speed * 0.85 + w.phase) * w.ampY;
-      const glow = 0.35 + 0.35 * (0.5 + 0.5 * Math.sin(t * 3.1 + w.phase));
-      lg.circle(wx, wy, 9.5).fill({ color: w.color, alpha: glow * 0.16 });
-      lg.circle(wx, wy, 3.2).fill({ color: w.color, alpha: glow * 0.68 });
-      lg.circle(wx, wy, 1.3).fill({ color: 0xffffff, alpha: glow * 0.88 });
+      const glow = 0.52 + 0.48 * (0.5 + 0.5 * Math.sin(t * 3.1 + w.phase));
+      lg.circle(wx, wy, 16).fill({ color: w.color, alpha: glow * 0.24 });
+      lg.circle(wx, wy, 5.4).fill({ color: w.color, alpha: glow * 0.82 });
+      lg.circle(wx, wy, 2.2).fill({ color: 0xffffff, alpha: glow * 0.95 });
     }
 
-    // Animated swaying pennants flanking the spawn & defense gate
+    // Animated swaying war pennants flanking spawn & defense gate
     const isAltar = this.sim.stage.id.includes('altar');
     const sp = this.sim.stage.spawnPos ?? this.sim.stage.path[0];
     const gp = this.sim.stage.gatePos ?? this.sim.stage.path[this.sim.stage.path.length - 1];
     const flagSpecs = [
-      { x: sp.x + 28, y: sp.y - 44, col: isAltar ? 0xca8a04 : 0xd97706, dir: 1 },
-      { x: gp.x - 18, y: gp.y - 54, col: 0x059669, dir: -1 },
+      { x: sp.x + 28, y: sp.y - 46, col: isAltar ? 0xca8a04 : 0xd97706, dir: 1 },
+      { x: sp.x - 24, y: sp.y - 42, col: isAltar ? 0xa855f7 : 0xca8a04, dir: -1 },
+      { x: gp.x - 20, y: gp.y - 56, col: 0x059669, dir: -1 },
+      { x: gp.x + 18, y: gp.y - 52, col: 0x10b981, dir: 1 },
     ];
     for (let i = 0; i < flagSpecs.length; i++) {
       const f = flagSpecs[i];
-      const wave1 = Math.sin(t * 4.2 + i * 1.4) * 5;
-      const wave2 = Math.sin(t * 4.2 - 0.9 + i * 1.4) * 7;
-      lg.moveTo(f.x, f.y + 34).lineTo(f.x, f.y - 2).stroke({ width: 2, color: 0x3b2f25, alpha: 0.85 });
+      const wave1 = Math.sin(t * 4.6 + i * 1.4) * 6;
+      const wave2 = Math.sin(t * 4.6 - 1.0 + i * 1.4) * 9;
+      lg.moveTo(f.x, f.y + 38).lineTo(f.x, f.y - 3).stroke({ width: 2.4, color: 0x453528, alpha: 0.95 });
       lg.poly([
         f.x, f.y,
-        f.x + f.dir * 16, f.y + 3 + wave1 * 0.45,
-        f.x + f.dir * 26, f.y + 7 + wave2 * 0.6,
-        f.x + f.dir * 14, f.y + 13 + wave1 * 0.35,
-        f.x, f.y + 14,
-      ]).fill({ color: f.col, alpha: 0.78 });
+        f.x + f.dir * 20, f.y + 3 + wave1 * 0.45,
+        f.x + f.dir * 34, f.y + 8 + wave2 * 0.65,
+        f.x + f.dir * 18, f.y + 15 + wave1 * 0.35,
+        f.x, f.y + 17,
+      ])
+        .fill({ color: f.col, alpha: 0.9 })
+        .stroke({ width: 1.0, color: 0xfde68a, alpha: 0.65 });
     }
 
-    // Tiny rising sparks flickering off every brazier
+    // Lively rising sparks flickering off every brazier
     for (let i = 0; i < this.sim.stage.braziers.length; i++) {
       const b = this.sim.stage.braziers[i];
-      for (let s = 0; s < 2; s++) {
-        const life = (t * (0.9 + s * 0.3) + i * 0.47 + s * 0.5) % 1;
-        const sx = b.x + Math.sin(t * 6 + i * 2 + s * 3) * (3 + life * 9);
-        const sy = b.y - 14 - life * 32;
-        lg.circle(sx, sy, (1.4 - life * 0.8)).fill({ color: s === 0 ? 0xfef08a : 0xfb923c, alpha: (1 - life) * 0.85 });
+      for (let s = 0; s < 3; s++) {
+        const life = (t * (0.95 + s * 0.28) + i * 0.47 + s * 0.33) % 1;
+        const sx = b.x + Math.sin(t * 6.5 + i * 2 + s * 3) * (4 + life * 12);
+        const sy = b.y - 12 - life * 44;
+        lg.circle(sx, sy, 2.2 - life * 1.2).fill({ color: s === 0 ? 0xfef08a : 0xfb923c, alpha: (1 - life) * 0.95 });
       }
     }
 
     // 5. Boss-wave storm darkening & occasional distant lightning horizon flash
     const hasBoss = this.sim.enemies.some((e) => e.alive && e.def.isBoss);
-    const targetStorm = hasBoss ? 0.16 : 0;
+    const targetStorm = hasBoss ? 0.18 : 0;
     this.bossStormAlpha += (targetStorm - this.bossStormAlpha) * Math.min(1, dt * 1.4);
 
     const sdg = this.stormDimGfx;
@@ -1131,24 +1140,22 @@ export class BattleStageView {
 
     const wg = this.weatherFxGfx;
     wg.clear();
-    if (hasBoss) {
-      this.lightningTimer -= dt;
-      if (this.lightningTimer <= 0) {
-        this.lightningTimer = 4.2 + Math.random() * 5.0;
-        this.lightningFlash = 1.0;
-        this.lightningX = 160 + Math.random() * (ww - 320);
-      }
+    this.lightningTimer -= dt;
+    if (this.lightningTimer <= 0) {
+      this.lightningTimer = hasBoss ? 3.4 + Math.random() * 3.8 : 9.0 + Math.random() * 6.0;
+      this.lightningFlash = hasBoss ? 1.0 : 0.72;
+      this.lightningX = 180 + Math.random() * (ww - 360);
     }
     if (this.lightningFlash > 0) {
-      this.lightningFlash = Math.max(0, this.lightningFlash - dt * 3.8);
+      this.lightningFlash = Math.max(0, this.lightningFlash - dt * 3.2);
       const a = this.lightningFlash;
-      wg.rect(0, 0, ww, wh).fill({ color: 0xbae6fd, alpha: a * 0.1 });
+      wg.rect(0, 0, ww, wh).fill({ color: 0xbae6fd, alpha: a * 0.16 });
       const lx = this.lightningX;
       wg.moveTo(lx, 0)
-        .lineTo(lx - 14, 46)
-        .lineTo(lx + 10, 92)
-        .lineTo(lx - 18, 152)
-        .stroke({ width: 2.2, color: 0xe0f2fe, alpha: a * 0.72 });
+        .lineTo(lx - 18, 52)
+        .lineTo(lx + 14, 108)
+        .lineTo(lx - 22, 178)
+        .stroke({ width: 3.0, color: 0xe0f2fe, alpha: a * 0.88 });
     }
   }
 
