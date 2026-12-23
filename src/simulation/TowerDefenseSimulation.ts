@@ -56,6 +56,7 @@ export class TowerDefenseSimulation {
   public readonly enemies: EnemyEntity[] = [];
   public readonly activeProjectiles: ProjectileEntity[] = [];
   public traps: TrapState[] = [];
+  public activeFireZones: Array<{ x: number; y: number; radius: number; remaining: number }> = [];
 
   public fever = 0;
   public feverTimer = 0;
@@ -136,6 +137,7 @@ export class TowerDefenseSimulation {
       cooldown: t.cooldown,
       timer: 0,
     }));
+    this.activeFireZones = [];
     this.heroes.clear();
     this.enemies.length = 0;
     for (const p of this.activeProjectiles) {
@@ -388,12 +390,13 @@ export class TowerDefenseSimulation {
     this.events.emit('tacticFire', { pos: { ...pos }, radius });
     this.events.emit('sfx', { id: 'explosion', volume: 1.1 });
     this.events.emit('cameraShake', { intensity: 10, duration: 0.35 });
+    this.activeFireZones.push({ x: pos.x, y: pos.y, radius: radius * 0.92, remaining: 9.2 });
     for (const e of this.enemies) {
       if (!e.alive) continue;
       if (Math.hypot(e.pos.x - pos.x, e.pos.y - pos.y) <= radius) {
         e.slowFactor = Math.max(e.slowFactor, 0.28);
         e.slowTimer = Math.max(e.slowTimer, 2.5);
-        e.burnTimer = Math.max(e.burnTimer ?? 0, 4.2);
+        e.burnTimer = Math.max(e.burnTimer ?? 0, 4.5);
         e.burnTickAccum = 0.25;
         this.applyDamage(null, e, 220, true);
       }
@@ -570,6 +573,24 @@ export class TowerDefenseSimulation {
               ally.hp = Math.min(ally.maxHp, ally.hp + heal);
             }
           }
+        }
+      }
+    }
+
+    // Tick persistent Fire Tactic road zones (subsequent enemies walking into the flames ignite & burn!)
+    for (let z = this.activeFireZones.length - 1; z >= 0; z--) {
+      const zone = this.activeFireZones[z];
+      zone.remaining -= dt;
+      if (zone.remaining <= 0) {
+        this.activeFireZones.splice(z, 1);
+        continue;
+      }
+      for (const e of this.enemies) {
+        if (!e.alive) continue;
+        if (Math.hypot(e.pos.x - zone.x, e.pos.y - zone.y) <= zone.radius) {
+          e.burnTimer = Math.max(e.burnTimer ?? 0, 2.2);
+          e.slowFactor = Math.max(e.slowFactor, 0.22);
+          e.slowTimer = Math.max(e.slowTimer, 0.5);
         }
       }
     }

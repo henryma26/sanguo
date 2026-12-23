@@ -694,10 +694,10 @@ export class BattleStageView {
             spr.position.set(pt.x, pt.y + 4);
             this.vfxSpriteLayer.addChild(spr);
             const sc = m === 0 ? 0.62 : 0.42 + Math.random() * 0.16;
-            this.paintedFlames.push({ spr, age: 0, duration: 4.2, baseScaleX: sc, baseScaleY: sc * 1.1, phase: Math.random() * 6.28, delay });
+            this.paintedFlames.push({ spr, age: 0, duration: 9.2, baseScaleX: sc, baseScaleY: sc * 1.1, phase: Math.random() * 6.28, delay });
           }
           // Subtle scorch crater strictly on the road underneath each impact
-          this.burnZones.push({ x: pt.x, y: pt.y, radius: 46, age: 0, duration: 4.4, intensity: 0.85, seeds: [] });
+          this.burnZones.push({ x: pt.x, y: pt.y, radius: 46, age: 0, duration: 9.4, intensity: 0.85, seeds: [] });
         }
         this.vfx.spawnBurst(anchor, '#f97316', 18);
       })
@@ -1174,7 +1174,7 @@ export class BattleStageView {
       aliveIds.add(enemy.id);
       let ev = this.enemyViews.get(enemy.id);
       if (!ev) {
-        ev = new EnemyPixiView(this.enemyAtlas);
+        ev = new EnemyPixiView(this.enemyAtlas, this.fireFlameTex);
         this.enemyViews.set(enemy.id, ev);
         this.actorLayer.addChild(ev.view);
       }
@@ -1613,7 +1613,7 @@ export class BattleStageView {
             fspr.alpha = 0;
             this.vfxSpriteLayer.addChild(fspr);
             const fsc = 0.46 + Math.random() * 0.2;
-            this.paintedFlames.push({ spr: fspr, age: 0, duration: 4.1, baseScaleX: fsc, baseScaleY: fsc * 1.12, phase: Math.random() * 6.28, delay: 0 });
+            this.paintedFlames.push({ spr: fspr, age: 0, duration: 9.1, baseScaleX: fsc, baseScaleY: fsc * 1.12, phase: Math.random() * 6.28, delay: 0 });
           }
           this.vfx.spawnBurst({ x: mt.targetX, y: mt.targetY }, '#f97316', 12);
         }
