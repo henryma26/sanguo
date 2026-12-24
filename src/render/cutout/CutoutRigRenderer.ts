@@ -99,6 +99,7 @@ export class CutoutRigRenderer implements ICharacterRenderer {
       const slotName = boneDef.slot;
       const override = slotName ? this.characterDef.visual.parts[slotName] ?? null : null;
       const frameKey = override?.frame ?? slotName;
+      container.rotation = (boneDef.rotation + (override?.rotation ?? 0)) * DEG_TO_RAD;
 
       if (frameKey && this.atlas.frames.has(frameKey)) {
         const tex = this.atlas.frames.get(frameKey)!;
@@ -185,7 +186,7 @@ export class CutoutRigRenderer implements ICharacterRenderer {
     for (const node of this.bones.values()) {
       const pose = evaluateBoneClip(clip, node.def.id, renderState.normalizedTime);
       node.container.position.set(node.def.x + pose.x, node.def.y + pose.y);
-      node.container.rotation = (node.def.rotation + pose.rotation) * DEG_TO_RAD;
+      node.container.rotation = (node.def.rotation + (node.override?.rotation ?? 0) + pose.rotation) * DEG_TO_RAD;
       node.container.scale.set(node.def.scaleX * pose.scaleX, node.def.scaleY * pose.scaleY);
       node.container.alpha = pose.alpha;
 

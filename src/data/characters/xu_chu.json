@@ -29,7 +29,32 @@
     "portraitPath": "assets/ui/portrait_xuchu.webp",
     "scale": 0.45,
     "accentColor": "#3b82f6",
-    "parts": {},
+    "parts": {
+      "front_arm": {
+        "frame": "front_arm",
+        "offsetX": -2,
+        "offsetY": -8,
+        "scaleX": 1,
+        "scaleY": 1,
+        "rotation": 18
+      },
+      "back_arm": {
+        "frame": "back_arm",
+        "offsetX": 2,
+        "offsetY": -6,
+        "scaleX": 1,
+        "scaleY": 1,
+        "rotation": -12
+      },
+      "weapon": {
+        "frame": "weapon",
+        "offsetX": 0,
+        "offsetY": 0,
+        "scaleX": 1,
+        "scaleY": 1,
+        "rotation": -12
+      }
+    },
     "tierWeaponTints": [
       "#ffffff",
       "#3b82f6",

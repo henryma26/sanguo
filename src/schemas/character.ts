@@ -28,6 +28,7 @@ export const PartOverrideSchema = z.object({
   pivotY: z.number().min(0).max(1).optional(),
   scaleX: z.number().default(1),
   scaleY: z.number().default(1),
+  rotation: z.number().optional(),
 });
 export type PartOverride = z.infer<typeof PartOverrideSchema>;
 
