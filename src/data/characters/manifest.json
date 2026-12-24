@@ -31,7 +31,15 @@
       "portraitPath": "assets/ui/portrait_guanyu.webp",
       "scale": 0.45,
       "accentColor": "#22c55e",
-      "parts": {},
+      "parts": {
+        "front_arm": {
+          "frame": "front_arm",
+          "offsetX": 0,
+          "offsetY": -4,
+          "scaleX": 1,
+          "scaleY": 1
+        }
+      },
       "tierWeaponTints": [
         "#ffffff",
         "#6ee7b7",
@@ -121,7 +129,24 @@
       "portraitPath": "assets/ui/portrait_zhuge.webp",
       "scale": 0.45,
       "accentColor": "#38bdf8",
-      "parts": {},
+      "parts": {
+        "front_arm": {
+          "frame": "front_arm",
+          "offsetX": 0,
+          "offsetY": -4,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 14
+        },
+        "weapon": {
+          "frame": "weapon",
+          "offsetX": 26,
+          "offsetY": 10,
+          "scaleX": 1,
+          "scaleY": 1,
+          "rotation": 28
+        }
+      },
       "tierWeaponTints": [
         "#ffffff",
         "#7dd3fc",
@@ -165,7 +190,15 @@
       "portraitPath": "assets/ui/portrait_machao.webp",
       "scale": 0.45,
       "accentColor": "#38bdf8",
-      "parts": {},
+      "parts": {
+        "front_arm": {
+          "frame": "front_arm",
+          "offsetX": 0,
+          "offsetY": -4,
+          "scaleX": 1,
+          "scaleY": 1
+        }
+      },
       "tierWeaponTints": [
         "#ffffff",
         "#7dd3fc",
@@ -209,7 +242,15 @@
       "portraitPath": "assets/ui/portrait_zhangfei.webp",
       "scale": 0.46,
       "accentColor": "#ef4444",
-      "parts": {},
+      "parts": {
+        "front_arm": {
+          "frame": "front_arm",
+          "offsetX": 0,
+          "offsetY": -4,
+          "scaleX": 1,
+          "scaleY": 1
+        }
+      },
       "tierWeaponTints": [
         "#ffffff",
         "#fca5a5",
@@ -253,7 +294,15 @@
       "portraitPath": "assets/ui/portrait_liubei.webp",
       "scale": 0.45,
       "accentColor": "#eab308",
-      "parts": {},
+      "parts": {
+        "front_arm": {
+          "frame": "front_arm",
+          "offsetX": 0,
+          "offsetY": -4,
+          "scaleX": 1,
+          "scaleY": 1
+        }
+      },
       "tierWeaponTints": [
         "#ffffff",
         "#fde047",
@@ -297,7 +346,15 @@
       "portraitPath": "assets/ui/portrait_zhaoyun.webp",
       "scale": 0.45,
       "accentColor": "#e0f2fe",
-      "parts": {},
+      "parts": {
+        "front_arm": {
+          "frame": "front_arm",
+          "offsetX": 0,
+          "offsetY": -4,
+          "scaleX": 1,
+          "scaleY": 1
+        }
+      },
       "tierWeaponTints": [
         "#ffffff",
         "#bae6fd",

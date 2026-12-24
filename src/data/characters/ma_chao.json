@@ -29,7 +29,15 @@
     "portraitPath": "assets/ui/portrait_machao.webp",
     "scale": 0.45,
     "accentColor": "#38bdf8",
-    "parts": {},
+    "parts": {
+      "front_arm": {
+        "frame": "front_arm",
+        "offsetX": 0,
+        "offsetY": -4,
+        "scaleX": 1,
+        "scaleY": 1
+      }
+    },
     "tierWeaponTints": [
       "#ffffff",
       "#7dd3fc",

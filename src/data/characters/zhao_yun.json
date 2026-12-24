@@ -29,7 +29,15 @@
     "portraitPath": "assets/ui/portrait_zhaoyun.webp",
     "scale": 0.45,
     "accentColor": "#e0f2fe",
-    "parts": {},
+    "parts": {
+      "front_arm": {
+        "frame": "front_arm",
+        "offsetX": 0,
+        "offsetY": -4,
+        "scaleX": 1,
+        "scaleY": 1
+      }
+    },
     "tierWeaponTints": [
       "#ffffff",
       "#bae6fd",

@@ -29,7 +29,15 @@
     "portraitPath": "assets/ui/portrait_zhangfei.webp",
     "scale": 0.46,
     "accentColor": "#ef4444",
-    "parts": {},
+    "parts": {
+      "front_arm": {
+        "frame": "front_arm",
+        "offsetX": 0,
+        "offsetY": -4,
+        "scaleX": 1,
+        "scaleY": 1
+      }
+    },
     "tierWeaponTints": [
       "#ffffff",
       "#fca5a5",
