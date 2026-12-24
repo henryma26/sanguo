@@ -1,10 +1,156 @@
-import { ColorMatrixFilter, Container, Graphics, Sprite } from 'pixi.js';
+import { ColorMatrixFilter, Container, Graphics, Sprite, Texture } from 'pixi.js';
 import type { LoadedCutoutAtlas, ResourceManager } from '../../core/ResourceManager';
 import type { ArchetypeDef, BoneDef, CharacterDef, PartOverride } from '../../schemas';
 import type { CharacterRenderState, ICharacterRenderer } from '../interfaces/ICharacterRenderer';
 import { evaluateBoneClip } from './KeyframeEvaluator';
 
 const DEG_TO_RAD = Math.PI / 180;
+
+/**
+ * Arm placement is solved from two painted joints, not from a copied atlas pivot.
+ * Shoulder = centroid of the top 22% of opaque pixels. Hand = centroid of the
+ * bottom 28%. Each archetype keeps the reference hero's rendered joints:
+ * polearm 關羽, archer 黃忠, strategist 諸葛亮. Those targets already include
+ * the reference hero's authored arm offsets, so a matching template offset is
+ * cancelled and only a real extra tweak is applied on top.
+ */
+interface ArmSocket {
+  shoulder: { x: number; y: number };
+  hand: { x: number; y: number };
+  offsetX: number;
+  offsetY: number;
+}
+
+const ARM_SOCKETS: Record<string, Record<string, ArmSocket>> = {
+  polearm: {
+    front_arm: { shoulder: { x: 4.31, y: -7.28 }, hand: { x: 0.51, y: 40.55 }, offsetX: 0, offsetY: -4 },
+    back_arm: { shoulder: { x: -2.01, y: -3.19 }, hand: { x: 5.49, y: 41.43 }, offsetX: 0, offsetY: 0 },
+  },
+  archer: {
+    front_arm: { shoulder: { x: 4.19, y: -2.31 }, hand: { x: -2.43, y: 44.63 }, offsetX: 0, offsetY: 0 },
+    back_arm: { shoulder: { x: -3.37, y: -2.53 }, hand: { x: 9.52, y: 43.83 }, offsetX: 0, offsetY: 0 },
+  },
+  strategist: {
+    front_arm: { shoulder: { x: 8.0, y: -7.8 }, hand: { x: -3.18, y: 40.29 }, offsetX: 0, offsetY: -4 },
+    back_arm: { shoulder: { x: -5.42, y: -3.68 }, hand: { x: 1.32, y: 41.33 }, offsetX: 0, offsetY: 0 },
+  },
+};
+
+interface ArmJoints {
+  shoulder: { x: number; y: number };
+  hand: { x: number; y: number };
+  width: number;
+  height: number;
+}
+
+interface ArmSeat {
+  anchorX: number;
+  anchorY: number;
+  baseX: number;
+  baseY: number;
+  rotation: number;
+  scale: number;
+  refOffsetX: number;
+  refOffsetY: number;
+}
+
+const armJointCache = new Map<string, ArmJoints | null>();
+
+function readFramePixels(tex: Texture): { data: Uint8ClampedArray; w: number; h: number } | null {
+  const frame = tex.frame;
+  const w = Math.max(1, Math.round(frame.width));
+  const h = Math.max(1, Math.round(frame.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const resource = tex.source?.resource as CanvasImageSource | undefined;
+  if (!ctx || !resource) return null;
+  try {
+    ctx.drawImage(resource, frame.x, frame.y, frame.width, frame.height, 0, 0, w, h);
+    return { data: ctx.getImageData(0, 0, w, h).data, w, h };
+  } catch {
+    return null;
+  }
+}
+
+function measureArmJoints(tex: Texture, cacheKey: string): ArmJoints | null {
+  if (armJointCache.has(cacheKey)) return armJointCache.get(cacheKey) ?? null;
+  const pixels = readFramePixels(tex);
+  if (!pixels) {
+    armJointCache.set(cacheKey, null);
+    return null;
+  }
+  const { data, w, h } = pixels;
+  const shoulderBottom = Math.max(1, Math.floor(h * 0.22));
+  const handTop = Math.floor(h * 0.72);
+  let shx = 0;
+  let shy = 0;
+  let shn = 0;
+  let hx = 0;
+  let hy = 0;
+  let hn = 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (data[(y * w + x) * 4 + 3] <= 24) continue;
+      if (y < shoulderBottom) {
+        shx += x + 0.5;
+        shy += y + 0.5;
+        shn++;
+      }
+      if (y >= handTop) {
+        hx += x + 0.5;
+        hy += y + 0.5;
+        hn++;
+      }
+    }
+  }
+  const joints = shn >= 4 && hn >= 6
+    ? {
+        shoulder: { x: shx / shn, y: shy / shn },
+        hand: { x: hx / hn, y: hy / hn },
+        width: w,
+        height: h,
+      }
+    : null;
+  armJointCache.set(cacheKey, joints);
+  return joints;
+}
+
+function seatArm(archetypeId: string, slot: string | undefined, tex: Texture, cacheKey: string): ArmSeat | null {
+  if (!slot) return null;
+  const socket = ARM_SOCKETS[archetypeId]?.[slot];
+  if (!socket) return null;
+  const joints = measureArmJoints(tex, cacheKey);
+  if (!joints) return null;
+
+  const currentX = joints.hand.x - joints.shoulder.x;
+  const currentY = joints.hand.y - joints.shoulder.y;
+  const targetX = socket.hand.x - socket.shoulder.x;
+  const targetY = socket.hand.y - socket.shoulder.y;
+  const currentLen = Math.hypot(currentX, currentY);
+  const targetLen = Math.hypot(targetX, targetY);
+  if (currentLen < 4 || targetLen < 4) return null;
+
+  let rotation = Math.atan2(targetY, targetX) - Math.atan2(currentY, currentX);
+  if (rotation > Math.PI) rotation -= Math.PI * 2;
+  if (rotation < -Math.PI) rotation += Math.PI * 2;
+  // A large twist means the painted arm does not match this slot. Keep the
+  // authored orientation and only slide the hand onto the socket.
+  if (Math.abs(rotation) > 0.42) rotation = 0;
+
+  const scale = Math.max(0.9, Math.min(1.1, targetLen / currentLen));
+  return {
+    anchorX: joints.shoulder.x / joints.width,
+    anchorY: joints.shoulder.y / joints.height,
+    baseX: socket.shoulder.x,
+    baseY: socket.shoulder.y,
+    rotation,
+    scale,
+    refOffsetX: socket.offsetX,
+    refOffsetY: socket.offsetY,
+  };
+}
 
 function parseHexColor(hex?: string): number {
   if (!hex) return 0xffffff;
@@ -16,6 +162,7 @@ interface BoneNode {
   container: Container;
   sprite: Sprite | null;
   override: PartOverride | null;
+  seat: ArmSeat | null;
 }
 
 /**
@@ -105,13 +252,38 @@ export class CutoutRigRenderer implements ICharacterRenderer {
         const tex = this.atlas.frames.get(frameKey)!;
         const atlasPivot = this.atlas.pivots.get(frameKey);
         sprite = new Sprite(tex);
-        const px = override?.pivotX ?? atlasPivot?.x ?? boneDef.pivotX;
-        const py = override?.pivotY ?? atlasPivot?.y ?? boneDef.pivotY;
+        const manualPivot = override?.pivotX !== undefined || override?.pivotY !== undefined;
+        const seat = manualPivot
+          ? null
+          : seatArm(
+              this.archetypeDef.id,
+              slotName,
+              tex,
+              `${this.characterDef.visual.atlasPath}:${frameKey}`
+            );
+        const px = override?.pivotX ?? seat?.anchorX ?? atlasPivot?.x ?? boneDef.pivotX;
+        const py = override?.pivotY ?? seat?.anchorY ?? atlasPivot?.y ?? boneDef.pivotY;
         sprite.anchor.set(px, py);
-        sprite.position.set(override?.offsetX ?? 0, override?.offsetY ?? 0);
-        sprite.scale.set(override?.scaleX ?? 1, override?.scaleY ?? 1);
+        if (seat) {
+          const dx = (override?.offsetX ?? 0) - seat.refOffsetX;
+          const dy = (override?.offsetY ?? 0) - seat.refOffsetY;
+          sprite.position.set(seat.baseX + dx, seat.baseY + dy);
+          sprite.rotation = seat.rotation;
+          sprite.scale.set(seat.scale * (override?.scaleX ?? 1), seat.scale * (override?.scaleY ?? 1));
+        } else {
+          sprite.position.set(override?.offsetX ?? 0, override?.offsetY ?? 0);
+          sprite.scale.set(override?.scaleX ?? 1, override?.scaleY ?? 1);
+        }
         sprite.tint = override?.tint ? parseHexColor(override.tint) : globalTint;
         container.addChild(sprite);
+        this.bones.set(boneDef.id, {
+          def: boneDef,
+          container,
+          sprite,
+          override: override ? { ...override } : null,
+          seat,
+        });
+        continue;
       }
 
       this.bones.set(boneDef.id, {
@@ -119,6 +291,7 @@ export class CutoutRigRenderer implements ICharacterRenderer {
         container,
         sprite,
         override: override ? { ...override } : null,
+        seat: null,
       });
     }
 
@@ -149,13 +322,26 @@ export class CutoutRigRenderer implements ICharacterRenderer {
       };
       const merged: PartOverride = { ...current, ...patch };
       node.override = merged;
-      node.sprite.position.set(merged.offsetX, merged.offsetY);
-      node.sprite.scale.set(merged.scaleX, merged.scaleY);
-      if (merged.pivotX !== undefined || merged.pivotY !== undefined) {
-        node.sprite.anchor.set(
-          merged.pivotX ?? node.sprite.anchor.x,
-          merged.pivotY ?? node.sprite.anchor.y
+      const manualPivot = merged.pivotX !== undefined || merged.pivotY !== undefined;
+      if (manualPivot) node.seat = null;
+      if (node.seat) {
+        node.sprite.anchor.set(node.seat.anchorX, node.seat.anchorY);
+        node.sprite.position.set(
+          node.seat.baseX + (merged.offsetX - node.seat.refOffsetX),
+          node.seat.baseY + (merged.offsetY - node.seat.refOffsetY)
         );
+        node.sprite.rotation = node.seat.rotation;
+        node.sprite.scale.set(node.seat.scale * merged.scaleX, node.seat.scale * merged.scaleY);
+      } else {
+        node.sprite.position.set(merged.offsetX, merged.offsetY);
+        node.sprite.scale.set(merged.scaleX, merged.scaleY);
+        if (manualPivot) {
+          node.sprite.rotation = 0;
+          node.sprite.anchor.set(
+            merged.pivotX ?? node.sprite.anchor.x,
+            merged.pivotY ?? node.sprite.anchor.y
+          );
+        }
       }
       if (merged.tint) {
         node.sprite.tint = parseHexColor(merged.tint);
