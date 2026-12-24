@@ -72,7 +72,8 @@ export class ResourceManager {
     const base = (import.meta as unknown as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? './';
     const cleanBase = base.endsWith('/') ? base : `${base}/`;
     const cleanPath = path.startsWith('/') ? path.slice(1) : path;
-    return `${cleanBase}${cleanPath}`;
+    const sep = cleanPath.includes('?') ? '&' : '?';
+    return `${cleanBase}${cleanPath}${sep}v=5.14.0`;
   }
 
   public async acquireTexture(path: string): Promise<Texture> {

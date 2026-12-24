@@ -682,11 +682,19 @@
     },
     "visual": {
       "renderer": "cutout",
-      "atlasPath": "assets/characters/ma_chao_cutout.json",
+      "atlasPath": "assets/characters/wen_chou_cutout.json",
       "portraitPath": "assets/ui/portrait_wenchou.webp",
       "scale": 0.45,
       "accentColor": "#14b8a6",
-      "parts": {},
+      "parts": {
+        "front_arm": {
+          "frame": "front_arm",
+          "offsetX": 0,
+          "offsetY": -4,
+          "scaleX": 1,
+          "scaleY": 1
+        }
+      },
       "tierWeaponTints": [
         "#ffffff",
         "#14b8a6",
@@ -726,11 +734,26 @@
     },
     "visual": {
       "renderer": "cutout",
-      "atlasPath": "assets/characters/huang_zhong_cutout.json",
+      "atlasPath": "assets/characters/taishi_ci_cutout.json",
       "portraitPath": "assets/ui/portrait_taishici.webp",
       "scale": 0.45,
       "accentColor": "#fb923c",
-      "parts": {},
+      "parts": {
+        "front_arm": {
+          "frame": "front_arm",
+          "offsetX": 0,
+          "offsetY": -4,
+          "scaleX": 1,
+          "scaleY": 1
+        },
+        "back_arm": {
+          "frame": "back_arm",
+          "offsetX": -5,
+          "offsetY": -4,
+          "scaleX": 1,
+          "scaleY": 1
+        }
+      },
       "tierWeaponTints": [
         "#ffffff",
         "#fb923c",
@@ -770,11 +793,19 @@
     },
     "visual": {
       "renderer": "cutout",
-      "atlasPath": "assets/characters/guan_yu_cutout.json",
+      "atlasPath": "assets/characters/yan_liang_cutout.json",
       "portraitPath": "assets/ui/portrait_yanliang.webp",
       "scale": 0.45,
       "accentColor": "#2dd4bf",
-      "parts": {},
+      "parts": {
+        "front_arm": {
+          "frame": "front_arm",
+          "offsetX": 0,
+          "offsetY": -4,
+          "scaleX": 1,
+          "scaleY": 1
+        }
+      },
       "tierWeaponTints": [
         "#ffffff",
         "#2dd4bf",

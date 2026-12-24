@@ -25,11 +25,26 @@
   },
   "visual": {
     "renderer": "cutout",
-    "atlasPath": "assets/characters/huang_zhong_cutout.json",
+    "atlasPath": "assets/characters/taishi_ci_cutout.json",
     "portraitPath": "assets/ui/portrait_taishici.webp",
     "scale": 0.45,
     "accentColor": "#fb923c",
-    "parts": {},
+    "parts": {
+      "front_arm": {
+        "frame": "front_arm",
+        "offsetX": 0,
+        "offsetY": -4,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "back_arm": {
+        "frame": "back_arm",
+        "offsetX": -5,
+        "offsetY": -4,
+        "scaleX": 1,
+        "scaleY": 1
+      }
+    },
     "tierWeaponTints": [
       "#ffffff",
       "#fb923c",

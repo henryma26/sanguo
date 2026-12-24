@@ -25,11 +25,19 @@
   },
   "visual": {
     "renderer": "cutout",
-    "atlasPath": "assets/characters/ma_chao_cutout.json",
+    "atlasPath": "assets/characters/wen_chou_cutout.json",
     "portraitPath": "assets/ui/portrait_wenchou.webp",
     "scale": 0.45,
     "accentColor": "#14b8a6",
-    "parts": {},
+    "parts": {
+      "front_arm": {
+        "frame": "front_arm",
+        "offsetX": 0,
+        "offsetY": -4,
+        "scaleX": 1,
+        "scaleY": 1
+      }
+    },
     "tierWeaponTints": [
       "#ffffff",
       "#14b8a6",
