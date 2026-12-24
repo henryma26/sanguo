@@ -70,12 +70,19 @@ export class EnemyPixiView {
       }
     }
 
-    const deathProgress = e.alive ? 0 : Math.min(1, 1 - e.deathTimer / DEATH_DURATION);
+    const deathDur = e.blastDuration ?? DEATH_DURATION;
+    const deathProgress = e.alive ? 0 : Math.min(1, 1 - e.deathTimer / deathDur);
 
-    // Death staging: topple with accelerating fall -> landing squash -> settle -> only then fade
+    // Death staging: normal collapse OR dramatic powder-keg parabolic launch & tumble
+    const isBlast = !e.alive && Boolean(e.blastLaunch);
+    const airT = isBlast ? Math.min(1, deathProgress / 0.58) : 0;
     const fallT = Math.min(1, deathProgress / 0.34);
-    const landT = Math.min(1, Math.max(0, (deathProgress - 0.34) / 0.14));
-    const fadeT = Math.min(1, Math.max(0, (deathProgress - 0.58) / 0.42));
+    const landT = isBlast
+      ? Math.min(1, Math.max(0, (deathProgress - 0.58) / 0.14))
+      : Math.min(1, Math.max(0, (deathProgress - 0.34) / 0.14));
+    const fadeT = isBlast
+      ? Math.min(1, Math.max(0, (deathProgress - 0.72) / 0.28))
+      : Math.min(1, Math.max(0, (deathProgress - 0.58) / 0.42));
     const alpha = e.alive ? 1 : 1 - fadeT;
     const landBounce = Math.sin(landT * Math.PI);
 
@@ -83,14 +90,20 @@ export class EnemyPixiView {
     // Subtle grounded weight transfer complementing the true 4-frame leg stride (frozen when stunned)
     const sinP = e.alive && !isStunned ? Math.sin(stridePhase) : 0;
     const absSin = Math.abs(sinP);
-    const hopY = e.alive && !isStunned ? absSin * (isCav ? 2.8 : 1.4) : 0;
-    const squashX = e.alive ? 1 + (0.5 - absSin) * 0.028 : 1 + landBounce * 0.16;
-    const squashY = e.alive ? 1 + (absSin - 0.5) * 0.032 : 1 - landBounce * 0.2;
+    const hopY = e.alive && !isStunned
+      ? absSin * (isCav ? 2.8 : 1.4)
+      : isBlast
+        ? Math.sin(airT * Math.PI) * 62
+        : 0;
+    const squashX = e.alive ? 1 + (0.5 - absSin) * 0.028 : 1 + landBounce * (isBlast ? 0.28 : 0.16);
+    const squashY = e.alive ? 1 + (absSin - 0.5) * 0.032 : 1 - landBounce * (isBlast ? 0.32 : 0.2);
     const runTilt = e.alive
       ? isStunned
         ? Math.sin(e.stunTimer * 14) * 0.05
         : (isCav ? sinP * 0.045 : sinP * 0.024) + (e.hitFlash > 0.01 ? -0.18 : 0.02)
-      : fallT * fallT * 1.52;
+      : isBlast
+        ? airT * Math.PI * 1.95
+        : fallT * fallT * 1.52;
 
     this.spriteWrap.alpha = alpha;
     this.spriteWrap.position.set(e.hitFlash > 0.01 ? -e.facing * 2.5 : 0, -hopY + (e.alive ? 0 : fadeT * 4));

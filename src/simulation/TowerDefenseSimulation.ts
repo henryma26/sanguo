@@ -421,11 +421,22 @@ export class TowerDefenseSimulation {
         const kx = e.pos.x - trap.pos.x;
         const ky = e.pos.y - trap.pos.y;
         const kd = Math.hypot(kx, ky) || 1;
-        e.knockVx = (kx / kd) * 145;
-        e.knockVy = (ky / kd) * 145;
+        const proximity = Math.max(0, 1 - kd / Math.max(1, trap.radius));
+        // Push survivors back sharply; if the keg kills them, launch them flying far across the lane!
+        const surviveForce = 210 + proximity * 90;
+        e.knockVx = (kx / kd) * surviveForce;
+        e.knockVy = (ky / kd) * surviveForce;
         e.burnTimer = Math.max(e.burnTimer ?? 0, 2.8);
         e.burnTickAccum = 0.35;
         this.applyDamage(null, e, trap.damage, true);
+        if (!e.alive) {
+          const launchForce = 440 + proximity * 140;
+          e.knockVx = (kx / kd) * launchForce;
+          e.knockVy = (ky / kd) * launchForce;
+          e.blastLaunch = true;
+          e.blastDuration = 1.18;
+          e.deathTimer = 1.18;
+        }
       }
     }
     this.emitSnapshot();
@@ -601,7 +612,7 @@ export class TowerDefenseSimulation {
         if (Math.abs(e.knockVx) > 0.5 || Math.abs(e.knockVy) > 0.5) {
           e.pos.x += e.knockVx * dt;
           e.pos.y += e.knockVy * dt;
-          const damp = Math.pow(0.05, dt);
+          const damp = Math.pow(e.blastLaunch ? 0.22 : 0.05, dt);
           e.knockVx *= damp;
           e.knockVy *= damp;
         }

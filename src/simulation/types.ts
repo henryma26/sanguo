@@ -62,6 +62,8 @@ export interface EnemyEntity {
   walkPhase: number;
   state: AnimationState;
   deathTimer: number;
+  blastLaunch?: boolean;
+  blastDuration?: number;
   alive: boolean;
 }
 

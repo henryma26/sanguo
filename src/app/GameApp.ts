@@ -47,17 +47,57 @@ export class GameApp {
   private lastFrameMs = 0;
   private cutinTimeoutId: number | null = null;
   private cutinFadeTimeoutId: number | null = null;
+  private showHomeLobby = false;
+  private lobbyStageId = 'stage1_shu_twilight';
+  private lobbyHeroIds: string[] = [];
 
   constructor(root: HTMLElement) {
     this.root = root;
     this.data = loadGameDataBundle();
-    const requestedId =
-      typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('stage') : null;
-    const stage = (requestedId && this.data.stages.get(requestedId)) || this.data.defaultStage;
+    const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const requestedStageId = params?.get('stage') ?? null;
+    const playDirect = params?.get('play') === '1' || Boolean(requestedStageId && !params?.get('lobby'));
+    this.showHomeLobby = !playDirect;
+
+    const baseStage = (requestedStageId && this.data.stages.get(requestedStageId)) || this.data.defaultStage;
+    this.lobbyStageId = baseStage.id;
+
+    // Load saved hero squad (or URL ?heroes=...)
+    const defaultSquad = ['guan_yu', 'zhang_fei', 'zhao_yun', 'huang_zhong', 'zhuge_liang', 'lu_bu', 'taishi_ci', 'sun_ce'];
+    let savedSquad: string[] = [];
+    const paramHeroes = params?.get('heroes');
+    if (paramHeroes) {
+      savedSquad = paramHeroes.split(',').filter((id) => this.data.characters.has(id));
+    } else if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem('sanguo_td_squad_v1');
+        if (raw) {
+          const parsed = JSON.parse(raw) as unknown;
+          if (Array.isArray(parsed)) {
+            savedSquad = parsed.filter((id): id is string => typeof id === 'string' && this.data.characters.has(id));
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
+    this.lobbyHeroIds = (savedSquad.length > 0 ? savedSquad : defaultSquad).filter((id) => this.data.characters.has(id)).slice(0, 8);
+    if (this.lobbyHeroIds.length === 0) {
+      this.lobbyHeroIds = baseStage.allowedHeroIds.slice(0, 8);
+    }
+
+    const stage =
+      paramHeroes || (savedSquad.length > 0 && playDirect)
+        ? { ...baseStage, allowedHeroIds: this.lobbyHeroIds }
+        : baseStage;
     this.sim = new TowerDefenseSimulation(stage, this.data);
   }
 
   public async mount(): Promise<void> {
+    if (this.showHomeLobby) {
+      this.mountHomeLobby();
+      return;
+    }
     this.mountDom();
     this.audio.setBgmTrack(this.sim.stage.bgmPath, 0.42);
 
@@ -178,6 +218,7 @@ export class GameApp {
           </div>
 
           <div class="hud-group">
+            <a class="hud-btn" href="./index.html?lobby=1" title="返回主頁（選關卡／選武將）" style="text-decoration:none;display:inline-flex;align-items:center;justify-content:center;">🏠</a>
             <button class="hud-btn" id="btn-speed" title="切換倍速">1×</button>
             <button class="hud-btn active" id="btn-bgm" title="背景音樂">🎵</button>
             <button class="hud-btn" id="btn-pause" title="暫停／繼續">⏸</button>
@@ -643,6 +684,155 @@ export class GameApp {
       this.lastResultKey = '';
       this.sim.reset();
     });
+  }
+
+  private mountHomeLobby(): void {
+    const stages = Array.from(this.data.stages.values());
+    const heroes = Array.from(this.data.characters.values());
+    const saveSquad = () => {
+      try {
+        window.localStorage.setItem('sanguo_td_squad_v1', JSON.stringify(this.lobbyHeroIds));
+      } catch {
+        // ignore storage errors
+      }
+    };
+
+    const render = () => {
+      const selectedStage = this.data.stages.get(this.lobbyStageId) ?? stages[0];
+      this.root.innerHTML = `
+        <div class="lobby-shell">
+          <div class="lobby-bg" style="background-image:url('./${selectedStage.mapTexturePath}')"></div>
+          <div class="lobby-scrim"></div>
+
+          <header class="lobby-header">
+            <div class="lobby-brand">
+              <div class="lobby-badge">v5.16</div>
+              <div>
+                <h1 class="lobby-title">三國無雙點將防線</h1>
+                <p class="lobby-sub">選擇戰役地圖與出陣名將（最多 8 位）</p>
+              </div>
+            </div>
+            <div class="lobby-actions">
+              <a class="lobby-ghost-btn" href="./workbench.html">🛠 角色工作台</a>
+              <button class="lobby-play-btn" id="lobby-start-btn">⚔ 進入戰場</button>
+            </div>
+          </header>
+
+          <main class="lobby-grid">
+            <section class="lobby-panel">
+              <div class="lobby-panel-head">
+                <h2>🗺 選擇關卡（${stages.length}）</h2>
+                <span class="lobby-pill">${selectedStage.name}</span>
+              </div>
+              <div class="lobby-stage-list">
+                ${stages
+                  .map((s, idx) => {
+                    const active = s.id === this.lobbyStageId;
+                    const lanes = s.paths && s.paths.length > 1 ? `${s.paths.length} 路` : '單路';
+                    return `
+                      <button class="lobby-stage-card ${active ? 'active' : ''}" data-stage-id="${s.id}">
+                        <div class="lobby-stage-thumb" style="background-image:url('./${s.mapTexturePath}')"></div>
+                        <div class="lobby-stage-meta">
+                          <div class="lobby-stage-name">${idx + 1}. ${s.name}</div>
+                          <div class="lobby-stage-tags">
+                            <span>${lanes}</span>
+                            <span>${s.waves.length} 波</span>
+                            <span>${s.pedestals.length} 將台</span>
+                          </div>
+                        </div>
+                      </button>
+                    `;
+                  })
+                  .join('')}
+              </div>
+            </section>
+
+            <section class="lobby-panel">
+              <div class="lobby-panel-head">
+                <h2>🪖 點將出陣 <small>(${this.lobbyHeroIds.length} / 8)</small></h2>
+                <div class="lobby-presets">
+                  <button class="lobby-chip-btn" id="preset-shu">蜀漢五虎</button>
+                  <button class="lobby-chip-btn" id="preset-all">高星猛將</button>
+                </div>
+              </div>
+              <div class="lobby-hero-grid">
+                ${heroes
+                  .map((h) => {
+                    const selected = this.lobbyHeroIds.includes(h.id);
+                    const pSrc = h.visual.portraitPath ? `./${h.visual.portraitPath}` : '';
+                    const rarityCls = h.rarity.toLowerCase();
+                    return `
+                      <button class="lobby-hero-card ${selected ? 'selected' : ''}" data-hero-id="${h.id}" style="--hero-accent:${h.visual.accentColor}">
+                        <div class="lobby-hero-portrait-wrap">
+                          ${pSrc ? `<img class="lobby-hero-portrait" src="${pSrc}" alt="${h.name}" />` : ''}
+                          <span class="lobby-rarity ${rarityCls}">${h.rarity}</span>
+                          ${selected ? `<span class="lobby-check">✓</span>` : ''}
+                        </div>
+                        <div class="lobby-hero-name">${h.name}</div>
+                        <div class="lobby-hero-role">${h.styleTag} · ${h.title}</div>
+                      </button>
+                    `;
+                  })
+                  .join('')}
+              </div>
+            </section>
+          </main>
+
+          <div class="rotate-guard" aria-live="polite">
+            <div class="rotate-card">
+              <div class="rotate-icon" aria-hidden="true">📱</div>
+              <h2>請橫向旋轉手機</h2>
+              <p>《三國無雙點將防線》為橫屏戰場設計，旋轉手機至橫向即可全螢幕暢玩。</p>
+            </div>
+          </div>
+        </div>
+      `;
+
+      this.root.querySelectorAll<HTMLButtonElement>('[data-stage-id]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.lobbyStageId = btn.dataset.stageId!;
+          render();
+        });
+      });
+
+      this.root.querySelectorAll<HTMLButtonElement>('[data-hero-id]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const hid = btn.dataset.heroId!;
+          const idx = this.lobbyHeroIds.indexOf(hid);
+          if (idx >= 0) {
+            if (this.lobbyHeroIds.length > 1) {
+              this.lobbyHeroIds.splice(idx, 1);
+            }
+          } else if (this.lobbyHeroIds.length < 8) {
+            this.lobbyHeroIds.push(hid);
+          }
+          saveSquad();
+          render();
+        });
+      });
+
+      this.root.querySelector('#preset-shu')?.addEventListener('click', () => {
+        this.lobbyHeroIds = ['guan_yu', 'zhang_fei', 'zhao_yun', 'huang_zhong', 'ma_chao', 'liu_bei', 'zhuge_liang']
+          .filter((id) => this.data.characters.has(id));
+        saveSquad();
+        render();
+      });
+
+      this.root.querySelector('#preset-all')?.addEventListener('click', () => {
+        this.lobbyHeroIds = ['lu_bu', 'guan_yu', 'zhang_liao', 'taishi_ci', 'gan_ning', 'sun_ce', 'xu_chu', 'dian_wei']
+          .filter((id) => this.data.characters.has(id));
+        saveSquad();
+        render();
+      });
+
+      this.root.querySelector('#lobby-start-btn')?.addEventListener('click', () => {
+        saveSquad();
+        const url = `./index.html?stage=${encodeURIComponent(this.lobbyStageId)}&heroes=${encodeURIComponent(this.lobbyHeroIds.join(','))}&play=1`;
+        window.location.href = url;
+      });
+    };
+
+    render();
   }
 
   private startLoop(): void {
