@@ -31,7 +31,7 @@
     "accentColor": "#ef4444",
     "parts": {
       "front_arm": {
-        "frame": "front_arm",
+        "frame": "back_arm",
         "offsetX": -2,
         "offsetY": -8,
         "scaleX": 1,
@@ -39,7 +39,7 @@
         "rotation": 18
       },
       "back_arm": {
-        "frame": "back_arm",
+        "frame": "front_arm",
         "offsetX": 2,
         "offsetY": -6,
         "scaleX": 1,

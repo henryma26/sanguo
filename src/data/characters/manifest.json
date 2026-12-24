@@ -343,7 +343,7 @@
       "accentColor": "#ef4444",
       "parts": {
         "front_arm": {
-          "frame": "front_arm",
+          "frame": "back_arm",
           "offsetX": -2,
           "offsetY": -8,
           "scaleX": 1,
@@ -351,7 +351,7 @@
           "rotation": 18
         },
         "back_arm": {
-          "frame": "back_arm",
+          "frame": "front_arm",
           "offsetX": 2,
           "offsetY": -6,
           "scaleX": 1,
@@ -412,7 +412,7 @@
       "accentColor": "#3b82f6",
       "parts": {
         "front_arm": {
-          "frame": "front_arm",
+          "frame": "back_arm",
           "offsetX": -2,
           "offsetY": -8,
           "scaleX": 1,
@@ -420,7 +420,7 @@
           "rotation": 18
         },
         "back_arm": {
-          "frame": "back_arm",
+          "frame": "front_arm",
           "offsetX": 2,
           "offsetY": -6,
           "scaleX": 1,
@@ -481,7 +481,7 @@
       "accentColor": "#60a5fa",
       "parts": {
         "front_arm": {
-          "frame": "front_arm",
+          "frame": "back_arm",
           "offsetX": -2,
           "offsetY": -8,
           "scaleX": 1,
@@ -489,7 +489,7 @@
           "rotation": 18
         },
         "back_arm": {
-          "frame": "back_arm",
+          "frame": "front_arm",
           "offsetX": 2,
           "offsetY": -6,
           "scaleX": 1,
@@ -550,7 +550,7 @@
       "accentColor": "#f97316",
       "parts": {
         "front_arm": {
-          "frame": "front_arm",
+          "frame": "back_arm",
           "offsetX": -2,
           "offsetY": -8,
           "scaleX": 1,
@@ -558,7 +558,7 @@
           "rotation": 18
         },
         "back_arm": {
-          "frame": "back_arm",
+          "frame": "front_arm",
           "offsetX": 2,
           "offsetY": -6,
           "scaleX": 1,
@@ -619,7 +619,7 @@
       "accentColor": "#93c5fd",
       "parts": {
         "front_arm": {
-          "frame": "front_arm",
+          "frame": "back_arm",
           "offsetX": -2,
           "offsetY": -8,
           "scaleX": 1,
@@ -627,7 +627,7 @@
           "rotation": 18
         },
         "back_arm": {
-          "frame": "back_arm",
+          "frame": "front_arm",
           "offsetX": 2,
           "offsetY": -6,
           "scaleX": 1,
@@ -688,9 +688,16 @@
       "accentColor": "#14b8a6",
       "parts": {
         "front_arm": {
-          "frame": "front_arm",
+          "frame": "back_arm",
           "offsetX": 0,
           "offsetY": -4,
+          "scaleX": 1,
+          "scaleY": 1
+        },
+        "back_arm": {
+          "frame": "front_arm",
+          "offsetX": 0,
+          "offsetY": 0,
           "scaleX": 1,
           "scaleY": 1
         }
@@ -740,14 +747,14 @@
       "accentColor": "#fb923c",
       "parts": {
         "front_arm": {
-          "frame": "front_arm",
+          "frame": "back_arm",
           "offsetX": 0,
           "offsetY": -4,
           "scaleX": 1,
           "scaleY": 1
         },
         "back_arm": {
-          "frame": "back_arm",
+          "frame": "front_arm",
           "offsetX": -5,
           "offsetY": -4,
           "scaleX": 1,
@@ -799,9 +806,16 @@
       "accentColor": "#2dd4bf",
       "parts": {
         "front_arm": {
-          "frame": "front_arm",
+          "frame": "back_arm",
           "offsetX": 0,
           "offsetY": -4,
+          "scaleX": 1,
+          "scaleY": 1
+        },
+        "back_arm": {
+          "frame": "front_arm",
+          "offsetX": 0,
+          "offsetY": 0,
           "scaleX": 1,
           "scaleY": 1
         }
@@ -851,7 +865,7 @@
       "accentColor": "#38bdf8",
       "parts": {
         "front_arm": {
-          "frame": "front_arm",
+          "frame": "back_arm",
           "offsetX": -2,
           "offsetY": -8,
           "scaleX": 1,
@@ -859,7 +873,7 @@
           "rotation": 18
         },
         "back_arm": {
-          "frame": "back_arm",
+          "frame": "front_arm",
           "offsetX": 2,
           "offsetY": -6,
           "scaleX": 1,
@@ -920,7 +934,7 @@
       "accentColor": "#ef4444",
       "parts": {
         "front_arm": {
-          "frame": "front_arm",
+          "frame": "back_arm",
           "offsetX": -2,
           "offsetY": -8,
           "scaleX": 1,
@@ -928,7 +942,7 @@
           "rotation": 18
         },
         "back_arm": {
-          "frame": "back_arm",
+          "frame": "front_arm",
           "offsetX": 2,
           "offsetY": -6,
           "scaleX": 1,
