@@ -188,12 +188,16 @@ export class TowerDefenseSimulation {
   }
 
   public getHeroEffectiveRange(hero: HeroEntity): number {
-    return Math.round(hero.def.stats.range * (1 + (hero.level - 1) * 0.1));
+    const ped = this.stage.pedestals.find((p) => p.id === hero.pedestalId);
+    const highRangeMult = ped && (ped.elevation ?? 0) >= 1 ? 1.2 : 1;
+    return Math.round(hero.def.stats.range * (1 + (hero.level - 1) * 0.1) * highRangeMult);
   }
 
   public getHeroEffectiveAttack(hero: HeroEntity): number {
     const inspireMult = this.inspireTimer > 0 ? 1.2 : 1;
-    return Math.round(hero.def.stats.attack * (1 + (hero.level - 1) * 0.38) * inspireMult);
+    const ped = this.stage.pedestals.find((p) => p.id === hero.pedestalId);
+    const highAtkMult = ped && (ped.elevation ?? 0) >= 1 ? 1.1 : 1;
+    return Math.round(hero.def.stats.attack * (1 + (hero.level - 1) * 0.38) * inspireMult * highAtkMult);
   }
 
   public deployHero(pedestalId: string, characterId: string): boolean {

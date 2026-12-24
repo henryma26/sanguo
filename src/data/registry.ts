@@ -9,6 +9,7 @@ import stage2AltarJson from './stages/stage2_altar.json';
 import stage3WheatJson from './stages/stage3_wheat.json';
 import stage4ChibiJson from './stages/stage4_chibi.json';
 import stage5ChangbanJson from './stages/stage5_changban.json';
+import stage6HulaoJson from './stages/stage6_hulao_grand.json';
 import {
   ArchetypeSchema,
   CharacterSchema,
@@ -67,11 +68,13 @@ export function loadGameDataBundle(): GameDataBundle {
   const stage3 = StageSchema.parse(stage3WheatJson);
   const stage4 = StageSchema.parse(stage4ChibiJson);
   const stage5 = StageSchema.parse(stage5ChangbanJson);
+  const stage6 = StageSchema.parse(stage6HulaoJson);
   stages.set(stage1.id, stage1);
   stages.set(stage2.id, stage2);
   stages.set(stage3.id, stage3);
   stages.set(stage4.id, stage4);
   stages.set(stage5.id, stage5);
+  stages.set(stage6.id, stage6);
 
   cachedBundle = {
     archetypes,

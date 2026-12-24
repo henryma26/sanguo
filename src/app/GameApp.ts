@@ -37,6 +37,9 @@ export class GameApp {
   private feverTxtEl!: HTMLElement;
   private fireBtnEl!: HTMLButtonElement;
   private inspireBtnEl!: HTMLButtonElement;
+  private minimapEl: HTMLCanvasElement | null = null;
+  private minimapCtx: CanvasRenderingContext2D | null = null;
+  private minimapDragging = false;
 
   private fireTargeting = false;
   private backendMode: 'cutout' | 'spritesheet' = 'cutout';
@@ -139,6 +142,13 @@ export class GameApp {
 
     await Promise.all([this.stageView.init(), ...portraitPreloads]);
 
+    // On grand tactical maps (e.g. Stage 6 2200x1240), start comfortably zoomed on the central pass so players can pan right away
+    if (this.sim.stage.worldWidth > 1400) {
+      this.stageView.zoomBy(1.55);
+      this.stageView.focusWorldPoint(this.sim.stage.worldWidth * 0.54, this.sim.stage.worldHeight * 0.5);
+    }
+
+    this.bindMinimap();
     this.bindEvents();
     this.syncUi(this.sim.getSnapshot());
     this.startLoop();
@@ -231,6 +241,7 @@ export class GameApp {
                 <a class="tools-item" href="./index.html?stage=stage3_wheat_valley">🗺 第 3 關：焚麥雙隘（雙路）</a>
                 <a class="tools-item" href="./index.html?stage=stage4_chibi_naval">🗺 第 4 關：赤壁水寨（雙路）</a>
                 <a class="tools-item" href="./index.html?stage=stage5_changban_bamboo">🗺 第 5 關：長阪坡竹海</a>
+                <a class="tools-item" href="./index.html?stage=stage6_hulao_grand">🗺 第 6 關：虎牢關・大戰場（3路）</a>
                 <button class="tools-item" id="btn-backend" title="切換渲染後端：分件骨骼 vs 逐幀精靈表">🦴 渲染：分件骨骼</button>
                 <a class="tools-item" href="./workbench.html" title="開啟內部角色工廠與 Hit Frame 工具台">🛠 開啟角色工作台</a>
               </div>
@@ -266,6 +277,8 @@ export class GameApp {
           <button class="zoom-btn" id="btn-zoom-reset" title="重設全景">1×</button>
           <button class="zoom-btn" id="btn-zoom-out" title="縮小地圖">－</button>
         </div>
+
+        ${this.sim.stage.worldWidth > 1400 ? `<canvas class="tactical-minimap" id="tactical-minimap" width="176" height="100" title="點擊或拖曳跳轉戰場視角"></canvas>` : ''}
 
         <footer class="bottom-dock">
           <button class="wave-btn" id="btn-wave">⚔ 開始第 1 波</button>
@@ -835,6 +848,102 @@ export class GameApp {
     render();
   }
 
+  private bindMinimap(): void {
+    const el = this.root.querySelector<HTMLCanvasElement>('#tactical-minimap');
+    if (!el) return;
+    this.minimapEl = el;
+    this.minimapCtx = el.getContext('2d');
+
+    const jumpTo = (clientX: number, clientY: number) => {
+      const rect = el.getBoundingClientRect();
+      const nx = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+      const ny = Math.max(0, Math.min(1, (clientY - rect.top) / Math.max(1, rect.height)));
+      this.stageView.focusWorldPoint(nx * this.sim.stage.worldWidth, ny * this.sim.stage.worldHeight);
+    };
+
+    el.addEventListener('pointerdown', (ev) => {
+      ev.stopPropagation();
+      this.minimapDragging = true;
+      jumpTo(ev.clientX, ev.clientY);
+      try {
+        el.setPointerCapture(ev.pointerId);
+      } catch {
+        // ignore capture errors
+      }
+    });
+    el.addEventListener('pointermove', (ev) => {
+      if (!this.minimapDragging) return;
+      ev.stopPropagation();
+      jumpTo(ev.clientX, ev.clientY);
+    });
+    const end = () => {
+      this.minimapDragging = false;
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  }
+
+  private drawMinimap(): void {
+    const ctx = this.minimapCtx;
+    const el = this.minimapEl;
+    if (!ctx || !el) return;
+    const w = el.width;
+    const h = el.height;
+    const ww = this.sim.stage.worldWidth;
+    const wh = this.sim.stage.worldHeight;
+    const sx = w / ww;
+    const sy = h / wh;
+
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = 'rgba(14, 20, 24, 0.88)';
+    ctx.fillRect(0, 0, w, h);
+
+    // Draw lanes
+    const lanes = this.sim.stage.paths ?? [this.sim.stage.path];
+    ctx.strokeStyle = 'rgba(208, 182, 132, 0.72)';
+    ctx.lineWidth = 4;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const lane of lanes) {
+      if (lane.length < 2) continue;
+      ctx.beginPath();
+      ctx.moveTo(lane[0].x * sx, lane[0].y * sy);
+      for (let i = 1; i < lane.length; i++) {
+        ctx.lineTo(lane[i].x * sx, lane[i].y * sy);
+      }
+      ctx.stroke();
+    }
+
+    // Draw pedestals (cyan=high-ground, slate=standard)
+    for (const ped of this.sim.stage.pedestals) {
+      const hasHero = this.sim.heroes.has(ped.id);
+      ctx.fillStyle = hasHero ? '#4ade80' : (ped.elevation ?? 0) >= 1 ? '#facc15' : '#60a5fa';
+      ctx.beginPath();
+      ctx.arc(ped.pos.x * sx, ped.pos.y * sy, hasHero ? 3.4 : 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Draw living enemies
+    ctx.fillStyle = '#ef4444';
+    for (const e of this.sim.enemies) {
+      if (!e.alive) continue;
+      ctx.beginPath();
+      ctx.arc(e.pos.x * sx, e.pos.y * sy, e.def.isBoss ? 3.8 : 2.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Draw camera viewport box
+    const vp = this.stageView.getViewportWorldRect();
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.92)';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(
+      Math.max(1, vp.x * sx),
+      Math.max(1, vp.y * sy),
+      Math.min(w - 2, vp.w * sx),
+      Math.min(h - 2, vp.h * sy)
+    );
+  }
+
   private startLoop(): void {
     const tick = (nowMs: number) => {
       if (!this.lastFrameMs) this.lastFrameMs = nowMs;
@@ -842,6 +951,7 @@ export class GameApp {
       this.lastFrameMs = nowMs;
       this.sim.update(dt);
       this.stageView.renderFrame(dt);
+      this.drawMinimap();
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);

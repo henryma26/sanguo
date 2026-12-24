@@ -11,6 +11,7 @@ export const PedestalSchema = z.object({
   name: z.string().min(1),
   hint: z.string().min(1),
   pos: Vec2Schema,
+  elevation: z.number().int().min(0).max(2).optional(),
 });
 export type PedestalDef = z.infer<typeof PedestalSchema>;
 

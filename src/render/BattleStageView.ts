@@ -879,6 +879,33 @@ export class BattleStageView {
     return this.userZoom;
   }
 
+  public focusWorldPoint(wx: number, wy: number): void {
+    const w = this.app.screen.width;
+    const h = this.app.screen.height;
+    const ww = this.sim.stage.worldWidth;
+    const wh = this.sim.stage.worldHeight;
+    const fitScale = Math.min(w / ww, h / wh);
+    const scale = Math.max(0.25, fitScale * this.userZoom);
+    this.camPanX = w * 0.5 - wx * scale - (w - ww * scale) * 0.5;
+    this.camPanY = h * 0.5 - wy * scale - (h - wh * scale) * 0.5;
+    this.updateViewportTransform();
+  }
+
+  public getViewportWorldRect(): { x: number; y: number; w: number; h: number } {
+    const w = this.app.screen.width;
+    const h = this.app.screen.height;
+    const ww = this.sim.stage.worldWidth;
+    const wh = this.sim.stage.worldHeight;
+    const fitScale = Math.min(w / ww, h / wh);
+    const scale = Math.max(0.25, fitScale * this.userZoom);
+    return {
+      x: -this.worldOffsetX / scale,
+      y: -this.worldOffsetY / scale,
+      w: w / scale,
+      h: h / scale,
+    };
+  }
+
   private bindPointerEvents(): void {
     const canvas = this.app.canvas;
 
