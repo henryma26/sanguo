@@ -1485,11 +1485,11 @@ export class BattleStageView {
       const tx = trap.pos.x;
       const ty = trap.pos.y;
 
-      // Ground contact shadow & dashed glowing red-orange AoE range ring (matches Reference 2)
-      sg.ellipse(tx, ty + 4, 20, 8.5).fill({ color: 0x05080f, alpha: ready ? 0.58 : 0.25 });
+      // Ground contact shadow & dashed glowing red-orange AoE range ring (25% smaller so road stays clear)
+      sg.ellipse(tx, ty + 3, 15, 6.4).fill({ color: 0x05080f, alpha: ready ? 0.56 : 0.24 });
       if (ready) {
-        const rx = 38;
-        const ry = 20;
+        const rx = 28;
+        const ry = 15;
         const segs = 12;
         const dashColor = canAfford ? 0xf97316 : 0x78716c;
         const dashAlpha = canAfford ? 0.55 + pulse * 0.35 : 0.25;
@@ -1498,10 +1498,10 @@ export class BattleStageView {
           const a1 = a0 + (Math.PI * 2) / segs * 0.58;
           g.moveTo(tx + Math.cos(a0) * rx, ty + Math.sin(a0) * ry)
             .lineTo(tx + Math.cos(a1) * rx, ty + Math.sin(a1) * ry)
-            .stroke({ width: canAfford ? 2.2 : 1.2, color: dashColor, alpha: dashAlpha });
+            .stroke({ width: canAfford ? 1.8 : 1.0, color: dashColor, alpha: dashAlpha });
         }
-        g.ellipse(tx, ty + 2, 22 + pulse * 3, 10.5 + pulse * 1.5).stroke({
-          width: canAfford ? 1.5 : 0.9,
+        g.ellipse(tx, ty + 2, 16.5 + pulse * 2.2, 8 + pulse * 1.1).stroke({
+          width: canAfford ? 1.3 : 0.8,
           color: canAfford ? 0xef4444 : 0x78716c,
           alpha: canAfford ? 0.42 + pulse * 0.28 : 0.2,
         });
@@ -1515,26 +1515,26 @@ export class BattleStageView {
           this.actorLayer.addChild(spr);
           this.trapSprites.set(trap.id, spr);
         }
-        spr.position.set(tx, ty + 6);
+        spr.position.set(tx, ty + 5);
         spr.zIndex = Math.round(ty);
         const breathe = ready && canAfford ? 1 + pulse * 0.04 : 1;
-        spr.scale.set(0.28 * breathe, 0.28 * breathe);
+        spr.scale.set(0.21 * breathe, 0.21 * breathe);
         spr.alpha = ready ? 1 : 0.35;
         spr.tint = ready ? (canAfford ? 0xffffff : 0xb0b0b0) : 0x57534e;
       } else {
         // Fallback primitive barrel while texture loads
-        ov.roundRect(tx - 10, ty - 16, 20, 19, 4)
+        ov.roundRect(tx - 8, ty - 12, 16, 14, 3)
           .fill({ color: ready ? 0x8b4513 : 0x3f3f46, alpha: ready ? 0.96 : 0.55 })
-          .stroke({ width: 1.4, color: 0xf59e0b, alpha: 0.9 });
+          .stroke({ width: 1.2, color: 0xf59e0b, alpha: 0.9 });
       }
 
       // Live fuse spark + floating tap indicator bobbing above ready keg
       if (ready && canAfford) {
-        ov.circle(tx + 10, ty - 41, 2.2 + pulse * 1.8).fill({ color: 0xfef08a, alpha: 0.95 });
-        ov.circle(tx + 10, ty - 41, 5.5 + pulse * 2.5).fill({ color: 0xf97316, alpha: 0.34 });
-        const bobY = ty - 58 - Math.sin(t * 4.2) * 3.5;
-        ov.circle(tx, bobY, 7.5).fill({ color: 0x1c120e, alpha: 0.72 }).stroke({ width: 1.6, color: 0xf97316, alpha: 0.9 });
-        ov.circle(tx, bobY, 3.2 + pulse * 1.2).fill({ color: 0xfef08a, alpha: 0.95 });
+        ov.circle(tx + 7.5, ty - 31, 1.8 + pulse * 1.4).fill({ color: 0xfef08a, alpha: 0.95 });
+        ov.circle(tx + 7.5, ty - 31, 4.2 + pulse * 1.8).fill({ color: 0xf97316, alpha: 0.34 });
+        const bobY = ty - 45 - Math.sin(t * 4.2) * 3;
+        ov.circle(tx, bobY, 6).fill({ color: 0x1c120e, alpha: 0.72 }).stroke({ width: 1.4, color: 0xf97316, alpha: 0.9 });
+        ov.circle(tx, bobY, 2.6 + pulse * 1.0).fill({ color: 0xfef08a, alpha: 0.95 });
       }
 
       let lbl = this.trapLabels.get(trap.id);
