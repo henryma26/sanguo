@@ -587,7 +587,7 @@ export class BattleStageView {
   private buildGateBadge(stage: StageDef): void {
     const gp = stage.gatePos ?? { x: stage.worldWidth - 36, y: stage.worldHeight * 0.5 };
     const pill = new Container();
-    pill.position.set(gp.x - 42, gp.y - 38);
+    pill.position.set(gp.x, gp.y - 42);
     const bg = new Graphics();
     bg.roundRect(-44, -10.5, 88, 21, 5)
       .fill({ color: 0x0b1214, alpha: 0.72 })
