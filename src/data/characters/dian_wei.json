@@ -31,28 +31,11 @@
     "accentColor": "#60a5fa",
     "parts": {
       "front_arm": {
-        "frame": "back_arm",
-        "offsetX": -2,
-        "offsetY": -8,
-        "scaleX": 1,
-        "scaleY": 1,
-        "rotation": 18
-      },
-      "back_arm": {
         "frame": "front_arm",
-        "offsetX": 2,
-        "offsetY": -6,
-        "scaleX": 1,
-        "scaleY": 1,
-        "rotation": -12
-      },
-      "weapon": {
-        "frame": "weapon",
         "offsetX": 0,
-        "offsetY": 0,
+        "offsetY": -4,
         "scaleX": 1,
-        "scaleY": 1,
-        "rotation": -12
+        "scaleY": 1
       }
     },
     "tierWeaponTints": [
