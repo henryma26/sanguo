@@ -39,6 +39,13 @@
         "scaleY": 1,
         "rotation": 14
       },
+      "back_arm": {
+        "frame": "back_arm",
+        "offsetX": 0,
+        "offsetY": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
       "weapon": {
         "frame": "weapon",
         "offsetX": 26,

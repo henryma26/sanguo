@@ -37,6 +37,13 @@
         "offsetY": -4,
         "scaleX": 1,
         "scaleY": 1
+      },
+      "back_arm": {
+        "frame": "back_arm",
+        "offsetX": 0,
+        "offsetY": -2,
+        "scaleX": 1,
+        "scaleY": 1
       }
     },
     "tierWeaponTints": [
