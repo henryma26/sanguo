@@ -40,10 +40,11 @@
       },
       "back_arm": {
         "frame": "back_arm",
-        "offsetX": 0,
+        "offsetX": 6,
         "offsetY": -4,
         "scaleX": 1,
-        "scaleY": 1
+        "scaleY": 1,
+        "rotation": -8
       }
     },
     "tierWeaponTints": [

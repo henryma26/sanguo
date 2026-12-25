@@ -44,6 +44,14 @@
         "offsetY": -2,
         "scaleX": 1,
         "scaleY": 1
+      },
+      "weapon": {
+        "frame": "weapon",
+        "offsetX": -11,
+        "offsetY": 16,
+        "scaleX": 1,
+        "scaleY": 1.08,
+        "rotation": -5
       }
     },
     "tierWeaponTints": [
