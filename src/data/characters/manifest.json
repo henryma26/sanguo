@@ -585,23 +585,14 @@
           "offsetY": -7,
           "scaleX": 1,
           "scaleY": 1,
-          "rotation": 12
+          "rotation": 6
         },
         "back_arm": {
           "frame": "back_arm",
-          "offsetX": 2,
-          "offsetY": -5,
-          "scaleX": 1,
-          "scaleY": 1,
-          "rotation": -6
-        },
-        "weapon": {
-          "frame": "weapon",
           "offsetX": 0,
-          "offsetY": 0,
+          "offsetY": -4,
           "scaleX": 1,
-          "scaleY": 1,
-          "rotation": -8
+          "scaleY": 1
         }
       },
       "tierWeaponTints": [
@@ -654,23 +645,14 @@
           "offsetY": -7,
           "scaleX": 1,
           "scaleY": 1,
-          "rotation": 12
+          "rotation": 6
         },
         "back_arm": {
           "frame": "back_arm",
-          "offsetX": 2,
-          "offsetY": -5,
-          "scaleX": 1,
-          "scaleY": 1,
-          "rotation": -6
-        },
-        "weapon": {
-          "frame": "weapon",
           "offsetX": 0,
-          "offsetY": 0,
+          "offsetY": -4,
           "scaleX": 1,
-          "scaleY": 1,
-          "rotation": -8
+          "scaleY": 1
         }
       },
       "tierWeaponTints": [
