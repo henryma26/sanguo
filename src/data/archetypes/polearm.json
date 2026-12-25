@@ -8,7 +8,7 @@
     { "id": "legs", "parent": "root", "x": 0, "y": 0, "rotation": 0, "scaleX": 1.06, "scaleY": 1.12, "zIndex": 10, "slot": "legs", "pivotX": 0.5, "pivotY": 0.94 },
     { "id": "waist", "parent": "root", "x": 0, "y": -62, "rotation": 0, "scaleX": 1, "scaleY": 1, "zIndex": 20 },
     { "id": "cape", "parent": "torso", "x": -2, "y": -48, "rotation": 4, "scaleX": 1.06, "scaleY": 1.08, "zIndex": 5, "drawLayer": "back", "slot": "cape", "pivotX": 0.72, "pivotY": 0.14 },
-    { "id": "back_arm", "parent": "torso", "x": 16, "y": -46, "rotation": 18, "scaleX": 1, "scaleY": 1, "zIndex": 15, "slot": "back_arm", "pivotX": 0.48, "pivotY": 0.18 },
+    { "id": "back_arm", "parent": "torso", "x": 19, "y": -52, "rotation": -26, "scaleX": 1, "scaleY": 1, "zIndex": 15, "slot": "back_arm", "pivotX": 0.48, "pivotY": 0.18 },
     { "id": "torso", "parent": "waist", "x": 0, "y": 4, "rotation": 0, "scaleX": 1.06, "scaleY": 1.1, "zIndex": 25, "slot": "torso", "pivotX": 0.5, "pivotY": 0.86 },
     { "id": "head", "parent": "torso", "x": 2, "y": -66, "rotation": 0, "scaleX": 0.76, "scaleY": 0.76, "zIndex": 35, "slot": "head", "pivotX": 0.54, "pivotY": 0.72 },
     { "id": "front_arm", "parent": "torso", "x": -22, "y": -46, "rotation": -28, "scaleX": 1, "scaleY": 1, "zIndex": 45, "slot": "front_arm", "pivotX": 0.48, "pivotY": 0.18 },

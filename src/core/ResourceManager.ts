@@ -73,7 +73,7 @@ export class ResourceManager {
     const cleanBase = base.endsWith('/') ? base : `${base}/`;
     const cleanPath = path.startsWith('/') ? path.slice(1) : path;
     const sep = cleanPath.includes('?') ? '&' : '?';
-    return `${cleanBase}${cleanPath}${sep}v=5.19.2`;
+    return `${cleanBase}${cleanPath}${sep}v=5.19.3`;
   }
 
   public async acquireTexture(path: string): Promise<Texture> {
