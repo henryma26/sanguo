@@ -33,14 +33,14 @@
       "front_arm": {
         "frame": "back_arm",
         "offsetX": 0,
-        "offsetY": -4,
+        "offsetY": 0,
         "scaleX": 1,
         "scaleY": 1
       },
       "back_arm": {
         "frame": "front_arm",
-        "offsetX": -5,
-        "offsetY": -4,
+        "offsetX": 0,
+        "offsetY": 0,
         "scaleX": 1,
         "scaleY": 1
       }
