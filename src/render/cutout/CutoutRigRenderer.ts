@@ -116,7 +116,7 @@ function measureArmJoints(tex: Texture, cacheKey: string): ArmJoints | null {
     }
     if (lowest >= 0) break;
   }
-  const fistTop = Math.max(0, lowest - 13);
+  const fistTop = Math.max(0, lowest - 16);
   let fx = 0;
   let fy = 0;
   let fn = 0;

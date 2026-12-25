@@ -84,7 +84,15 @@
       "portraitPath": "assets/ui/portrait_huangzhong.webp",
       "scale": 0.45,
       "accentColor": "#f59e0b",
-      "parts": {},
+      "parts": {
+        "front_arm": {
+          "frame": "front_arm",
+          "offsetX": 0,
+          "offsetY": 0,
+          "scaleX": 1,
+          "scaleY": 1
+        }
+      },
       "tierWeaponTints": [
         "#ffffff",
         "#fde047",
@@ -400,16 +408,9 @@
       "accentColor": "#ef4444",
       "parts": {
         "front_arm": {
-          "frame": "back_arm",
-          "offsetX": 0,
-          "offsetY": -4,
-          "scaleX": 1,
-          "scaleY": 1
-        },
-        "back_arm": {
           "frame": "front_arm",
           "offsetX": 0,
-          "offsetY": 0,
+          "offsetY": -4,
           "scaleX": 1,
           "scaleY": 1
         }
@@ -459,16 +460,9 @@
       "accentColor": "#3b82f6",
       "parts": {
         "front_arm": {
-          "frame": "back_arm",
-          "offsetX": 0,
-          "offsetY": -4,
-          "scaleX": 1,
-          "scaleY": 1
-        },
-        "back_arm": {
           "frame": "front_arm",
           "offsetX": 0,
-          "offsetY": 0,
+          "offsetY": -4,
           "scaleX": 1,
           "scaleY": 1
         }
@@ -674,16 +668,9 @@
       "accentColor": "#14b8a6",
       "parts": {
         "front_arm": {
-          "frame": "back_arm",
-          "offsetX": 0,
-          "offsetY": -4,
-          "scaleX": 1,
-          "scaleY": 1
-        },
-        "back_arm": {
           "frame": "front_arm",
           "offsetX": 0,
-          "offsetY": 0,
+          "offsetY": -4,
           "scaleX": 1,
           "scaleY": 1
         }
@@ -733,13 +720,6 @@
       "accentColor": "#fb923c",
       "parts": {
         "front_arm": {
-          "frame": "back_arm",
-          "offsetX": 0,
-          "offsetY": 0,
-          "scaleX": 1,
-          "scaleY": 1
-        },
-        "back_arm": {
           "frame": "front_arm",
           "offsetX": 0,
           "offsetY": 0,
@@ -792,16 +772,9 @@
       "accentColor": "#2dd4bf",
       "parts": {
         "front_arm": {
-          "frame": "back_arm",
-          "offsetX": 0,
-          "offsetY": -4,
-          "scaleX": 1,
-          "scaleY": 1
-        },
-        "back_arm": {
           "frame": "front_arm",
           "offsetX": 0,
-          "offsetY": 0,
+          "offsetY": -4,
           "scaleX": 1,
           "scaleY": 1
         }

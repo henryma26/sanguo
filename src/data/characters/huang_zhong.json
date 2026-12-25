@@ -30,7 +30,15 @@
     "portraitPath": "assets/ui/portrait_huangzhong.webp",
     "scale": 0.45,
     "accentColor": "#f59e0b",
-    "parts": {},
+    "parts": {
+      "front_arm": {
+        "frame": "front_arm",
+        "offsetX": 0,
+        "offsetY": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      }
+    },
     "tierWeaponTints": [
       "#ffffff",
       "#fde047",
