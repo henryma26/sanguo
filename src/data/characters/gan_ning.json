@@ -13,7 +13,7 @@
     "maxHp": 1688,
     "attack": 64,
     "attackSpeed": 1.26,
-    "range": 146,
+    "range": 73,
     "critChance": 0.22,
     "critMultiplier": 1.75,
     "armorPen": 0.16,
