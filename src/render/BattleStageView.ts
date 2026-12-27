@@ -105,7 +105,7 @@ export class BattleStageView {
   private dragStartX = 0;
   private dragStartY = 0;
   private dragMoved = false;
-  private suppressNextClick = false;
+  private tapPointerId: number | null = null;
   private lastTapMs = 0;
   private shakeIntensity = 0;
   private shakeTimer = 0;
@@ -906,12 +906,82 @@ export class BattleStageView {
     };
   }
 
+  public worldToScreenX(wx: number): number {
+    const w = this.app.screen.width;
+    const h = this.app.screen.height;
+    const fitScale = Math.min(w / this.sim.stage.worldWidth, h / this.sim.stage.worldHeight);
+    const scale = Math.max(0.25, fitScale * this.userZoom);
+    return wx * scale + this.worldOffsetX;
+  }
+
+  private findPedestalAtWorld(wx: number, wy: number): string | null {
+    let bestId: string | null = null;
+    let bestScore = Infinity;
+    for (const ped of this.sim.stage.pedestals) {
+      const dx = wx - ped.pos.x;
+      const dy = wy - ped.pos.y;
+      const baseDist = Math.hypot(dx, dy);
+      const hasHero = this.sim.heroes.has(ped.id);
+      const inBase = baseDist <= 46;
+      // Heroes stand upward from their pedestal feet (0, 0), so include torso/head box for reliable first-tap selection
+      const inHeroBody = hasHero && Math.abs(dx) <= 36 && dy >= -80 && dy <= 30;
+      if (!inBase && !inHeroBody) continue;
+      const score = inBase ? baseDist : Math.hypot(dx, dy + 28);
+      if (score < bestScore) {
+        bestScore = score;
+        bestId = ped.id;
+      }
+    }
+    return bestId;
+  }
+
+  private handleCanvasTap(clientX: number, clientY: number): void {
+    const canvas = this.app.canvas;
+    const wp = this.screenToWorld(clientX, clientY);
+    if (this.fireTargeting) {
+      this.sim.castFireTactic(wp);
+      this.fireTargeting = false;
+      canvas.style.cursor = 'default';
+      if (this.onFireTargetDone) this.onFireTargetDone(false);
+      return;
+    }
+    for (const trap of this.sim.traps) {
+      if (Math.hypot(wp.x - trap.pos.x, wp.y - trap.pos.y) <= 32) {
+        if (trap.timer <= 0 && this.sim.gold >= trap.cost && this.sim.status === 'playing') {
+          this.sim.triggerTrap(trap.id);
+        }
+        return;
+      }
+    }
+    const hitPedId = this.findPedestalAtWorld(wp.x, wp.y);
+    if (hitPedId) {
+      const next = this.sim.selectedPedestalId === hitPedId ? null : hitPedId;
+      this.sim.selectPedestal(next);
+      return;
+    }
+    // Double-tap on empty map toggles between 1x full view and 1.85x zoom
+    const now = performance.now();
+    if (now - this.lastTapMs < 280) {
+      this.lastTapMs = 0;
+      if (this.userZoom > 1.1) {
+        this.resetCamera();
+      } else {
+        this.zoomBy(1.85, clientX, clientY);
+      }
+      return;
+    }
+    this.lastTapMs = now;
+    this.sim.selectPedestal(null);
+  }
+
   private bindPointerEvents(): void {
     const canvas = this.app.canvas;
 
     canvas.addEventListener('pointerdown', (ev) => {
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
       this.activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       if (this.activePointers.size === 1) {
+        this.tapPointerId = ev.pointerId;
         this.dragStartX = ev.clientX;
         this.dragStartY = ev.clientY;
         this.dragMoved = false;
@@ -920,6 +990,7 @@ export class BattleStageView {
         const pts = Array.from(this.activePointers.values());
         this.lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
         this.dragMoved = true;
+        this.tapPointerId = null;
       }
       if (canvas.setPointerCapture) {
         try {
@@ -947,16 +1018,20 @@ export class BattleStageView {
           }
           this.lastPinchDist = dist;
           this.dragMoved = true;
+          this.tapPointerId = null;
           return;
         }
 
-        if (this.activePointers.size === 1 && this.userZoom > 1.01) {
-          if (Math.hypot(ev.clientX - this.dragStartX, ev.clientY - this.dragStartY) > 6) {
+        if (this.activePointers.size === 1) {
+          const slop = ev.pointerType === 'mouse' ? 8 : 14;
+          if (!this.dragMoved && Math.hypot(ev.clientX - this.dragStartX, ev.clientY - this.dragStartY) > slop) {
             this.dragMoved = true;
           }
-          this.camPanX += dx;
-          this.camPanY += dy;
-          this.updateViewportTransform();
+          if (this.dragMoved && this.userZoom > 1.01) {
+            this.camPanX += dx;
+            this.camPanY += dy;
+            this.updateViewportTransform();
+          }
           return;
         }
       }
@@ -967,28 +1042,36 @@ export class BattleStageView {
         canvas.style.cursor = 'crosshair';
         return;
       }
-      let found: string | null = null;
-      for (const ped of this.sim.stage.pedestals) {
-        if (Math.hypot(wp.x - ped.pos.x, wp.y - ped.pos.y) <= 40) {
-          found = ped.id;
-          break;
-        }
-      }
+      const found = this.findPedestalAtWorld(wp.x, wp.y);
       this.hoveredPedestalId = found;
       canvas.style.cursor = found ? 'pointer' : this.userZoom > 1.01 ? 'grab' : 'default';
     });
 
-    const endPointer = (ev: PointerEvent) => {
-      if (this.dragMoved) {
-        this.suppressNextClick = true;
-      }
+    canvas.addEventListener('pointerup', (ev) => {
+      const wasTap = this.tapPointerId === ev.pointerId && !this.dragMoved;
       this.activePointers.delete(ev.pointerId);
+      if (this.tapPointerId === ev.pointerId) {
+        this.tapPointerId = null;
+        this.dragMoved = false;
+      }
       if (this.activePointers.size < 2) {
         this.lastPinchDist = null;
       }
-    };
-    canvas.addEventListener('pointerup', endPointer);
-    canvas.addEventListener('pointercancel', endPointer);
+      if (wasTap) {
+        this.handleCanvasTap(ev.clientX, ev.clientY);
+      }
+    });
+
+    canvas.addEventListener('pointercancel', (ev) => {
+      this.activePointers.delete(ev.pointerId);
+      if (this.tapPointerId === ev.pointerId) {
+        this.tapPointerId = null;
+        this.dragMoved = false;
+      }
+      if (this.activePointers.size < 2) {
+        this.lastPinchDist = null;
+      }
+    });
 
     canvas.addEventListener(
       'wheel',
@@ -999,50 +1082,6 @@ export class BattleStageView {
       },
       { passive: false }
     );
-
-    canvas.addEventListener('click', (ev) => {
-      if (this.suppressNextClick) {
-        this.suppressNextClick = false;
-        this.dragMoved = false;
-        return;
-      }
-      const wp = this.screenToWorld(ev.clientX, ev.clientY);
-      if (this.fireTargeting) {
-        this.sim.castFireTactic(wp);
-        this.fireTargeting = false;
-        canvas.style.cursor = 'default';
-        if (this.onFireTargetDone) this.onFireTargetDone(false);
-        return;
-      }
-      for (const trap of this.sim.traps) {
-        if (Math.hypot(wp.x - trap.pos.x, wp.y - trap.pos.y) <= 28) {
-          if (trap.timer <= 0 && this.sim.gold >= trap.cost && this.sim.status === 'playing') {
-            this.sim.triggerTrap(trap.id);
-          }
-          return;
-        }
-      }
-      for (const ped of this.sim.stage.pedestals) {
-        if (Math.hypot(wp.x - ped.pos.x, wp.y - ped.pos.y) <= 42) {
-          const next = this.sim.selectedPedestalId === ped.id ? null : ped.id;
-          this.sim.selectPedestal(next);
-          return;
-        }
-      }
-      // Double-tap on empty map toggles between 1x full view and 1.85x zoom
-      const now = performance.now();
-      if (now - this.lastTapMs < 280) {
-        this.lastTapMs = 0;
-        if (this.userZoom > 1.1) {
-          this.resetCamera();
-        } else {
-          this.zoomBy(1.85, ev.clientX, ev.clientY);
-        }
-        return;
-      }
-      this.lastTapMs = now;
-      this.sim.selectPedestal(null);
-    });
   }
 
   public setRendererBackend(mode: 'cutout' | 'spritesheet' | 'spine'): void {

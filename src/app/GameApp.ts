@@ -506,6 +506,7 @@ export class GameApp {
     const pedId = snap.selectedPedestalId;
     if (!pedId) {
       this.popoverEl.classList.add('hidden');
+      this.popoverEl.classList.remove('is-side-picker', 'is-hero-info', 'side-left', 'side-right');
       this.lastPopoverKey = '';
       this.lastOpenedPedId = null;
       return;
@@ -520,48 +521,39 @@ export class GameApp {
     const ped = this.sim.stage.pedestals.find((p) => p.id === pedId);
     if (!ped) return;
     const hero = this.sim.heroes.get(pedId) ?? null;
+    const pedScreenX = this.stageView.worldToScreenX(ped.pos.x);
+    const placeRight = pedScreenX < window.innerWidth * 0.5;
+    const sideClass = placeRight ? 'side-right' : 'side-left';
     const key = [
       pedId,
+      sideClass,
       hero ? `${hero.characterId}:${hero.level}:${Math.ceil(hero.ultimateCooldown)}:${hero.kills}:${hero.targetPriority ?? 'first'}` : 'empty',
       snap.gold,
       snap.status,
     ].join('|');
     if (key === this.lastPopoverKey) return;
     this.lastPopoverKey = key;
-    this.popoverEl.classList.remove('hidden');
+    this.popoverEl.classList.remove('hidden', 'is-side-picker', 'is-hero-info', 'side-left', 'side-right');
+    this.popoverEl.classList.add(hero ? 'is-hero-info' : 'is-side-picker', sideClass);
 
     if (!hero) {
       this.popoverEl.innerHTML = `
-        <div class="pop-head">
-          <div>
-            <div class="pop-title">⚔ 【${ped.name}】點將出陣（軍費：💰${snap.gold}）</div>
-            <div class="pop-sub">${ped.hint}</div>
-          </div>
-          <button class="pop-close" id="pop-x">×</button>
+        <div class="pop-head side-head">
+          <div class="pop-title">⚔ ${ped.name} · 💰${snap.gold}</div>
+          <button class="pop-close" id="pop-x" aria-label="關閉">×</button>
         </div>
-        <div class="hero-grid">
+        <div class="hero-name-list">
           ${this.sim.stage.allowedHeroIds
             .map((cid) => {
               const def = this.data.characters.get(cid)!;
-              const basic = this.data.skills.get(def.basicSkillId)!;
-              const ult = this.data.skills.get(def.ultimateSkillId)!;
               const deployed = this.sim.isHeroDeployed(cid);
               const canBuy = !deployed && snap.gold >= def.stats.deployCost;
-              const imgSrc = this.getPortraitSrc(cid, def.visual.portraitPath);
+              const costLabel = deployed ? '已鎮' : def.stats.deployCost === 0 ? '免費' : `${def.stats.deployCost}`;
               return `
-                <button class="hero-card" style="--accent:${def.visual.accentColor}" data-deploy="${cid}" ${canBuy ? '' : 'disabled'}>
-                  <div class="hero-card-top">
-                    ${imgSrc ? `<img class="hero-portrait" src="${imgSrc}" alt="${def.name}" style="border-color:${def.visual.accentColor}" />` : ''}
-                    <div>
-                      <div class="hero-card-name" style="color:${def.visual.accentColor}"><span class="rarity-badge rarity-${def.rarity.toLowerCase()}">${def.rarity}</span> ${def.name}・${def.title}</div>
-                      <div class="hero-card-meta">${deployed ? '✓ 已鎮守' : def.stats.deployCost === 0 ? '🎁 免費首發' : `💰 ${def.stats.deployCost}`} ｜ 射程 ${def.stats.range}</div>
-                    </div>
-                  </div>
-                  <div class="hero-card-desc">
-                    <div>${def.roleTag}</div>
-                    <div>普攻：${basic.icon}${basic.name}</div>
-                    <div>無雙：${ult.icon}${ult.name}</div>
-                  </div>
+                <button class="hero-name-btn" style="--accent:${def.visual.accentColor}" data-deploy="${cid}" ${canBuy ? '' : 'disabled'}>
+                  <span class="hero-name-dot"></span>
+                  <span class="hero-name-txt">${def.name}</span>
+                  <span class="hero-name-cost">${costLabel}</span>
                 </button>
               `;
             })

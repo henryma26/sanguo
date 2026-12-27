@@ -887,6 +887,131 @@ body,
   }
 }
 
+/* ==================== Slim Side-Docked Hero Picker ==================== */
+
+.popover.is-side-picker {
+  top: 40px;
+  bottom: 62px;
+  width: clamp(134px, 19vw, 184px);
+  max-height: none;
+  padding: 7px 7px 8px;
+  border-radius: 9px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transform: none;
+}
+
+.popover.is-side-picker.side-left {
+  left: 8px;
+  right: auto;
+}
+
+.popover.is-side-picker.side-right {
+  right: 8px;
+  left: auto;
+}
+
+.popover.is-hero-info.side-left {
+  left: 8px;
+  right: auto;
+  bottom: 62px;
+  transform: none;
+  width: min(320px, 44vw);
+}
+
+.popover.is-hero-info.side-right {
+  right: 8px;
+  left: auto;
+  bottom: 62px;
+  transform: none;
+  width: min(320px, 44vw);
+}
+
+.popover.is-side-picker .side-head {
+  margin-bottom: 6px;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.popover.is-side-picker .pop-title {
+  font-size: 11.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.popover.is-side-picker .pop-close {
+  width: 22px;
+  height: 22px;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.hero-name-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  padding-right: 2px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.hero-name-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(198, 159, 89, 0.28);
+  background: rgba(20, 25, 34, 0.9);
+  color: var(--text);
+  font-family: var(--serif);
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 0.12s ease, background 0.12s ease;
+}
+
+.hero-name-btn:hover:not(:disabled),
+.hero-name-btn:active:not(:disabled) {
+  border-color: var(--accent, var(--bronze-bright));
+  background: rgba(36, 44, 58, 0.96);
+}
+
+.hero-name-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.hero-name-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent, var(--bronze-bright));
+  flex-shrink: 0;
+}
+
+.hero-name-txt {
+  flex: 1;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--accent, var(--text));
+}
+
+.hero-name-cost {
+  font-family: var(--sans);
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--bronze-bright);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
 /* ==================== Floating Zoom Controls ==================== */
 
 .zoom-controls {
