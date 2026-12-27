@@ -190,7 +190,7 @@ export class TowerDefenseSimulation {
   public getHeroEffectiveRange(hero: HeroEntity): number {
     const ped = this.stage.pedestals.find((p) => p.id === hero.pedestalId);
     const highRangeMult = ped && (ped.elevation ?? 0) >= 1 ? 1.2 : 1;
-    return Math.round(hero.def.stats.range * (1 + (hero.level - 1) * 0.1) * highRangeMult);
+    return Math.round(hero.def.stats.range * highRangeMult);
   }
 
   public getHeroEffectiveAttack(hero: HeroEntity): number {
@@ -741,11 +741,12 @@ export class TowerDefenseSimulation {
       empowered = hero.comboCount % 3 === 0;
     }
 
-    const range = this.getHeroEffectiveRange(hero) * (isUltimate ? 1.55 : empowered ? 1.25 : 1.15);
+    const heroRange = this.getHeroEffectiveRange(hero);
+    const range = isUltimate ? heroRange * 1.55 : heroRange;
     let target =
       (preferredTargetId !== null ? this.enemies.find((e) => e.alive && e.id === preferredTargetId) : null) ??
       this.pickBestTarget(hero, range) ??
-      this.pickAnyAliveEnemy();
+      (isUltimate ? this.pickAnyAliveEnemy() : null);
 
     if (!target) return;
 
@@ -809,10 +810,10 @@ export class TowerDefenseSimulation {
     }
 
     if (skill.delivery === 'melee_arc') {
-      const bonusRad = empowered ? 36 : 0;
       const maxHit = empowered ? skill.maxTargets + 3 : skill.maxTargets;
+      const effectiveRadius = isUltimate ? range + skill.aoeRadius : heroRange;
       const victims = this.enemies
-        .filter((e) => e.alive && Math.hypot(e.pos.x - hero.pos.x, e.pos.y - hero.pos.y) <= range + skill.aoeRadius + bonusRad)
+        .filter((e) => e.alive && Math.hypot(e.pos.x - hero.pos.x, e.pos.y - hero.pos.y) <= effectiveRadius)
         .sort((a, b) => b.distanceTraveled - a.distanceTraveled)
         .slice(0, maxHit);
       for (const v of victims) {
@@ -844,6 +845,7 @@ export class TowerDefenseSimulation {
         let bestDist = Math.max(150, skill.aoeRadius || 180);
         for (const cand of this.enemies) {
           if (!cand.alive || hitSet.has(cand.id)) continue;
+          if (!isUltimate && Math.hypot(cand.pos.x - hero.pos.x, cand.pos.y - hero.pos.y) > heroRange) continue;
           const d = Math.hypot(cand.pos.x - current.pos.x, cand.pos.y - current.pos.y);
           if (d < bestDist) {
             bestDist = d;
@@ -881,7 +883,12 @@ export class TowerDefenseSimulation {
     const center = { x: target.pos.x, y: target.pos.y };
     const radius = Math.max(95, skill.aoeRadius);
     const victims = this.enemies
-      .filter((e) => e.alive && Math.hypot(e.pos.x - center.x, e.pos.y - center.y) <= radius)
+      .filter(
+        (e) =>
+          e.alive &&
+          Math.hypot(e.pos.x - center.x, e.pos.y - center.y) <= radius &&
+          (isUltimate || Math.hypot(e.pos.x - hero.pos.x, e.pos.y - hero.pos.y) <= heroRange)
+      )
       .slice(0, skill.maxTargets);
     for (const v of victims) {
       this.applyDamage(hero, v, rawDamage, isCrit, skill);
@@ -915,9 +922,14 @@ export class TowerDefenseSimulation {
         const hero = this.heroes.get(p.sourceHeroId) ?? null;
         const skill = this.registry.skills.get(p.skillId);
         if (p.aoeRadius > 0) {
+          const isUltProj = Boolean(hero && skill && skill.id === hero.def.ultimateSkillId);
+          const heroRange = hero ? this.getHeroEffectiveRange(hero) : Infinity;
           for (const e of this.enemies) {
             if (!e.alive) continue;
             if (Math.hypot(e.pos.x - p.targetPos.x, e.pos.y - 22 - p.targetPos.y) <= p.aoeRadius) {
+              if (!isUltProj && hero && Math.hypot(e.pos.x - hero.pos.x, e.pos.y - hero.pos.y) > heroRange) {
+                continue;
+              }
               this.applyDamage(hero, e, p.damage, p.isCrit, skill);
             }
           }
