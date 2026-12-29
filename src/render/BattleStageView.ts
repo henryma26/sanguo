@@ -149,6 +149,8 @@ export class BattleStageView {
     duration: number;
     scale: number;
     spawnFlameOnHit: boolean;
+    fireZoneId?: number;
+    fireZoneDuration?: number;
   }> = [];
   private readonly paintedFlames: Array<{
     spr: Sprite;
@@ -158,6 +160,7 @@ export class BattleStageView {
     baseScaleY: number;
     phase: number;
     delay: number;
+    fireZoneId?: number;
   }> = [];
   private readonly burnZones: Array<{
     x: number;
@@ -167,6 +170,7 @@ export class BattleStageView {
     duration: number;
     intensity: number;
     seeds: Array<{ ox: number; oy: number; phase: number; size: number }>;
+    fireZoneId?: number;
   }> = [];
   private readonly barrelSplinters: Array<{
     x: number;
@@ -181,6 +185,7 @@ export class BattleStageView {
     h: number;
     color: number;
   }> = [];
+  private lastSimTime = 0;
   private rendererOverride: 'cutout' | 'spritesheet' | 'spine' | undefined = undefined;
   private disposed = false;
 
@@ -700,26 +705,33 @@ export class BattleStageView {
           }
         }
 
-        for (let i = 0; i < 18; i++) {
+        for (let i = 0; i < 28; i++) {
           const ang = Math.random() * Math.PI * 2;
-          const spd = 105 + Math.random() * 210;
+          const spd = 120 + Math.random() * 250;
+          const isEmber = i % 5 === 0;
           this.barrelSplinters.push({
-            x: pos.x,
-            y: pos.y - 12,
+            x: pos.x + (Math.random() - 0.5) * 14,
+            y: pos.y - 12 + (Math.random() - 0.5) * 8,
             vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd * 0.6 - (90 + Math.random() * 120),
+            vy: Math.sin(ang) * spd * 0.58 - (110 + Math.random() * 145),
             rot: Math.random() * Math.PI * 2,
-            vr: (Math.random() - 0.5) * 18,
+            vr: (Math.random() - 0.5) * 22,
             age: 0,
-            duration: 0.7 + Math.random() * 0.45,
-            w: 7 + Math.random() * 8,
-            h: 2.8 + Math.random() * 2.5,
-            color: i % 4 === 0 ? 0x44403c : i % 3 === 0 ? 0x5c3a21 : 0x8b5a2b,
+            duration: 0.72 + Math.random() * 0.52,
+            w: isEmber ? 5 + Math.random() * 4 : 8 + Math.random() * 9,
+            h: isEmber ? 3.2 : 2.8 + Math.random() * 2.6,
+            color: isEmber
+              ? 0xf97316
+              : i % 4 === 0
+                ? 0x292524
+                : i % 3 === 0
+                  ? 0x5c3a21
+                  : 0x925e32,
           });
         }
-        this.vfx.spawnBurst(pos, '#fb923c', 22);
+        this.vfx.spawnBurst(pos, '#fb923c', 28);
       }),
-      this.sim.events.on('tacticFire', ({ pos, radius }) => {
+      this.sim.events.on('tacticFire', ({ id, pos, radius, duration }) => {
         // Sample ONLY actual road points inside the Fire Tactic radius so flames never float in mid-air!
         const roadTargets = this.sampleRoadPointsInRadius(pos, radius * 0.92, 8);
         const anchor = roadTargets[0] ?? this.snapToNearestRoadPoint(pos);
@@ -746,6 +758,8 @@ export class BattleStageView {
               duration: 0.34,
               scale: m === 0 ? 0.56 : 0.38 + Math.random() * 0.14,
               spawnFlameOnHit: true,
+              fireZoneId: id,
+              fireZoneDuration: duration,
             });
           } else if (this.fireFlameTex) {
             const spr = new Sprite(this.fireFlameTex);
@@ -754,10 +768,10 @@ export class BattleStageView {
             spr.position.set(pt.x, pt.y + 4);
             this.vfxSpriteLayer.addChild(spr);
             const sc = m === 0 ? 0.62 : 0.42 + Math.random() * 0.16;
-            this.paintedFlames.push({ spr, age: 0, duration: 9.2, baseScaleX: sc, baseScaleY: sc * 1.1, phase: Math.random() * 6.28, delay });
+            this.paintedFlames.push({ spr, age: 0, duration, baseScaleX: sc, baseScaleY: sc * 1.1, phase: Math.random() * 6.28, delay, fireZoneId: id });
           }
           // Subtle scorch crater strictly on the road underneath each impact
-          this.burnZones.push({ x: pt.x, y: pt.y, radius: 46, age: 0, duration: 9.4, intensity: 0.85, seeds: [] });
+          this.burnZones.push({ x: pt.x, y: pt.y, radius: 46, age: 0, duration, intensity: 0.85, seeds: [], fireZoneId: id });
         }
         this.vfx.spawnBurst(anchor, '#f97316', 18);
       })
@@ -1247,11 +1261,29 @@ export class BattleStageView {
       this.gateBadgeText.text = `防線 ${this.sim.lives}/${this.sim.stage.maxLives}`;
     }
 
+    // Compute exact simulation dt (handles 60Hz/120Hz displays, 2x speed, pause, and stage resets cleanly!)
+    let simDt = 0;
+    if (this.sim.simTime < this.lastSimTime) {
+      // Stage reset: clear all lingering flames, craters, meteors, shockwaves & splinters
+      this.burnZones.length = 0;
+      this.blastWaves.length = 0;
+      this.barrelSplinters.length = 0;
+      for (const fl of this.paintedFlames) fl.spr.destroy();
+      this.paintedFlames.length = 0;
+      for (const mt of this.fireMeteors) mt.spr.destroy();
+      this.fireMeteors.length = 0;
+      for (const ex of this.spriteExplosions) ex.spr.destroy();
+      this.spriteExplosions.length = 0;
+    } else {
+      simDt = Math.min(0.1, Math.max(0, this.sim.simTime - this.lastSimTime));
+    }
+    this.lastSimTime = this.sim.simTime;
+
     // 1. Ground brazier firelight, entrance mist & road hints (Layer 2)
     this.drawAtmosphere();
 
     // 2. Grounded stone pedestals, carved bronze 「將」 rings & selected range (Layer 1)
-    this.drawPedestalsAndRange();
+    this.drawPedestalsAndRange(simDt);
 
     // 3. Sync hero views (Layer 3) + smooth hover/selected nameplate transitions (Layer 5)
     for (const pedId of Array.from(this.heroViews.keys())) {
@@ -1449,7 +1481,7 @@ export class BattleStageView {
     }
   }
 
-  private drawPedestalsAndRange(): void {
+  private drawPedestalsAndRange(simDt: number): void {
     const sg = this.pedestalShadowGfx;
     sg.clear();
     const g = this.pedestalGfx;
@@ -1629,26 +1661,45 @@ export class BattleStageView {
       }
     }
 
-    // Persistent roaring Fire Tactic & Barrel Scorch Zones
+    // Persistent roaring Fire Tactic & Barrel Scorch Zones (100% lockstep with sim.activeFireZones!)
     const fg = this.fireZoneGfx;
     fg.clear();
     const nowT = this.sim.simTime;
+    const activeZoneMap = new Map<number, { remaining: number; duration: number }>();
+    for (const z of this.sim.activeFireZones) {
+      activeZoneMap.set(z.id, { remaining: z.remaining, duration: z.duration });
+    }
     for (let i = this.burnZones.length - 1; i >= 0; i--) {
       const bz = this.burnZones[i];
-      bz.age += 1 / 60;
-      if (bz.age >= bz.duration) {
-        this.burnZones.splice(i, 1);
-        continue;
+      let p: number;
+      let fadeIn: number;
+      let fadeOut: number;
+      if (bz.fireZoneId !== undefined) {
+        const live = activeZoneMap.get(bz.fireZoneId);
+        if (!live || live.remaining <= 0) {
+          this.burnZones.splice(i, 1);
+          continue;
+        }
+        bz.age = live.duration - live.remaining;
+        p = Math.min(1, bz.age / live.duration);
+        fadeIn = Math.min(1, bz.age / 0.14);
+        fadeOut = Math.min(1, live.remaining / 0.65);
+      } else {
+        bz.age += simDt;
+        if (bz.age >= bz.duration) {
+          this.burnZones.splice(i, 1);
+          continue;
+        }
+        p = bz.age / bz.duration;
+        fadeIn = Math.min(1, bz.age / 0.14);
+        fadeOut = Math.min(1, (1 - p) / 0.28);
       }
-      const p = bz.age / bz.duration;
-      const fadeIn = Math.min(1, bz.age / 0.14);
-      const fadeOut = Math.min(1, (1 - p) / 0.28);
       const life = fadeIn * fadeOut;
 
       // Subtle dark scorched road patch + warm glowing ember bed directly underneath painted flame sprites
       fg.ellipse(bz.x, bz.y, bz.radius * 0.72, bz.radius * 0.38).fill({
         color: 0x1c120e,
-        alpha: 0.44 * (1 - p * 0.55),
+        alpha: 0.44 * life,
       });
       fg.ellipse(bz.x, bz.y, bz.radius * 0.54, bz.radius * 0.28).fill({
         color: 0xea580c,
@@ -1656,19 +1707,18 @@ export class BattleStageView {
       });
     }
 
-    // Flying wooden barrel splinters on detonation
+    // Flying wooden barrel splinters, iron hoops & sparks on detonation
     for (let i = this.barrelSplinters.length - 1; i >= 0; i--) {
       const sp = this.barrelSplinters[i];
-      sp.age += 1 / 60;
+      sp.age += simDt;
       if (sp.age >= sp.duration) {
         this.barrelSplinters.splice(i, 1);
         continue;
       }
-      const dt = 1 / 60;
-      sp.x += sp.vx * dt;
-      sp.y += sp.vy * dt;
-      sp.vy += 420 * dt;
-      sp.rot += sp.vr * dt;
+      sp.x += sp.vx * simDt;
+      sp.y += sp.vy * simDt;
+      sp.vy += 420 * simDt;
+      sp.rot += sp.vr * simDt;
       const a = 1 - sp.age / sp.duration;
       const cx = Math.cos(sp.rot) * sp.w * 0.5;
       const sy = Math.sin(sp.rot) * sp.w * 0.5;
@@ -1680,7 +1730,7 @@ export class BattleStageView {
     // Expanding horizontal explosion shockwaves (powder kegs & Fire Tactic)
     for (let i = this.blastWaves.length - 1; i >= 0; i--) {
       const bw = this.blastWaves[i];
-      bw.age += 1 / 60;
+      bw.age += simDt;
       const p = Math.min(1, bw.age / bw.duration);
       if (p >= 1) {
         this.blastWaves.splice(i, 1);
@@ -1697,7 +1747,7 @@ export class BattleStageView {
     // Painted Barrel Blast Explosion Sprites (solid broken staves + glowing core)
     for (let i = this.spriteExplosions.length - 1; i >= 0; i--) {
       const ex = this.spriteExplosions[i];
-      ex.age += 1 / 60;
+      ex.age += simDt;
       const p = Math.min(1, ex.age / ex.duration);
       if (p >= 1) {
         ex.spr.destroy();
@@ -1714,10 +1764,10 @@ export class BattleStageView {
     for (let i = this.fireMeteors.length - 1; i >= 0; i--) {
       const mt = this.fireMeteors[i];
       if (mt.delay > 0) {
-        mt.delay -= 1 / 60;
+        mt.delay -= simDt;
         continue;
       }
-      mt.age += 1 / 60;
+      mt.age += simDt;
       const p = Math.min(1, mt.age / mt.duration);
       if (p >= 1) {
         if (mt.spawnFlameOnHit) {
@@ -1739,7 +1789,16 @@ export class BattleStageView {
             fspr.alpha = 0;
             this.vfxSpriteLayer.addChild(fspr);
             const fsc = 0.46 + Math.random() * 0.2;
-            this.paintedFlames.push({ spr: fspr, age: 0, duration: 9.1, baseScaleX: fsc, baseScaleY: fsc * 1.12, phase: Math.random() * 6.28, delay: 0 });
+            this.paintedFlames.push({
+              spr: fspr,
+              age: 0,
+              duration: mt.fireZoneDuration ?? 9.2,
+              baseScaleX: fsc,
+              baseScaleY: fsc * 1.12,
+              phase: Math.random() * 6.28,
+              delay: 0,
+              fireZoneId: mt.fireZoneId,
+            });
           }
           this.vfx.spawnBurst({ x: mt.targetX, y: mt.targetY }, '#f97316', 12);
         }
@@ -1756,25 +1815,37 @@ export class BattleStageView {
       mt.spr.scale.set(mt.scale * (0.85 + p * 0.25));
     }
 
-    // Roaring 9-Frame Hand-Painted Flipbook Bonfire Flames (15 FPS organic liquid fire!)
+    // Roaring 9-Frame Hand-Painted Flipbook Bonfire Flames (15 FPS organic liquid fire, 100% synced to sim!)
     for (let i = this.paintedFlames.length - 1; i >= 0; i--) {
       const fl = this.paintedFlames[i];
       if (fl.delay > 0) {
-        fl.delay -= 1 / 60;
+        fl.delay -= simDt;
         continue;
       }
-      fl.age += 1 / 60;
-      const p = Math.min(1, fl.age / fl.duration);
-      if (p >= 1) {
-        fl.spr.destroy();
-        this.paintedFlames.splice(i, 1);
-        continue;
+      fl.age += simDt;
+      let fadeIn = Math.min(1, fl.age / 0.14);
+      let fadeOut: number;
+      if (fl.fireZoneId !== undefined) {
+        const live = activeZoneMap.get(fl.fireZoneId);
+        if (!live || live.remaining <= 0) {
+          fl.spr.destroy();
+          this.paintedFlames.splice(i, 1);
+          continue;
+        }
+        // Stay roaring full brightness until the final 0.6s dying-ember fade (matching ignition cutoff!)
+        fadeOut = Math.min(1, live.remaining / 0.6);
+      } else {
+        const p = Math.min(1, fl.age / fl.duration);
+        if (p >= 1) {
+          fl.spr.destroy();
+          this.paintedFlames.splice(i, 1);
+          continue;
+        }
+        fadeOut = Math.min(1, (1 - p) / 0.25);
       }
-      const fadeIn = Math.min(1, fl.age / 0.14);
-      const fadeOut = Math.min(1, (1 - p) / 0.25);
       const life = fadeIn * fadeOut;
       if (this.fireFlameFrames.length > 0) {
-        const frameIdx = Math.floor((nowT * 15) + fl.phase * 3) % this.fireFlameFrames.length;
+        const frameIdx = Math.floor(nowT * 15 + fl.phase * 3) % this.fireFlameFrames.length;
         fl.spr.texture = this.fireFlameFrames[frameIdx];
       }
       fl.spr.scale.set(fl.baseScaleX, fl.baseScaleY * Math.max(0.45, life));

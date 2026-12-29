@@ -56,7 +56,7 @@ export class TowerDefenseSimulation {
   public readonly enemies: EnemyEntity[] = [];
   public readonly activeProjectiles: ProjectileEntity[] = [];
   public traps: TrapState[] = [];
-  public activeFireZones: Array<{ x: number; y: number; radius: number; remaining: number }> = [];
+  public activeFireZones: Array<{ id: number; x: number; y: number; radius: number; remaining: number; duration: number }> = [];
 
   public fever = 0;
   public feverTimer = 0;
@@ -64,6 +64,7 @@ export class TowerDefenseSimulation {
   public inspireCooldown = 0;
   public inspireTimer = 0;
   private feverIdleTimer = 0;
+  private fireSfxCooldown = 0;
 
   private readonly projectilePool: ObjectPool<ProjectileEntity>;
   private spawnQueue: PendingSpawn[] = [];
@@ -73,6 +74,7 @@ export class TowerDefenseSimulation {
   private bannerTimer = 0;
   private nextEnemyId = 1;
   private nextProjectileId = 1;
+  private nextFireZoneId = 1;
   private uiNotifyAccum = 0;
 
   constructor(stage: StageDef, registry: SimulationDataRegistry) {
@@ -138,6 +140,7 @@ export class TowerDefenseSimulation {
       timer: 0,
     }));
     this.activeFireZones = [];
+    this.fireSfxCooldown = 0;
     this.heroes.clear();
     this.enemies.length = 0;
     for (const p of this.activeProjectiles) {
@@ -149,6 +152,7 @@ export class TowerDefenseSimulation {
     this.nextWaveTimer = 0;
     this.nextEnemyId = 1;
     this.nextProjectileId = 1;
+    this.nextFireZoneId = 1;
     this.showBanner('點擊發光台部署名將', 3.2);
     this.emitSnapshot();
   }
@@ -390,21 +394,25 @@ export class TowerDefenseSimulation {
   public castFireTactic(pos: Vec2): boolean {
     if (this.status !== 'playing' || this.fireCooldown > 0) return false;
     const radius = 165;
+    const duration = 9.2;
+    const id = this.nextFireZoneId++;
     this.fireCooldown = 18;
-    this.events.emit('tacticFire', { pos: { ...pos }, radius });
-    this.events.emit('sfx', { id: 'explosion', volume: 1.1 });
+    this.events.emit('tacticFire', { id, pos: { ...pos }, radius, duration });
+    this.events.emit('sfx', { id: 'fire_ignite', volume: 1.15 });
+    this.events.emit('sfx', { id: 'explosion', volume: 0.72 });
     this.events.emit('cameraShake', { intensity: 10, duration: 0.35 });
-    this.activeFireZones.push({ x: pos.x, y: pos.y, radius: radius * 0.92, remaining: 9.2 });
+    this.activeFireZones.push({ id, x: pos.x, y: pos.y, radius: radius * 0.92, remaining: duration, duration });
     for (const e of this.enemies) {
       if (!e.alive) continue;
       if (Math.hypot(e.pos.x - pos.x, e.pos.y - pos.y) <= radius) {
         e.slowFactor = Math.max(e.slowFactor, 0.28);
         e.slowTimer = Math.max(e.slowTimer, 2.5);
-        e.burnTimer = Math.max(e.burnTimer ?? 0, 4.5);
+        e.burnTimer = Math.max(e.burnTimer ?? 0, 4.2);
         e.burnTickAccum = 0.25;
         this.applyDamage(null, e, 220, true);
       }
     }
+    this.fireSfxCooldown = 0.55;
     this.showBanner('火計焚營！', 1.8);
     this.emitSnapshot();
     return true;
@@ -418,6 +426,7 @@ export class TowerDefenseSimulation {
     trap.timer = trap.cooldown;
     this.events.emit('trapTriggered', { pos: { ...trap.pos }, radius: trap.radius });
     this.events.emit('sfx', { id: 'explosion', volume: 1.15 });
+    this.events.emit('sfx', { id: 'fire_ignite', volume: 0.85 });
     this.events.emit('cameraShake', { intensity: 12, duration: 0.38 });
     for (const e of this.enemies) {
       if (!e.alive) continue;
@@ -426,7 +435,7 @@ export class TowerDefenseSimulation {
         const ky = e.pos.y - trap.pos.y;
         const kd = Math.hypot(kx, ky) || 1;
         const proximity = Math.max(0, 1 - kd / Math.max(1, trap.radius));
-        // Push survivors back sharply; if the keg kills them, launch them flying far across the lane!
+        // Push survivors back sharply; if the keg kills them, launch them flying far with varied arc & tumble!
         const surviveForce = 210 + proximity * 90;
         e.knockVx = (kx / kd) * surviveForce;
         e.knockVy = (ky / kd) * surviveForce;
@@ -434,12 +443,15 @@ export class TowerDefenseSimulation {
         e.burnTickAccum = 0.35;
         this.applyDamage(null, e, trap.damage, true);
         if (!e.alive) {
-          const launchForce = 440 + proximity * 140;
-          e.knockVx = (kx / kd) * launchForce;
-          e.knockVy = (ky / kd) * launchForce;
+          const baseAng = Math.atan2(ky, kx) + (Math.random() - 0.5) * 0.42;
+          const launchForce = 470 + proximity * 160 + Math.random() * 60;
+          e.knockVx = Math.cos(baseAng) * launchForce;
+          e.knockVy = Math.sin(baseAng) * launchForce;
           e.blastLaunch = true;
-          e.blastDuration = 1.18;
-          e.deathTimer = 1.18;
+          e.blastDuration = 1.32;
+          e.blastPeak = 68 + proximity * 28 + Math.random() * 14;
+          e.blastSpin = (2.1 + Math.random() * 1.3) * (e.knockVx >= 0 ? 1 : -1);
+          e.deathTimer = 1.32;
         }
       }
     }
@@ -592,7 +604,7 @@ export class TowerDefenseSimulation {
       }
     }
 
-    // Tick persistent Fire Tactic road zones (subsequent enemies walking into the flames ignite & burn!)
+    // Tick persistent Fire Tactic road zones (strictly aligned with visible roaring flames; stop igniting during final 0.55s smoke fade)
     for (let z = this.activeFireZones.length - 1; z >= 0; z--) {
       const zone = this.activeFireZones[z];
       zone.remaining -= dt;
@@ -600,15 +612,26 @@ export class TowerDefenseSimulation {
         this.activeFireZones.splice(z, 1);
         continue;
       }
+      if (zone.remaining <= 0.55) continue;
       for (const e of this.enemies) {
         if (!e.alive) continue;
         if (Math.hypot(e.pos.x - zone.x, e.pos.y - zone.y) <= zone.radius) {
+          const wasBurning = (e.burnTimer ?? 0) > 0.05;
           e.burnTimer = Math.max(e.burnTimer ?? 0, 2.2);
           e.slowFactor = Math.max(e.slowFactor, 0.22);
           e.slowTimer = Math.max(e.slowTimer, 0.5);
+          if (!wasBurning && this.fireSfxCooldown <= 0) {
+            this.events.emit('sfx', { id: 'fire_burn', volume: 0.78 });
+            this.fireSfxCooldown = 0.52;
+          }
         }
       }
     }
+
+    if (this.fireSfxCooldown > 0) {
+      this.fireSfxCooldown = Math.max(0, this.fireSfxCooldown - dt);
+    }
+    let anyEnemyBurning = false;
 
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       const e = this.enemies[i];
@@ -616,7 +639,7 @@ export class TowerDefenseSimulation {
         if (Math.abs(e.knockVx) > 0.5 || Math.abs(e.knockVy) > 0.5) {
           e.pos.x += e.knockVx * dt;
           e.pos.y += e.knockVy * dt;
-          const damp = Math.pow(e.blastLaunch ? 0.22 : 0.05, dt);
+          const damp = Math.pow(e.blastLaunch ? 0.20 : 0.05, dt);
           e.knockVx *= damp;
           e.knockVy *= damp;
         }
@@ -637,6 +660,7 @@ export class TowerDefenseSimulation {
         if (e.armorBreakTimer <= 0) e.armorBreakAmount = 0;
       }
       if (e.burnTimer && e.burnTimer > 0) {
+        anyEnemyBurning = true;
         e.burnTimer = Math.max(0, e.burnTimer - dt);
         e.burnTickAccum = (e.burnTickAccum ?? 0.5) - dt;
         if (e.burnTickAccum <= 0) {
@@ -690,6 +714,11 @@ export class TowerDefenseSimulation {
           return;
         }
       }
+    }
+
+    if (anyEnemyBurning && this.fireSfxCooldown <= 0) {
+      this.events.emit('sfx', { id: 'fire_burn', volume: 0.72 });
+      this.fireSfxCooldown = 0.62;
     }
   }
 

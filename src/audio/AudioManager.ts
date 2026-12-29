@@ -17,7 +17,9 @@ export type SfxId =
   | 'enemy_die_armor'
   | 'enemy_die_monster'
   | 'spear_smash'
-  | 'sword_smash';
+  | 'sword_smash'
+  | 'fire_ignite'
+  | 'fire_burn';
 
 /**
  * Commercial Web Audio Manager:
@@ -232,6 +234,12 @@ export class AudioManager {
       case 'hit':
         this.synthHit(ctx, now, pitchJitter, volJitter);
         break;
+      case 'fire_ignite':
+        this.synthFireIgnite(ctx, now, volJitter);
+        break;
+      case 'fire_burn':
+        this.synthFireBurn(ctx, now, pitchJitter, volJitter);
+        break;
       case 'enemy_die_human':
       case 'enemy_die_armor':
       case 'enemy_die_monster':
@@ -372,6 +380,82 @@ export class AudioManager {
       osc.start(t0);
       osc.stop(t0 + 0.44);
     });
+  }
+
+  private synthFireIgnite(ctx: AudioContext, now: number, vol: number): void {
+    const dur = 0.68;
+    const len = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    let smooth = 0;
+    for (let i = 0; i < len; i++) {
+      const t = i / len;
+      const white = Math.random() * 2 - 1;
+      smooth = smooth * 0.65 + white * 0.35;
+      const env = Math.sin(Math.min(1, t / 0.18) * Math.PI * 0.5) * Math.pow(1 - t, 1.15);
+      const crackle = Math.random() < 0.008 ? (Math.random() * 2 - 1) * 1.4 : 0;
+      data[i] = (smooth * 0.9 + crackle) * env;
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 1.1;
+    filter.frequency.setValueAtTime(220, now);
+    filter.frequency.exponentialRampToValueAtTime(1150, now + 0.14);
+    filter.frequency.exponentialRampToValueAtTime(280, now + dur);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.32 * vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start(now);
+  }
+
+  private synthFireBurn(ctx: AudioContext, now: number, pitch: number, vol: number): void {
+    const dur = 0.58;
+    const len = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    let lp = 0;
+    for (let i = 0; i < len; i++) {
+      const t = i / len;
+      const env = Math.sin(t * Math.PI);
+      const white = Math.random() * 2 - 1;
+      lp = lp * 0.82 + white * 0.18;
+      // Warm flame roar + sharp high-frequency crackling sparks
+      const pop = Math.random() < 0.0065 ? (Math.random() * 2 - 1) * 2.2 : 0;
+      const sizzle = white * 0.22;
+      data[i] = (lp * 0.85 + sizzle + pop) * env;
+    }
+
+    // Layer 1: Warm roaring fire body
+    const roarSrc = ctx.createBufferSource();
+    roarSrc.buffer = buf;
+    const roarFilter = ctx.createBiquadFilter();
+    roarFilter.type = 'bandpass';
+    roarFilter.frequency.setValueAtTime(340 * pitch, now);
+    roarFilter.Q.value = 0.9;
+    const roarGain = ctx.createGain();
+    roarGain.gain.setValueAtTime(0.2 * vol, now);
+    roarSrc.connect(roarFilter);
+    roarFilter.connect(roarGain);
+    roarGain.connect(ctx.destination);
+    roarSrc.start(now);
+
+    // Layer 2: Crisp crackling embers / burning sizzle
+    const crackleSrc = ctx.createBufferSource();
+    crackleSrc.buffer = buf;
+    const hpFilter = ctx.createBiquadFilter();
+    hpFilter.type = 'highpass';
+    hpFilter.frequency.setValueAtTime(2200 * pitch, now);
+    const crackleGain = ctx.createGain();
+    crackleGain.gain.setValueAtTime(0.11 * vol, now);
+    crackleSrc.connect(hpFilter);
+    hpFilter.connect(crackleGain);
+    crackleGain.connect(ctx.destination);
+    crackleSrc.start(now);
   }
 
   public dispose(): void {

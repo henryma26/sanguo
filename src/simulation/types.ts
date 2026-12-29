@@ -64,6 +64,8 @@ export interface EnemyEntity {
   deathTimer: number;
   blastLaunch?: boolean;
   blastDuration?: number;
+  blastPeak?: number;
+  blastSpin?: number;
   alive: boolean;
 }
 
@@ -118,7 +120,7 @@ export interface SimulationEventMap extends Record<string, unknown> {
   enemyLeaked: { enemy: EnemyEntity; livesLeft: number };
   waveStarted: { waveIndex: number; title: string };
   trapTriggered: { pos: Vec2; radius: number };
-  tacticFire: { pos: Vec2; radius: number };
+  tacticFire: { id: number; pos: Vec2; radius: number; duration: number };
   banner: { text: string; duration: number };
   sfx: { id: string; volume?: number };
   snapshot: SimulationSnapshot;
