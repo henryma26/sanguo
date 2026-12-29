@@ -225,13 +225,20 @@ interface ShaftSample {
 }
 
 interface PolearmShaft {
+  mode: 'two_hand' | 'single_hilt';
   samples: ShaftSample[];
 }
 
 const shaftCache = new Map<string, PolearmShaft | null>();
 
-/** Painted haft centerline, in weapon-texture pixels. */
-function measurePolearmShaft(tex: Texture, cacheKey: string): PolearmShaft | null {
+/**
+ * Painted haft / hilt centerline, in weapon-texture pixels.
+ * - Short-hilt swords (e.g. Liu Bei's straight sword) return `single_hilt` strictly below the crossguard
+ *   so the off-hand stays free in martial guard instead of grabbing the steel blade.
+ * - Long polearms scan contiguous opaque runs near the bottom shaft centerline so hanging tassels
+ *   (e.g. Guan Yu's Green Dragon Crescent Blade) do not break shaft detection.
+ */
+function measurePolearmShaft(tex: Texture, pivotX: number, cacheKey: string): PolearmShaft | null {
   if (shaftCache.has(cacheKey)) return shaftCache.get(cacheKey) ?? null;
   const pixels = readFramePixels(tex);
   if (!pixels) {
@@ -239,23 +246,100 @@ function measurePolearmShaft(tex: Texture, cacheKey: string): PolearmShaft | nul
     return null;
   }
   const { data, w, h } = pixels;
-  const samples: ShaftSample[] = [];
-  const y0 = Math.floor(h * 0.42);
-  const y1 = Math.floor(h * 0.98);
-  for (let y = y0; y < y1; y++) {
-    let minX = w;
-    let maxX = -1;
-    for (let x = 0; x < w; x++) {
-      if (data[(y * w + x) * 4 + 3] <= 24) continue;
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
+
+  // Short-hilt straight sword detection (narrow weapon, shorter overall length)
+  if (w <= 30 && h <= 155) {
+    const hiltSamples: ShaftSample[] = [];
+    const y0 = Math.floor(h * 0.70);
+    const y1 = Math.floor(h * 0.86);
+    for (let y = y0; y < y1; y++) {
+      let minX = w;
+      let maxX = -1;
+      for (let x = 0; x < w; x++) {
+        if (data[(y * w + x) * 4 + 3] <= 24) continue;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+      }
+      if (maxX >= 0) {
+        hiltSamples.push({ x: (minX + maxX + 1) / 2, y: y + 0.5 });
+      }
     }
-    if (maxX < 0) continue;
-    const width = maxX - minX + 1;
-    if (width < 3 || width > 18) continue;
-    samples.push({ x: (minX + maxX + 1) / 2, y: y + 0.5 });
+    if (hiltSamples.length >= 6) {
+      const swordShaft: PolearmShaft = { mode: 'single_hilt', samples: hiltSamples };
+      shaftCache.set(cacheKey, swordShaft);
+      return swordShaft;
+    }
   }
-  const shaft = samples.length >= 8 ? { samples } : null;
+
+  const findRowRuns = (y: number): Array<[number, number]> => {
+    const runs: Array<[number, number]> = [];
+    let inRun = false;
+    let start = 0;
+    for (let x = 0; x < w; x++) {
+      if (data[(y * w + x) * 4 + 3] > 24) {
+        if (!inRun) {
+          inRun = true;
+          start = x;
+        }
+      } else if (inRun) {
+        runs.push([start, x - 1]);
+        inRun = false;
+      }
+    }
+    if (inRun) runs.push([start, w - 1]);
+    return runs;
+  };
+
+  // Estimate vertical shaft X from narrow opaque runs near the bottom of the haft
+  const anchorTargetX = pivotX * w;
+  let bottomSum = 0;
+  let bottomCount = 0;
+  for (let y = Math.floor(h * 0.88); y < Math.floor(h * 0.98); y++) {
+    const narrow = findRowRuns(y).filter(([a, b]) => {
+      const rw = b - a + 1;
+      return rw >= 3 && rw <= 16;
+    });
+    if (narrow.length === 0) continue;
+    let best = narrow[0];
+    let bestDelta = Math.abs((best[0] + best[1]) * 0.5 - anchorTargetX);
+    for (let i = 1; i < narrow.length; i++) {
+      const delta = Math.abs((narrow[i][0] + narrow[i][1]) * 0.5 - anchorTargetX);
+      if (delta < bestDelta) {
+        best = narrow[i];
+        bestDelta = delta;
+      }
+    }
+    bottomSum += (best[0] + best[1] + 1) / 2;
+    bottomCount++;
+  }
+  const shaftX = bottomCount > 0 ? bottomSum / bottomCount : anchorTargetX;
+  const shaftXi = Math.max(0, Math.min(w - 1, Math.floor(shaftX)));
+
+  const samples: ShaftSample[] = [];
+  const y0 = Math.floor(h * 0.52);
+  const y1 = Math.floor(h * 0.97);
+  const tasselFallbackY = Math.floor(h * 0.65);
+  for (let y = y0; y < y1; y++) {
+    const runs = findRowRuns(y).filter(([a, b]) => shaftX >= a - 6 && shaftX <= b + 6);
+    if (runs.length === 0) continue;
+    let best = runs[0];
+    let bestDelta = Math.abs((best[0] + best[1]) * 0.5 - shaftX);
+    for (let i = 1; i < runs.length; i++) {
+      const delta = Math.abs((runs[i][0] + runs[i][1]) * 0.5 - shaftX);
+      if (delta < bestDelta) {
+        best = runs[i];
+        bestDelta = delta;
+      }
+    }
+    const rw = best[1] - best[0] + 1;
+    if (rw >= 3 && rw <= 18) {
+      samples.push({ x: (best[0] + best[1] + 1) / 2, y: y + 0.5 });
+    } else if (y >= tasselFallbackY && rw <= 42 && data[(y * w + shaftXi) * 4 + 3] > 24) {
+      // Tassel / collar merges with shaft on one side; follow the verified wooden shaft X
+      samples.push({ x: shaftX, y: y + 0.5 });
+    }
+  }
+  const shaft: PolearmShaft | null = samples.length >= 8 ? { mode: 'two_hand', samples } : null;
   shaftCache.set(cacheKey, shaft);
   return shaft;
 }
@@ -307,6 +391,7 @@ export class CutoutRigRenderer implements ICharacterRenderer {
   private readonly parentMatrix = new Matrix();
   private readonly sourceMatrix = new Matrix();
   private readonly relativeMatrix = new Matrix();
+  private readonly idlePhase = Math.random() * Math.PI * 2;
   private polearmShaft: PolearmShaft | null = null;
 
   private atlas: LoadedCutoutAtlas | null = null;
@@ -386,7 +471,8 @@ export class CutoutRigRenderer implements ICharacterRenderer {
               jointKey
             );
         if (slotName === 'weapon' && this.archetypeDef.id === 'polearm') {
-          this.polearmShaft = measurePolearmShaft(tex, `${jointKey}:shaft`);
+          const wPivotX = override?.pivotX ?? atlasPivot?.x ?? boneDef.pivotX;
+          this.polearmShaft = measurePolearmShaft(tex, wPivotX, `${jointKey}:shaft_v2`);
         }
         const handTex = this.archetypeDef.id === 'polearm' && joints && !manualPivot
           ? prepareHandTexture(tex, joints, `${jointKey}:hand`)
@@ -432,6 +518,20 @@ export class CutoutRigRenderer implements ICharacterRenderer {
         seat: null,
         joints: null,
       });
+    }
+
+    // For single-hilt straight swords (e.g. Liu Bei), keep the off-hand behind the weapon without a grip overlay
+    if (this.polearmShaft?.mode === 'single_hilt') {
+      const backSprite = this.bones.get('back_arm')?.sprite;
+      if (backSprite) {
+        for (let i = this.handOverlays.length - 1; i >= 0; i--) {
+          if (this.handOverlays[i].source === backSprite) {
+            this.gripLayer.removeChild(this.handOverlays[i].overlay);
+            this.handOverlays[i].overlay.destroy();
+            this.handOverlays.splice(i, 1);
+          }
+        }
+      }
     }
 
     // 2. Wire parent-child skeletal hierarchy.
@@ -523,9 +623,17 @@ export class CutoutRigRenderer implements ICharacterRenderer {
     const weapon = this.bones.get('weapon')?.sprite;
     if (!weapon) return;
     const samples = this.polearmShaft.samples;
-    const frontIndex = this.pickShaftGrip('front_arm', weapon, Math.floor(samples.length * 0.58), samples.length - 1);
-    const backLimit = Math.max(0, frontIndex - 8);
-    const backIndex = this.pickShaftGrip('back_arm', weapon, 0, backLimit);
+    if (this.polearmShaft.mode === 'single_hilt') {
+      // Sword hero: near hand grips center of hilt; off-hand stays free in natural martial sword-guard
+      const hiltMid = Math.floor(samples.length * 0.5);
+      this.aimPolearmArm('front_arm', weapon, samples[hiltMid]);
+      return;
+    }
+    const frontFrom = Math.floor(samples.length * 0.55);
+    const frontIndex = this.pickShaftGrip('front_arm', weapon, frontFrom, samples.length - 1, 0.72);
+    const backFrom = Math.floor(samples.length * 0.08);
+    const backLimit = Math.max(backFrom, frontIndex - 12);
+    const backIndex = this.pickShaftGrip('back_arm', weapon, backFrom, backLimit, 0.25);
     this.aimPolearmArm('front_arm', weapon, samples[frontIndex]);
     this.aimPolearmArm('back_arm', weapon, samples[backIndex]);
   }
@@ -538,7 +646,7 @@ export class CutoutRigRenderer implements ICharacterRenderer {
     };
   }
 
-  private pickShaftGrip(slot: string, weapon: Sprite, from: number, to: number): number {
+  private pickShaftGrip(slot: string, weapon: Sprite, from: number, to: number, preferredFrac: number): number {
     const node = this.bones.get(slot);
     const socket = ARM_SOCKETS.polearm?.[slot];
     const samples = this.polearmShaft?.samples;
@@ -550,16 +658,14 @@ export class CutoutRigRenderer implements ICharacterRenderer {
       node.joints.fist.x - node.joints.shoulder.x,
       node.joints.fist.y - node.joints.shoulder.y
     );
-    const preferred = slot === 'front_arm'
-      ? Math.floor(samples.length * 0.72)
-      : Math.floor(samples.length * 0.34);
+    const preferred = Math.floor(samples.length * preferredFrac);
     let best = Math.max(from, Math.min(to, preferred));
     let bestScore = Number.POSITIVE_INFINITY;
     for (let i = from; i <= to; i++) {
       const grip = node.container.toLocal(weapon.toGlobal(this.shaftLocal(weapon, samples[i])));
       const reach = Math.hypot(grip.x - shoulder.x, grip.y - shoulder.y);
       const stretch = Math.abs(reach - natural);
-      const score = stretch + Math.abs(i - preferred) * 0.15;
+      const score = stretch + Math.abs(i - preferred) * 0.25;
       if (score < bestScore) {
         bestScore = score;
         best = i;
@@ -590,9 +696,9 @@ export class CutoutRigRenderer implements ICharacterRenderer {
     let rotation = Math.atan2(targetY, targetX) - Math.atan2(currentY, currentX);
     if (rotation > Math.PI) rotation -= Math.PI * 2;
     if (rotation < -Math.PI) rotation += Math.PI * 2;
-    rotation = Math.max(-1.25, Math.min(1.25, rotation));
+    rotation = Math.max(-1.35, Math.min(1.35, rotation));
 
-    const scale = Math.max(0.84, Math.min(1.22, targetLen / currentLen));
+    const scale = Math.max(0.86, Math.min(1.18, targetLen / currentLen));
     node.sprite.anchor.set(node.joints.shoulder.x / node.joints.width, node.joints.shoulder.y / node.joints.height);
     node.sprite.position.set(shoulderX, shoulderY);
     node.sprite.rotation = rotation;
@@ -602,9 +708,77 @@ export class CutoutRigRenderer implements ICharacterRenderer {
     );
   }
 
+  /**
+   * Subtle continuous per-hero secondary motion during idle so heroes breathe,
+   * sway weight, billow capes in the wind, and animate weapons/fans organically
+   * rather than standing stiff or bobbing in robotic unison.
+   */
+  private getIdleSecondaryOffset(
+    boneId: string,
+    isIdle: boolean,
+    nowT: number
+  ): { x: number; y: number; rot: number; sx: number; sy: number } {
+    if (!isIdle) return { x: 0, y: 0, rot: 0, sx: 1, sy: 1 };
+    const t = nowT + this.idlePhase;
+    const breath = Math.sin(t * 2.15);
+    const sway = Math.sin(t * 1.12 + 0.7);
+    const archId = this.archetypeDef.id;
+
+    switch (boneId) {
+      case 'waist':
+        return { x: sway * 1.1, y: -breath * 2.0, rot: sway * 1.4, sx: 1, sy: 1 };
+      case 'torso':
+        return { x: 0, y: 0, rot: breath * 0.8, sx: 1 - breath * 0.012, sy: 1 + breath * 0.022 };
+      case 'legs':
+        return { x: 0, y: 0, rot: 0, sx: 1 + breath * 0.008, sy: 1 - breath * 0.014 };
+      case 'head':
+        return {
+          x: 0,
+          y: 0,
+          rot: Math.sin(t * 1.45 - 0.5) * 2.4 + Math.sin(t * 0.68) * 1.4,
+          sx: 1,
+          sy: 1,
+        };
+      case 'cape':
+        return {
+          x: 0,
+          y: 0,
+          rot: Math.sin(t * 2.35 - 0.9) * 5.2 + Math.sin(t * 4.8 + 0.3) * 2.1,
+          sx: 1 + Math.sin(t * 2.35 - 0.4) * 0.035,
+          sy: 1,
+        };
+      case 'front_arm':
+        if (archId === 'strategist') {
+          return { x: 0, y: 0, rot: Math.sin(t * 2.6) * 4.2, sx: 1, sy: 1 };
+        }
+        if (archId === 'archer') {
+          return { x: 0, y: 0, rot: Math.sin(t * 2.15 + 0.4) * 3.2, sx: 1, sy: 1 };
+        }
+        return { x: 0, y: 0, rot: Math.sin(t * 2.15 - 0.3) * 3.4 + sway * 1.6, sx: 1, sy: 1 };
+      case 'back_arm':
+        if (archId === 'archer') {
+          return { x: 0, y: 0, rot: Math.sin(t * 1.35) * 2.4, sx: 1, sy: 1 };
+        }
+        return { x: 0, y: 0, rot: Math.sin(t * 2.15 + 0.5) * 2.8, sx: 1, sy: 1 };
+      case 'weapon':
+        if (archId === 'strategist') {
+          // Graceful continuous scholarly feather-fan wave
+          return { x: 0, y: 0, rot: Math.sin(t * 2.6 - 0.35) * 9.5, sx: 1, sy: 1 };
+        }
+        if (archId === 'archer') {
+          return { x: 0, y: 0, rot: Math.sin(t * 1.35 - 0.2) * 1.8, sx: 1, sy: 1 };
+        }
+        return { x: 0, y: 0, rot: Math.sin(t * 2.15 - 0.55) * 2.8, sx: 1, sy: 1 };
+      default:
+        return { x: 0, y: 0, rot: 0, sx: 1, sy: 1 };
+    }
+  }
+
   public sync(renderState: CharacterRenderState): void {
     if (!this.loaded || this.disposed) return;
 
+    const nowT = performance.now() * 0.001;
+    const isIdle = renderState.state === 'idle';
     const clip = this.archetypeDef.clips[renderState.state];
     const baseScale = this.characterDef.visual.scale;
     this.rigRoot.scale.set(baseScale * renderState.facing, baseScale);
@@ -619,15 +793,16 @@ export class CutoutRigRenderer implements ICharacterRenderer {
     }
     this.gripLayer.filters = this.rigRoot.filters ? [...this.rigRoot.filters] : [];
 
-    // Evaluate all bone keyframes + stage environmental tinting (zero extra filters!)
+    // Evaluate all bone keyframes + living idle secondary motion + stage environmental tinting
     const globalTint = parseHexColor(this.characterDef.visual.tint);
     const envTint = renderState.envTint ?? 0xffffff;
     const tierTints = this.characterDef.visual.tierWeaponTints;
     for (const node of this.bones.values()) {
       const pose = evaluateBoneClip(clip, node.def.id, renderState.normalizedTime);
-      node.container.position.set(node.def.x + pose.x, node.def.y + pose.y);
-      node.container.rotation = (node.def.rotation + (node.override?.rotation ?? 0) + pose.rotation) * DEG_TO_RAD;
-      node.container.scale.set(node.def.scaleX * pose.scaleX, node.def.scaleY * pose.scaleY);
+      const sec = this.getIdleSecondaryOffset(node.def.id, isIdle, nowT);
+      node.container.position.set(node.def.x + pose.x + sec.x, node.def.y + pose.y + sec.y);
+      node.container.rotation = (node.def.rotation + (node.override?.rotation ?? 0) + pose.rotation + sec.rot) * DEG_TO_RAD;
+      node.container.scale.set(node.def.scaleX * pose.scaleX * sec.sx, node.def.scaleY * pose.scaleY * sec.sy);
       node.container.alpha = pose.alpha;
 
       if (node.sprite) {
@@ -648,6 +823,7 @@ export class CutoutRigRenderer implements ICharacterRenderer {
     for (const node of this.bones.values()) {
       if (node.def.drawLayer !== 'back') continue;
       const pose = evaluateBoneClip(clip, node.def.id, renderState.normalizedTime);
+      const sec = this.getIdleSecondaryOffset(node.def.id, isIdle, nowT);
       const chain: Container[] = [];
       let p: Container | null = node.def.parent ? (this.bones.get(node.def.parent)?.container ?? null) : null;
       while (p && p !== this.rigRoot) {
@@ -668,16 +844,19 @@ export class CutoutRigRenderer implements ICharacterRenderer {
         wsx *= c.scale.x;
         wsy *= c.scale.y;
       }
-      const lx = node.def.x + pose.x;
-      const ly = node.def.y + pose.y;
+      const lx = node.def.x + pose.x + sec.x;
+      const ly = node.def.y + pose.y + sec.y;
       const cosR = Math.cos(wrot);
       const sinR = Math.sin(wrot);
       node.container.position.set(
         wx + lx * wsx * cosR - ly * wsy * sinR,
         wy + lx * wsx * sinR + ly * wsy * cosR
       );
-      node.container.rotation = wrot + (node.def.rotation + pose.rotation) * DEG_TO_RAD;
-      node.container.scale.set(wsx * node.def.scaleX * pose.scaleX, wsy * node.def.scaleY * pose.scaleY);
+      node.container.rotation = wrot + (node.def.rotation + pose.rotation + sec.rot) * DEG_TO_RAD;
+      node.container.scale.set(
+        wsx * node.def.scaleX * pose.scaleX * sec.sx,
+        wsy * node.def.scaleY * pose.scaleY * sec.sy
+      );
       node.container.alpha = pose.alpha;
     }
 
@@ -686,7 +865,6 @@ export class CutoutRigRenderer implements ICharacterRenderer {
 
     // Ground contact shadow + subtle warm torchlight bounce + refined UR aura (anchored at foot (0,0))
     this.auraGfx.clear();
-    const nowT = performance.now() * 0.001;
     const accentHex = parseInt(this.characterDef.visual.accentColor.replace('#', ''), 16);
     const tierBoost = renderState.level; // 1, 2, or 3
     const warmBounce = Math.max(0, Math.min(1, renderState.warmBounce ?? 0));

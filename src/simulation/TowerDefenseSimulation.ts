@@ -463,7 +463,7 @@ export class TowerDefenseSimulation {
     for (const hero of this.heroes.values()) {
       if (hero.upgradeFlash > 0) hero.upgradeFlash = Math.max(0, hero.upgradeFlash - clamped);
       if (hero.hitFlash > 0) hero.hitFlash = Math.max(0, hero.hitFlash - clamped);
-      if (this.status === 'prep') {
+      if (this.status === 'prep' || this.status === 'victory') {
         const arch = this.registry.archetypes.get(hero.def.archetypeId);
         if (arch) CharacterFsm.step(hero.fsm, arch, clamped);
       }
